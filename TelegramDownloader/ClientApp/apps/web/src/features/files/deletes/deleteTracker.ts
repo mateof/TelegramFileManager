@@ -6,6 +6,7 @@ import { api, errorMessage } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { queryKeys } from '@/lib/queryKeys';
 import { getEventsHub, useRealtime } from '@/lib/realtime';
+import { resetServerFeatures, serverFeatures } from '@/lib/serverFeatures';
 import { isActiveDelete, statusFromProgress, useDeletes, type TrackedDelete } from './deleteStore';
 
 /**
@@ -38,20 +39,6 @@ export interface StartDeleteRequest {
   placeName: string;
   providerId: string;
   entries: FileEntry[];
-}
-
-let capabilities: Promise<Set<string>> | null = null;
-
-/** Optional features of the server (an old server answers 404: none). Cached for the session. */
-export function serverFeatures(): Promise<Set<string>> {
-  capabilities ??= api.system
-    .capabilities()
-    .then((c) => new Set(c?.features ?? []))
-    .catch(() => {
-      capabilities = null; // try again next time (it may have been a network blip)
-      return new Set<string>();
-    });
-  return capabilities;
 }
 
 let nextKey = 1;
@@ -262,7 +249,7 @@ export async function pollOnce(now = Date.now()): Promise<void> {
 
 /** Test helper: forget the module state. */
 export function __resetDeleteTrackerForTests(): void {
-  capabilities = null;
+  resetServerFeatures();
   hubListening = false;
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;

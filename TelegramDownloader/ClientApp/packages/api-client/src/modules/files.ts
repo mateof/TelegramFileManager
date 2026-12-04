@@ -16,6 +16,7 @@ import type {
   UploadFileOptions
 } from '../types/files';
 import type { TransferAcceptedDto } from '../types/transfers';
+import type { ApiAudioInfoDto, ApiCueSheetDto, AudioInfoRequest, CueSheetQuery } from '../types/audio';
 import type { ChannelId } from '../types/channels';
 import type { ImportStartedDto } from '../types/events';
 
@@ -90,6 +91,12 @@ export function createFilesApi(http: HttpClient) {
     /** POST /api/v1/channels/{channelId}/files/preload (202): downloads files/folders into the streaming cache. */
     preload: (channelId: ChannelId, body: PreloadFilesRequest) =>
       http.post<TransferAcceptedDto>(`${base(channelId)}/preload`, body),
+    /** GET /api/v1/channels/{channelId}/files/{fileId}/cue: a `.cue` sheet with its tracks matched to the audio files next to it (capability `files.cue`). */
+    cue: (channelId: ChannelId, fileId: string, query: CueSheetQuery = {}, signal?: AbortSignal) =>
+      http.get<ApiCueSheetDto>(`${base(channelId)}/${enc(fileId)}/cue`, { query: { ...query }, signal }),
+    /** POST /api/v1/channels/{channelId}/files/audio-info: title, performer, duration and cover Telegram keeps for audio files (up to 500 ids; capability `files.audioInfo`). */
+    audioInfo: (channelId: ChannelId, body: AudioInfoRequest, signal?: AbortSignal) =>
+      http.post<ApiAudioInfoDto[]>(`${base(channelId)}/audio-info`, body, { signal }),
     /** URL of GET /api/v1/channels/{channelId}/files/{fileId}/content (inline or attachment, Range-capable). */
     contentUrl: (channelId: ChannelId, fileId: string, options: ContentUrlOptions = {}) =>
       http.url(`${base(channelId)}/${enc(fileId)}/content`, { ...options }),

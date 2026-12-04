@@ -1,13 +1,19 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { hasClip } from '../clip';
 import { getEngine } from '../engine';
-import { useTrackMeta } from '../metadata';
+import { useTrackMeta, type TrackMeta } from '../metadata';
 import { displayTitle } from '../queue';
 import { selectCurrent, usePlayer } from '../store';
 
-/** What the player shows for the current track: tags from the file win over the file name. */
+/**
+ * What the player shows for the current track: tags from the file win over the file name.
+ * A clip (cue sheet track) keeps its own title/artist/album: the file tags describe the whole album file.
+ */
 export function useNowPlaying() {
   const track = usePlayer(selectCurrent);
-  const meta = useTrackMeta(track);
+  const fileMeta = useTrackMeta(track);
+  const clipped = hasClip(track);
+  const meta = useMemo<TrackMeta | null>(() => (clipped && fileMeta ? { cover: fileMeta.cover } : fileMeta), [clipped, fileMeta]);
   const cover = meta?.cover ?? track?.coverUrl ?? null;
   const title = meta?.title || (track ? displayTitle(track) : '');
   const subtitle = meta?.artist || track?.artist || track?.source || '';

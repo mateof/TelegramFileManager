@@ -25,7 +25,14 @@ export interface AudioTrack {
   /** Local path when it comes from the server's local files. */
   localPath?: string;
   size?: number;
+  /** Duration of the whole file, when the listing knows it (Telegram audio details). */
   durationSeconds?: number;
+  /**
+   * Play only this slice of the file (a cue sheet track), in seconds of the
+   * file. `end` undefined/null = to the end of the file. The player shows and
+   * seeks positions relative to `start`.
+   */
+  clip?: { start: number; end?: number | null };
 }
 
 /** Something to show in the viewer (image gallery, video player, PDF, text). */

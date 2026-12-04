@@ -127,6 +127,14 @@ const files: Record<string, string> = {
   'Total size': 'Tamaño total',
   '{count} cut, paste them in another folder': '{count} cortados, pégaos noutro cartafol',
   '{count} copied, paste them in another folder': '{count} copiados, pégaos noutro cartafol',
+  // Cue sheets (an album in one audio file)
+  'Track {number}': 'Pista {number}',
+  'Open as an album': 'Abrir como álbum',
+  'Could not read the cue sheet': 'Non se puido ler a folla cue',
+  'The cue sheet has no tracks': 'A folla cue non ten pistas',
+  'Missing file: {name}': 'Falta o ficheiro: {name}',
+  'Play from this track': 'Reproducir desde esta pista',
+  'Audio files not found next to the cue sheet: {names}': 'Non se atoparon os ficheiros de audio xunto á folla cue: {names}',
 };
 
 export default files;

@@ -118,6 +118,47 @@ namespace TelegramDownloader.Controllers.Api.V1
             return NotFoundResult("Path not found");
         }
 
+        /// <summary>Reads a local cue sheet and matches its tracks with the audio files next to it.</summary>
+        /// <remarks>
+        /// Same answer as <c>GET /api/v1/channels/{id}/files/{fileId}/cue</c>:
+        /// each track carries the local audio file that holds it and where it
+        /// starts and ends in that file, in seconds.
+        /// </remarks>
+        /// <param name="path">Relative path of the <c>.cue</c> file.</param>
+        [HttpGet("cue")]
+        [ProducesResponseType(typeof(ApiResult<ApiCueSheetDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Cue([FromQuery] string path)
+        {
+            if (!TryResolve(path, out var absolute, out var relative, out var error))
+                return BadRequestResult(error!);
+            if (!System.IO.File.Exists(absolute))
+                return NotFoundResult("Path not found");
+            if (!AudioDetailsController.IsCue(absolute))
+                return BadRequestResult("The file is not a cue sheet");
+            var info = new FileInfo(absolute);
+            if (info.Length > Services.Audio.CueSheet.MaxBytes)
+                return BadRequestResult("The file is too big for a cue sheet");
+
+            try
+            {
+                var sheet = Services.Audio.CueSheet.Parse(await System.IO.File.ReadAllBytesAsync(absolute));
+                var siblings = info.Directory!.GetFiles().ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
+                var relativeFolder = Path.GetDirectoryName(relative.Replace('\\', '/'))?.Replace('\\', '/') ?? string.Empty;
+                string RelativeOf(string name) => string.IsNullOrEmpty(relativeFolder) ? name : $"{relativeFolder.TrimEnd('/')}/{name}";
+
+                var dto = AudioDetailsController.BuildCueDto(relative, info.Name, sheet, siblings.Keys,
+                    name => ApiFileDto.FromLocalFile(siblings[name], RelativeOf(siblings[name].Name), BaseUrl));
+                return OkResult(dto);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error reading local cue sheet {Path}", path);
+                return ErrorResult("Could not read the cue sheet", ex);
+            }
+        }
+
         /// <summary>Recursive size and file-type breakdown of a local directory.</summary>
         [HttpGet("size")]
         [ProducesResponseType(typeof(ApiResult<Models.DirectorySizeModel>), StatusCodes.Status200OK)]

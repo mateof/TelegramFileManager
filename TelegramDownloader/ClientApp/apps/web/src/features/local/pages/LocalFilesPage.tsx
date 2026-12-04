@@ -3,6 +3,7 @@ import { CloudUpload, HardDrive } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { dtoOf } from '@/features/files/entries';
 import { confirmDelete, fmLocale, reportError, reportSuccess } from '@/features/files/fileManagerOptions';
+import { useEntryDescriber } from '@/features/files/describeEntry';
 import { mediaActions, openMedia, type MediaSource } from '@/features/files/media';
 import { localRel } from '@/features/files/local';
 import { fileManagerStrings } from '@/features/files/strings';
@@ -22,6 +23,7 @@ export default function LocalFilesPage() {
   const singleClickFolders = useUi((s) => s.singleClickFolders);
   const [uploading, setUploading] = useState<FileEntry[] | null>(null);
   const provider = useMemo(() => createLocalProvider(t('Local files')), []);
+  const describeEntry = useEntryDescriber();
 
   const source: MediaSource = useMemo(
     () => ({
@@ -76,6 +78,7 @@ export default function LocalFilesPage() {
         onError={reportError}
         onSuccess={reportSuccess}
         onOpen={(entry, fm) => openMedia(entry, fm.entries, source)}
+        describeEntry={describeEntry}
         className="mt-2 flex-1"
       />
       <UploadToTelegramDialog entries={uploading} onClose={() => setUploading(null)} />

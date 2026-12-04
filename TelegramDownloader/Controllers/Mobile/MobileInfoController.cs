@@ -46,6 +46,8 @@ namespace TelegramDownloader.Controllers.Mobile
             "player.sync",           // /api/v1/player/** (favourites, history, resume positions) + PlayerDataChanged on /hubs/events
             "audio.transcode",       // GET  /api/v1/audio/transcode/info, /api/v1/channels/{id}/files/{fileId}/transcoded, /api/v1/local/transcoded
             "library.fileFilters",   // kind and rule in GET /api/v1/library/files, GET /api/v1/library/files/facets
+            "files.cue",             // GET  /api/v1/channels/{id}/files/{fileId}/cue, GET /api/v1/local/cue
+            "files.audioInfo",       // POST /api/v1/channels/{id}/files/audio-info (Telegram title, performer, duration, cover)
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();
@@ -78,6 +80,8 @@ namespace TelegramDownloader.Controllers.Mobile
         ///   POST /api/v1/local/delete-operations, GET /api/v1/delete-operations[/{id}], POST /api/v1/delete-operations/{id}/cancel y `DeleteProgress` en /hubs/events
         /// - `player.sync`: favoritos, historial y posiciones de reanudación compartidos en /api/v1/player/** y `PlayerDataChanged` en /hubs/events
         /// - `audio.transcode`: transcodificación de audio en v1: GET /api/v1/audio/transcode/info, /api/v1/channels/{id}/files/{fileId}/transcoded y /api/v1/local/transcoded
+        /// - `files.cue`: hojas CUE (un álbum en un único fichero, partido en pistas): GET /api/v1/channels/{id}/files/{fileId}/cue y GET /api/v1/local/cue
+        /// - `files.audioInfo`: POST /api/v1/channels/{id}/files/audio-info (título, intérprete, duración y carátula que guarda Telegram, sin descargar el fichero)
         ///
         /// Los servidores antiguos no tienen este endpoint: un **404** debe interpretarse
         /// como "sin funcionalidades opcionales". No accede a base de datos.

@@ -8,6 +8,7 @@ import { channelActions, countLabel, type ChannelDialog } from '@/features/chann
 import { createChannelProvider } from '@/features/channels/lib/channelProvider';
 import { DownloadToServerDialog } from '@/features/files/DownloadToServerDialog';
 import { fmLocale, reportError } from '@/features/files/fileManagerOptions';
+import { useEntryDescriber } from '@/features/files/describeEntry';
 import { openMedia } from '@/features/files/media';
 import { fileManagerStrings } from '@/features/files/strings';
 import { useRoutePath } from '@/features/files/useRoutePath';
@@ -40,6 +41,7 @@ export default function SharedCollectionPage() {
     () => (channelId && collectionId ? createChannelProvider({ channelId, collectionId, rootName: name }) : null),
     [channelId, collectionId, name]
   );
+  const describeEntry = useEntryDescriber(channelId, collectionId);
   const actions = useMemo(() => channelActions({ channelId, channelName: name, collectionId, openDialog: setDialog }), [channelId, name, collectionId]);
 
   return (
@@ -72,7 +74,8 @@ export default function SharedCollectionPage() {
           locale={fmLocale(getLanguage())}
           rootIcon={<Share2 />}
           onError={reportError}
-          onOpen={(entry, fm) => openMedia(entry, fm.entries, { channelId, sourceName: name })}
+          onOpen={(entry, fm) => openMedia(entry, fm.entries, { channelId, collectionId, sourceName: name })}
+          describeEntry={describeEntry}
           className="flex-1"
         />
       ) : null}

@@ -50,7 +50,7 @@ export function channelActions({ channelId, channelName, collectionId, openDialo
       order: 11,
       run: (entries) => openDialog({ type: 'download', entries })
     },
-    ...mediaActions({ channelId, sourceName: channelName })
+    ...mediaActions({ channelId, collectionId, sourceName: channelName })
   ];
   if (!own) return actions;
 

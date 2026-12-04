@@ -199,3 +199,13 @@ export interface FileActionContext {
 }
 
 export type ViewMode = 'list' | 'grid' | 'details';
+
+/** Extra details the app shows for an entry of the listing (music tags, badges...). */
+export interface EntryDescription {
+  /** Secondary text (e.g. "Artist – Title"), shown before the size and the date. */
+  subtitle?: string;
+  /** Short facts shown right after the subtitle (e.g. a duration). */
+  meta?: string[];
+  /** Small badge next to the name (e.g. "CUE"). */
+  badge?: string;
+}

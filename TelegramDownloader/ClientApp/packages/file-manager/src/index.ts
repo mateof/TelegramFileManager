@@ -6,6 +6,7 @@
 export type {
   ActionPlacement,
   ActionSelection,
+  EntryDescription,
   EntryKind,
   FileAction,
   FileActionContext,
