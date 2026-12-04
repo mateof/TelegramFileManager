@@ -35,7 +35,7 @@ function renderSidebar(inDrawer: boolean) {
 
 beforeEach(() => {
   localStorage.removeItem('tfm.web.ui');
-  useUi.setState({ drawerCollapsedSections: [], drawerChannelsExpanded: false });
+  useUi.setState({ drawerCollapsedSections: [], drawerChannelsExpanded: false, sidebarNavHeight: null });
 });
 
 describe('<Sidebar> in the mobile drawer', () => {
@@ -74,5 +74,63 @@ describe('<Sidebar> on desktop', () => {
     expect(screen.getByRole('link', { name: 'Playlists' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Media/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Expand the channel list' })).toBeNull();
+  });
+});
+
+/** Gives the navigation a layout (jsdom has none): its content, top and the sidebar bottom. */
+function layout(contentHeight: number, top = 56, sidebarBottom = 900) {
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+  Object.defineProperty(nav, 'scrollHeight', { configurable: true, value: contentHeight });
+  nav.getBoundingClientRect = () => {
+    const height = useUi.getState().sidebarNavHeight ?? contentHeight;
+    return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) };
+  };
+  const container = nav.parentElement!;
+  container.getBoundingClientRect = () =>
+    ({ top: 0, bottom: sidebarBottom, height: sidebarBottom, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON: () => ({}) });
+  return nav;
+}
+
+describe('<Sidebar> navigation divider', () => {
+  it('is only on the desktop sidebar', () => {
+    renderSidebar(true);
+    expect(screen.queryByRole('separator', { name: 'Resize the channel list' })).toBeNull();
+  });
+
+  it('shrinks the navigation with the keyboard and remembers it', () => {
+    renderSidebar(false);
+    const nav = layout(500);
+    const divider = screen.getByRole('separator', { name: 'Resize the channel list' });
+    fireEvent.keyDown(divider, { key: 'ArrowUp' });
+    expect(useUi.getState().sidebarNavHeight).toBe(476);
+    expect(nav).toHaveStyle({ height: '476px' });
+    expect(localStorage.getItem('tfm.web.ui')).toContain('"sidebarNavHeight":476');
+  });
+
+  it('follows the pointer and never hides the channels nor the whole navigation', () => {
+    renderSidebar(false);
+    layout(500, 56, 600);
+    const divider = screen.getByRole('separator', { name: 'Resize the channel list' });
+    fireEvent.pointerDown(divider, { button: 0, clientY: 556, pointerId: 1 });
+    fireEvent.pointerMove(divider, { clientY: 300, pointerId: 1 });
+    expect(useUi.getState().sidebarNavHeight).toBe(244);
+    fireEvent.pointerMove(divider, { clientY: -500, pointerId: 1 });
+    expect(useUi.getState().sidebarNavHeight).toBe(48);
+    // The channel list keeps 160 px: 600 - 56 - 160
+    fireEvent.pointerMove(divider, { clientY: 2000, pointerId: 1 });
+    expect(useUi.getState().sidebarNavHeight).toBe(384);
+    fireEvent.pointerUp(divider, { pointerId: 1 });
+  });
+
+  it('goes back to the full navigation on double click or End', () => {
+    useUi.setState({ sidebarNavHeight: 200 });
+    renderSidebar(false);
+    layout(500);
+    const divider = screen.getByRole('separator', { name: 'Resize the channel list' });
+    fireEvent.doubleClick(divider);
+    expect(useUi.getState().sidebarNavHeight).toBeNull();
+    useUi.setState({ sidebarNavHeight: 200 });
+    fireEvent.keyDown(divider, { key: 'End' });
+    expect(useUi.getState().sidebarNavHeight).toBeNull();
   });
 });
