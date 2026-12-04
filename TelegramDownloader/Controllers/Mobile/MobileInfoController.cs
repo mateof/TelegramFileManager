@@ -44,6 +44,8 @@ namespace TelegramDownloader.Controllers.Mobile
             "library.scanFolders",   // folders in POST /api/v1/library/scan
             "library.seriesFolders", // GET  /api/v1/library/folders, PUT|DELETE /api/v1/library/folders/series
             "library.fileFilters",   // kind and rule in GET /api/v1/library/files, GET /api/v1/library/files/facets
+            "files.cue",             // GET  /api/v1/channels/{id}/files/{fileId}/cue, GET /api/v1/local/cue
+            "files.audioInfo",       // POST /api/v1/channels/{id}/files/audio-info (Telegram title, performer, duration, cover)
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();
@@ -74,6 +76,8 @@ namespace TelegramDownloader.Controllers.Mobile
         /// - `webAuth.passkeys`: /api/v1/web-auth/passkeys/** (inicio de sesión con passkeys de la web)
         /// - `files.deleteOperations`: borrados en segundo plano con progreso y cancelación: POST /api/v1/channels/{id}/files/delete-operations,
         ///   POST /api/v1/local/delete-operations, GET /api/v1/delete-operations[/{id}], POST /api/v1/delete-operations/{id}/cancel y `DeleteProgress` en /hubs/events
+        /// - `files.cue`: hojas CUE (un álbum en un único fichero, partido en pistas): GET /api/v1/channels/{id}/files/{fileId}/cue y GET /api/v1/local/cue
+        /// - `files.audioInfo`: POST /api/v1/channels/{id}/files/audio-info (título, intérprete, duración y carátula que guarda Telegram, sin descargar el fichero)
         ///
         /// Los servidores antiguos no tienen este endpoint: un **404** debe interpretarse
         /// como "sin funcionalidades opcionales". No accede a base de datos.
