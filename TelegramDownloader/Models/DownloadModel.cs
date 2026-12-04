@@ -317,6 +317,8 @@ namespace TelegramDownloader.Models
         /// its file stream is closed (completed, failed, canceled or paused).
         /// </summary>
         public event EventHandler RunFinished;
+        /// <summary>"Extract when the download finishes" of the request that queued it (null: off).</summary>
+        public TelegramDownloader.Services.Archives.AutoExtractTag AutoExtract { get; set; }
         public string _internalId { get; set; } = Guid.NewGuid().ToString();
         public string id = Guid.NewGuid().ToString();
         public string action { get; set; } = "Download";

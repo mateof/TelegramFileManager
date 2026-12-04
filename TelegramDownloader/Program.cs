@@ -223,6 +223,11 @@ builder.Services.AddSingleton<TelegramDownloader.Hubs.EventsHubState>();
 builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Deletes.DeleteOperationRegistry(
     sp.GetRequiredService<ILogger<TelegramDownloader.Services.Deletes.DeleteOperationRegistry>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.Deletes.DeleteOperationService>();
+// Archives of the local files: extract / compress one at a time, and extract downloads when they finish
+builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Archives.ArchiveOperationRegistry(
+    sp.GetRequiredService<ILogger<TelegramDownloader.Services.Archives.ArchiveOperationRegistry>>()));
+builder.Services.AddSingleton<TelegramDownloader.Services.Archives.ArchiveOperationService>();
+builder.Services.AddHostedService<TelegramDownloader.Services.Archives.AutoExtractService>();
 builder.Services.AddHostedService<TelegramDownloader.Services.Api.EventsBroadcastService>();
 
 // Media library: identification through metadata providers, cached images, watch state

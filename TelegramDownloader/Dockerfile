@@ -10,11 +10,19 @@ EXPOSE 443
 # Set to "false" to create a lighter image without video transcoding support
 ARG INCLUDE_FFMPEG=true
 
+# Set to "false" to leave out 7-Zip (about 3 MB): without it the server
+# still extracts every format and creates zip / tar.gz, but not .7z
+ARG INCLUDE_7ZIP=true
+
 # Install ICU libraries for globalization support (required by BlazorBootstrap NumberInput)
 # Optionally install FFmpeg for video transcoding support (MKV, AVI, WMV, etc.)
+# and 7-Zip to create .7z archives
 RUN apk add --no-cache icu-libs && \
     if [ "$INCLUDE_FFMPEG" = "true" ]; then \
         apk add --no-cache ffmpeg; \
+    fi && \
+    if [ "$INCLUDE_7ZIP" = "true" ]; then \
+        apk add --no-cache 7zip; \
     fi
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 

@@ -240,6 +240,20 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Set when downloading from a shared collection instead of an owned channel.</summary>
         public string? SharedCollectionId { get; set; }
+
+        /// <summary>
+        /// Extract the archives (zip, rar, 7z, tar...) when their download
+        /// finishes, into a folder named after each one, next to it. The
+        /// volumes of a multi-volume archive are extracted together once all
+        /// of them are downloaded. Needs the <c>transfers.autoExtract</c> capability.
+        /// </summary>
+        public bool ExtractArchives { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: delete each archive (every volume) after a complete extraction.</summary>
+        public bool DeleteArchivesAfterExtract { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: password of protected archives. Kept in memory only.</summary>
+        public string? ArchivePassword { get; set; }
     }
 
     /// <summary>Body of <c>POST /api/v1/transfers/uploads</c>.</summary>
@@ -284,6 +298,20 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Destination folder relative to the server local root.</summary>
         public string? TargetPath { get; set; }
+
+        /// <summary>
+        /// Extract the archives (zip, rar, 7z, tar...) when their download
+        /// finishes, into a folder named after each one, next to it. The
+        /// volumes of a multi-volume archive are extracted together once all
+        /// of them are downloaded. Needs the <c>transfers.autoExtract</c> capability.
+        /// </summary>
+        public bool ExtractArchives { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: delete each archive (every volume) after a complete extraction.</summary>
+        public bool DeleteArchivesAfterExtract { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: password of protected archives. Kept in memory only.</summary>
+        public string? ArchivePassword { get; set; }
     }
 
     /// <summary>Result returned when a transfer batch has been queued.</summary>
