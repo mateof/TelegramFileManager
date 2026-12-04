@@ -1,6 +1,8 @@
 import { Button, Dialog, DialogContent } from '@tfm/ui';
 import { HardDriveDownload } from 'lucide-react';
 import { useState } from 'react';
+import { AutoExtractFields } from '@/features/files/archives/AutoExtractFields';
+import { autoExtractBody, NO_AUTO_EXTRACT } from '@/features/files/archives/autoExtractOptions';
 import { FolderBrowser } from '@/features/files/FolderBrowser';
 import { createLocalFolder, listLocalFolders, localRel } from '@/features/files/local';
 import { t } from '@/i18n';
@@ -10,12 +12,14 @@ import { downloadMessages } from '../chatActions';
 export function DownloadMessagesDialog({ channelId, ids, onClose, onQueued }: { channelId: string; ids: number[] | null; onClose: () => void; onQueued: () => void }) {
   const [path, setPath] = useState('/');
   const [busy, setBusy] = useState(false);
+  const [autoExtract, setAutoExtract] = useState(NO_AUTO_EXTRACT);
   const submit = async () => {
     if (!ids) return;
     setBusy(true);
-    const queued = await downloadMessages(channelId, ids, `/${localRel(path)}`);
+    const queued = await downloadMessages(channelId, ids, `/${localRel(path)}`, autoExtractBody(autoExtract));
     setBusy(false);
     if (!queued) return;
+    setAutoExtract(NO_AUTO_EXTRACT);
     onClose();
     onQueued();
   };
@@ -41,6 +45,7 @@ export function DownloadMessagesDialog({ channelId, ids, onClose, onQueued }: { 
           <p className="text-xs text-fg-muted">
             {t('Destination')}: <span className="font-medium text-fg">/{localRel(path)}</span>
           </p>
+          <AutoExtractFields value={autoExtract} onChange={setAutoExtract} />
         </div>
       </DialogContent>
     </Dialog>

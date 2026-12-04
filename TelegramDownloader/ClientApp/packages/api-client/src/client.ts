@@ -3,6 +3,7 @@ import { createAuthApi } from './modules/auth';
 import { createChannelsApi } from './modules/channels';
 import { createConfigApi } from './modules/config';
 import { createDeleteOperationsApi } from './modules/deleteOperations';
+import { createArchivesApi } from './modules/archives';
 import { createFilesApi } from './modules/files';
 import { createLibraryApi } from './modules/library';
 import { createLocalApi } from './modules/local';
@@ -33,6 +34,7 @@ export function createApiClient(options: HttpClientOptions = {}) {
     transfers: createTransfersApi(http),
     local: createLocalApi(http),
     deleteOperations: createDeleteOperationsApi(http),
+    archives: createArchivesApi(http),
     playlists: createPlaylistsApi(http),
     player: createPlayerApi(http),
     shares: createSharesApi(http),
