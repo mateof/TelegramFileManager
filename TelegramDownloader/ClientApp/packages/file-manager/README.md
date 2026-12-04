@@ -117,6 +117,8 @@ Built-in actions use the ids `fm:open`, `fm:download`, `fm:cut`, `fm:copy`, `fm:
 - Toolbar: back/forward/up, breadcrumb (drop target), search, filter by kind, sort, view mode
   (details / list / grid), new folder, upload, refresh, folder tree and details panel toggles.
 - Virtualized views with infinite scroll, thumbnails, inline rename, cut items dimmed.
+- `describeEntry(entry, entries)` adds app details to the rows: a subtitle and facts before the
+  size and date (TFM: "Artist – Title · 3:45" of Telegram audio) and a small badge next to the name.
 - Selection: click, Ctrl/Cmd toggle, Shift range, checkboxes, select all; touch: tap opens, long
   press starts the selection mode; a selection bar (bottom bar on mobile) with the actions.
 - Context menu on items and on the background; per-item "more" menu.

@@ -226,6 +226,14 @@ not import TFM code. TFM providers and actions live in the app:
   providers' `list`) and the listings are invalidated when it ends. `<DeleteProgressHost/>` (layout,
   bottom left of the content) lazy-loads the stacked cards; the transfers popover lists the running
   ones under "Other operations".
+  `files/cue/`: cue sheets (an album in one audio file). Opening a `.cue` shows its tracks
+  (`GET .../files/{id}/cue`, `GET /api/v1/local/cue`); each track is queued as an `AudioTrack`
+  with a `clip` (`start`/`end` in seconds of the file). The engine plays clips in file time and
+  shows track time (`player/clip.ts`); consecutive clips of one file continue without reloading.
+  `files/audioInfo.ts`: the channel provider asks `POST .../files/audio-info` (capability
+  `files.audioInfo`, batches of 500, in the background) for the audio files it lists; the rows show
+  "Performer – Title · duration" through the file manager's `describeEntry`, and `toTrack()` uses
+  title/artist/duration/cover as the initial metadata of queued tracks.
 - `features/channels/`: channel provider (`createChannelProvider`, also used read only for shared
   collections with `collectionId`), TFM actions, header (refresh with live progress, export/import
   index, WebDAV, statistics, delete index, link to the chat view).

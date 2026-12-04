@@ -1,5 +1,6 @@
-import type { FileEntry, FileSystemProvider, Page, ProviderCapabilities } from '@tfm/file-manager';
+import { entryMediaKind, type FileEntry, type FileSystemProvider, type Page, type ProviderCapabilities } from '@tfm/file-manager';
 import { toast } from '@tfm/ui';
+import { getAudioInfo, loadAudioInfo } from '@/features/files/audioInfo';
 import { downloadUrls, uploadBody, xhrUpload } from '@/features/files/browser';
 import { withoutPendingDeletes } from '@/features/files/deletes/deleteStore';
 import { startDelete } from '@/features/files/deletes/deleteTracker';
@@ -53,6 +54,13 @@ export function createChannelProvider({ channelId, rootName, collectionId }: Cha
 
   const id = channelProviderId(channelId, collectionId);
 
+  // Telegram's title/performer/duration/cover of the audio files shown, in the background
+  const withAudioInfo = (items: FileEntry[]) => {
+    const audio = items.filter((e) => e.kind === 'file' && entryMediaKind(e) === 'audio').map((e) => e.id);
+    if (audio.length) void loadAudioInfo(channelId, audio, collectionId);
+    return items;
+  };
+
   return {
     id,
     rootName,
@@ -74,7 +82,7 @@ export function createChannelProvider({ channelId, rootName, collectionId }: Cha
       );
       let items = withoutPendingDeletes(id, res.contents.items.map(toEntry));
       if (options?.filter?.kind) items = items.filter((e) => e.kind === options.filter?.kind);
-      return page(items, res.page);
+      return page(withAudioInfo(items), res.page);
     },
 
     async search(path, query, options) {
@@ -91,7 +99,7 @@ export function createChannelProvider({ channelId, rootName, collectionId }: Cha
         },
         options?.signal
       );
-      return page(withoutPendingDeletes(id, res.items.map(toEntry)), res.page);
+      return page(withAudioInfo(withoutPendingDeletes(id, res.items.map(toEntry))), res.page);
     },
 
     async createFolder(parentPath, name) {
@@ -134,6 +142,7 @@ export function createChannelProvider({ channelId, rootName, collectionId }: Cha
     },
 
     previewUrl: (entry) => (entry.kind === 'file' ? dtoOf(entry).contentUrl ?? undefined : undefined),
-    thumbnailUrl: (entry) => dtoOf(entry)?.thumbnailUrl ?? undefined
+    // Audio files show the cover Telegram keeps for them, once the details have arrived
+    thumbnailUrl: (entry) => dtoOf(entry)?.thumbnailUrl ?? (entry.kind === 'file' ? getAudioInfo(channelId, entry.id, collectionId)?.coverUrl : undefined)
   };
 }

@@ -1,6 +1,7 @@
 import type { ApiFileDto, BrowseFilter, BrowseSortBy } from '@tfm/api-client';
 import { entryMediaKind, extensionOf, joinPath, mediaKindOf, normalizePath, type FileEntry, type ListFilter, type MediaKind, type SortSpec } from '@tfm/file-manager';
 import type { AudioTrack, ViewerItem } from '@/features/player/public';
+import { getAudioInfo } from './audioInfo';
 
 const CATEGORY_KIND: Record<string, MediaKind> = {
   Audio: 'audio',
@@ -65,18 +66,31 @@ function stripExtension(name: string) {
   return i > 0 ? name.slice(0, i) : name;
 }
 
-/** An audio entry as a player track. */
-export function toTrack(entry: FileEntry, source: { channelId?: string; sourceName?: string; local?: boolean }): AudioTrack {
+/** Playable URL of an audio DTO (same-origin). */
+export function audioUrlOf(dto: ApiFileDto): string {
+  return dto.playbackUrl ?? dto.streamUrl ?? dto.contentUrl ?? '';
+}
+
+/**
+ * An audio entry as a player track. Channel files take the title, artist,
+ * duration and cover Telegram keeps for them when the listing already has
+ * them (`audioInfo.ts`), so the player shows them before the file loads.
+ */
+export function toTrack(entry: FileEntry, source: { channelId?: string; collectionId?: string; sourceName?: string; local?: boolean }): AudioTrack {
   const dto = dtoOf(entry);
+  const info = !source.local && source.channelId ? getAudioInfo(source.channelId, dto.id, source.collectionId) : undefined;
   return {
     id: source.local ? `local:${dto.id}` : dto.id,
-    title: stripExtension(entry.name),
+    title: info?.title ?? stripExtension(entry.name),
+    artist: info?.performer,
     source: source.sourceName,
-    url: dto.playbackUrl ?? dto.streamUrl ?? dto.contentUrl ?? '',
+    url: audioUrlOf(dto),
+    coverUrl: info?.coverUrl,
     channelId: source.local ? undefined : source.channelId,
     fileId: source.local ? undefined : dto.id,
     localPath: source.local ? dto.id : undefined,
-    size: dto.size
+    size: dto.size,
+    durationSeconds: info?.duration
   };
 }
 

@@ -1,16 +1,20 @@
 import { createElement } from 'react';
 import { entryMediaKind, type FileAction, type FileEntry } from '@tfm/file-manager';
 import { toast } from '@tfm/ui';
-import { Link2, ListEnd, ListPlus, ListVideo, Play } from 'lucide-react';
+import { Disc3, Link2, ListEnd, ListPlus, ListVideo, Play } from 'lucide-react';
 import { enqueueAudio, openViewer, playAudio } from '@/features/player/public';
 import { openAddToPlaylist, type PlaylistCandidate } from '@/features/playlists/public';
 import { t } from '@/i18n';
 import { absoluteUrl, copyText } from './browser';
+import { isCueName } from './cue/cueModel';
+import { openCueSheet } from './cue/cueStore';
 import { dtoOf, toTrack, toViewerItem, viewerKind } from './entries';
 
 export interface MediaSource {
   /** Channel holding the files (undefined for local files). */
   channelId?: string;
+  /** Shared collection the files are read from. */
+  collectionId?: string;
   /** Label shown by the player under the title. */
   sourceName?: string;
   local?: boolean;
@@ -22,6 +26,19 @@ export interface MediaSource {
 }
 
 const isAudio = (e: FileEntry) => e.kind === 'file' && entryMediaKind(e) === 'audio';
+const isCue = (e: FileEntry) => e.kind === 'file' && isCueName(e.name);
+
+/** Opens the tracks of a `.cue` file (an album in one audio file). */
+function openCue(entry: FileEntry, source: MediaSource): void {
+  openCueSheet({
+    id: dtoOf(entry).id,
+    name: entry.name,
+    channelId: source.channelId,
+    collectionId: source.collectionId,
+    local: source.local,
+    sourceName: source.sourceName
+  });
+}
 
 /**
  * Opens a file with the app's player/viewer: audio plays with the folder's
@@ -29,6 +46,10 @@ const isAudio = (e: FileEntry) => e.kind === 'file' && entryMediaKind(e) === 'au
  * PDF and text in the viewer. Returns false for other files.
  */
 export function openMedia(entry: FileEntry, folderEntries: FileEntry[], source: MediaSource): boolean {
+  if (isCue(entry) && (source.local || source.channelId)) {
+    openCue(entry, source);
+    return true;
+  }
   const kind = viewerKind(entry);
   if (kind === 'audio') {
     const audios = folderEntries.filter(isAudio);
@@ -62,6 +83,16 @@ function playlistCandidates(entries: FileEntry[], source: MediaSource): Playlist
 export function mediaActions(source: MediaSource): FileAction[] {
   const allAudio = (entries: FileEntry[]) => entries.length > 0 && entries.every(isAudio);
   return [
+    {
+      id: 'tfm:open-cue',
+      label: t('Open as an album'),
+      icon: createElement(Disc3),
+      selection: 'single',
+      group: 'a-open',
+      order: 1,
+      when: ([e]) => isCue(e) && !!(source.local || source.channelId),
+      run: ([e]) => openCue(e, source)
+    },
     {
       id: 'tfm:play',
       label: t('Play'),

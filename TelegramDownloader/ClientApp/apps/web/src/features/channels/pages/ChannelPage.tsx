@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { DownloadToServerDialog } from '@/features/files/DownloadToServerDialog';
 import { confirmDelete, fmLocale, reportError, reportSuccess } from '@/features/files/fileManagerOptions';
+import { useEntryDescriber } from '@/features/files/describeEntry';
 import { openMedia } from '@/features/files/media';
 import { fileManagerStrings } from '@/features/files/strings';
 import { useRoutePath } from '@/features/files/useRoutePath';
@@ -39,6 +40,7 @@ export default function ChannelPage() {
   }, [detail.data?.name]);
 
   const provider = useMemo(() => createChannelProvider({ channelId, rootName: name }), [channelId, name]);
+  const describeEntry = useEntryDescriber(channelId);
   const navigate = useNavigate();
   const openMessage = useCallback((messageId: number) => void navigate(`/chat/${encodeURIComponent(channelId)}?message=${messageId}`), [channelId, navigate]);
   const actions = useMemo(() => channelActions({ channelId, channelName: name, openDialog: setDialog, openMessage }), [channelId, name, openMessage]);
@@ -73,6 +75,7 @@ export default function ChannelPage() {
             }
           })
         }
+        describeEntry={describeEntry}
         className="flex-1"
       />
     );

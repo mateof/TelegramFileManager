@@ -41,6 +41,16 @@ function renderFm(actions: FileAction[] = [], view: Partial<FileManagerViewProps
 }
 
 describe('<FileManager>', () => {
+  it('shows the app description of an entry (subtitle, facts, badge)', async () => {
+    renderFm([], {
+      describeEntry: (entry, entries) =>
+        entry.name === 'song.mp3' ? { subtitle: `Band – Song (${entries.length})`, meta: ['3:45'], badge: 'CUE' } : undefined
+    });
+    await screen.findByText('song.mp3');
+    expect(screen.getAllByText(/Band – Song \(2\) · 3:45/).length).toBeGreaterThan(0);
+    expect(screen.getByText('CUE')).toBeTruthy();
+  });
+
   it('renders the listing, selects files on click and opens folders on a single click', async () => {
     const run = vi.fn();
     renderFm([{ id: 'share', label: 'Share', selection: 'single', placement: ['selection'], run }]);

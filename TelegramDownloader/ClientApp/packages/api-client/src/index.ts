@@ -3,6 +3,7 @@ export * from './http';
 export * from './client';
 
 // DTOs and request/query shapes, one file per API area
+export type * from './types/audio';
 export * from './types/auth';
 export type * from './types/channels';
 export * from './types/config';
