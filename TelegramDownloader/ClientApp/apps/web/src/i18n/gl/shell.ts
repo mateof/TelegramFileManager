@@ -11,6 +11,8 @@ const shell: Record<string, string> = {
   'Not in a folder': 'Sen cartafol',
   'Filter channels': 'Filtrar canles',
   'Expand the channel list': 'Ampliar a lista de canles',
+  'Resize the channel list': 'Axustar o tamaño da lista de canles',
+  'Drag to resize the channel list; double click to reset': 'Arrastra para axustar a lista de canles; dobre clic para restablecer',
   'Show the menu': 'Amosar o menú',
   'Show all channels': 'Amosar todas as canles',
   'Only favourites': 'Só favoritas',
