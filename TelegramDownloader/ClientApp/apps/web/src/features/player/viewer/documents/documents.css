@@ -1,0 +1,161 @@
+/* Markdown documents in the viewer (dark panel). Plain CSS: the chunk is lazy. */
+.tfm-markdown {
+  color: #e5e5e5;
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.tfm-markdown > :first-child {
+  margin-top: 0;
+}
+.tfm-markdown h1,
+.tfm-markdown h2,
+.tfm-markdown h3,
+.tfm-markdown h4,
+.tfm-markdown h5,
+.tfm-markdown h6 {
+  color: #fff;
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 1.6em 0 0.6em;
+}
+.tfm-markdown h1 {
+  font-size: 1.9em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+}
+.tfm-markdown h2 {
+  font-size: 1.45em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+.tfm-markdown h3 {
+  font-size: 1.2em;
+}
+.tfm-markdown h4,
+.tfm-markdown h5,
+.tfm-markdown h6 {
+  font-size: 1em;
+}
+.tfm-markdown p,
+.tfm-markdown ul,
+.tfm-markdown ol,
+.tfm-markdown blockquote,
+.tfm-markdown pre,
+.tfm-markdown table {
+  margin: 0 0 1em;
+}
+.tfm-markdown ul,
+.tfm-markdown ol {
+  padding-left: 1.6em;
+}
+.tfm-markdown ul {
+  list-style: disc;
+}
+.tfm-markdown ol {
+  list-style: decimal;
+}
+.tfm-markdown li + li {
+  margin-top: 0.25em;
+}
+.tfm-markdown li > ul,
+.tfm-markdown li > ol {
+  margin: 0.25em 0 0;
+}
+/* Task lists (GFM) */
+.tfm-markdown li.task-list-item {
+  list-style: none;
+  margin-left: -1.4em;
+}
+.tfm-markdown li.task-list-item input {
+  margin-right: 0.5em;
+  vertical-align: middle;
+}
+.tfm-markdown a {
+  color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tfm-markdown a:hover {
+  color: #bfdbfe;
+}
+.tfm-markdown strong {
+  color: #fff;
+  font-weight: 650;
+}
+.tfm-markdown blockquote {
+  border-left: 3px solid rgb(255 255 255 / 0.2);
+  color: #a3a3a3;
+  padding: 0.1em 1em;
+}
+.tfm-markdown hr {
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  margin: 2em 0;
+}
+.tfm-markdown img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+.tfm-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 5px;
+  padding: 0.15em 0.4em;
+}
+.tfm-markdown pre {
+  background: #0d1117;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 10px;
+  overflow-x: auto;
+  padding: 0.9em 1.1em;
+  line-height: 1.5;
+}
+.tfm-markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: 13px;
+}
+.tfm-markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+  font-size: 0.92em;
+}
+.tfm-markdown th,
+.tfm-markdown td {
+  border: 1px solid rgb(255 255 255 / 0.12);
+  padding: 0.4em 0.8em;
+}
+.tfm-markdown th {
+  background: rgb(255 255 255 / 0.06);
+  color: #fff;
+  font-weight: 600;
+}
+.tfm-markdown tr:nth-child(even) td {
+  background: rgb(255 255 255 / 0.03);
+}
+
+/* Code files: highlight.js colours on the viewer's own panel */
+.tfm-code .hljs {
+  background: transparent;
+  padding: 0;
+}
+
+/* Word documents: docx-preview draws white pages on its grey wrapper */
+.tfm-docx .docx-wrapper {
+  background: transparent;
+  padding: 16px 0 32px;
+}
+.tfm-docx .docx-wrapper > section.docx {
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.45);
+  margin-bottom: 20px;
+}
+
+/* PDF: the pdf.js viewer on the dark panel */
+.tfm-pdf .pdfViewer .page {
+  border: 0;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.45);
+  margin: 12px auto;
+}

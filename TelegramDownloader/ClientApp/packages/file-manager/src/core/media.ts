@@ -7,7 +7,7 @@ const KINDS: Record<Exclude<MediaKind, 'other'>, string[]> = {
   image: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic', 'tif', 'tiff', 'ico'],
   document: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'epub', 'rtf'],
   archive: ['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz', 'iso', 'dmg'],
-  text: ['txt', 'md', 'json', 'xml', 'csv', 'log', 'yml', 'yaml', 'ini', 'srt', 'vtt', 'nfo', 'html', 'css', 'js', 'ts']
+  text: ['txt', 'md', 'markdown', 'json', 'xml', 'csv', 'tsv', 'log', 'out', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'srt', 'vtt', 'nfo', 'html', 'css', 'js', 'ts', 'py', 'sh', 'sql', 'cs']
 };
 
 const BY_EXTENSION = new Map<string, MediaKind>();
