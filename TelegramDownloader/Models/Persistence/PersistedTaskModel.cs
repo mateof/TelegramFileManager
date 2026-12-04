@@ -78,6 +78,26 @@ namespace TelegramDownloader.Models.Persistence
         // Error tracking
         public int RetryCount { get; set; }
         public string LastError { get; set; }
+
+        /// <summary>
+        /// Downloads: extract the file when it finishes (it is an archive or a
+        /// volume of one). The password is not stored.
+        /// </summary>
+        public PersistedAutoExtract AutoExtract { get; set; }
+    }
+
+    /// <summary>"Extract when the download finishes" of a persisted download.</summary>
+    public class PersistedAutoExtract
+    {
+        /// <summary>Shared by the files of one download request (volumes of a set belong together).</summary>
+        public string GroupId { get; set; }
+        public bool DeleteArchives { get; set; }
+
+        public static PersistedAutoExtract From(TelegramDownloader.Services.Archives.AutoExtractTag tag) =>
+            tag == null ? null : new PersistedAutoExtract { GroupId = tag.GroupId, DeleteArchives = tag.DeleteArchives };
+
+        public TelegramDownloader.Services.Archives.AutoExtractTag ToTag() =>
+            string.IsNullOrEmpty(GroupId) ? null : new TelegramDownloader.Services.Archives.AutoExtractTag(GroupId, DeleteArchives);
     }
 
     /// <summary>
@@ -187,7 +207,8 @@ namespace TelegramDownloader.Models.Persistence
                 Progress = dm.progress,
                 CreationDate = dm.creationDate,
                 StartDate = dm.startDate != default ? dm.startDate : null,
-                LastUpdated = DateTime.Now
+                LastUpdated = DateTime.Now,
+                AutoExtract = PersistedAutoExtract.From(dm.AutoExtract)
             };
         }
 

@@ -130,7 +130,7 @@ export default function DeleteProgressPanel() {
   return (
     <div
       aria-label={t('Deletes')}
-      className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex max-h-[70%] flex-col gap-2 overflow-y-auto sm:left-4 sm:right-auto sm:w-[22rem]"
+      className="flex flex-col gap-2"
     >
       {ops.map((op) => (
         <DeleteCard key={op.key} op={op} now={now} />

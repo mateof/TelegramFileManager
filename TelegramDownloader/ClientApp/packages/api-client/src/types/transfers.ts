@@ -130,6 +130,12 @@ export interface StartDownloadRequest {
   targetPath?: string | null;
   /** Set when downloading from a shared collection instead of an owned channel. */
   sharedCollectionId?: string | null;
+  /** Extract the archives when their download finishes (capability `transfers.autoExtract`). */
+  extractArchives?: boolean;
+  /** With `extractArchives`: delete each archive (every volume) after a complete extraction. */
+  deleteArchivesAfterExtract?: boolean;
+  /** With `extractArchives`: password of protected archives (kept in memory by the server). */
+  archivePassword?: string | null;
 }
 
 /** Body of `POST /api/v1/transfers/uploads`. */
@@ -161,6 +167,12 @@ export interface DownloadMessagesRequest {
   messageIds: number[];
   /** Destination folder relative to the server local root. */
   targetPath?: string | null;
+  /** Extract the archives when their download finishes (capability `transfers.autoExtract`). */
+  extractArchives?: boolean;
+  /** With `extractArchives`: delete each archive (every volume) after a complete extraction. */
+  deleteArchivesAfterExtract?: boolean;
+  /** With `extractArchives`: password of protected archives (kept in memory by the server). */
+  archivePassword?: string | null;
 }
 
 /** Result returned when a transfer batch has been queued. */

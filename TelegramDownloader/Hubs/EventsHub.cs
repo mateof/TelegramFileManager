@@ -36,6 +36,7 @@ namespace TelegramDownloader.Hubs
         public const string LibraryScanMessage = "LibraryScan";
         public const string DeleteProgressMessage = "DeleteProgress";
         public const string PlayerDataChangedMessage = "PlayerDataChanged";
+        public const string ArchiveProgressMessage = "ArchiveProgress";
 
         /// <summary>Group of the connections that asked for <c>Metrics</c>.</summary>
         public const string MetricsGroup = "events.metrics";
@@ -44,9 +45,12 @@ namespace TelegramDownloader.Hubs
         private readonly ISystemMetricsService _metrics;
         private readonly LibraryScanService _scan;
         private readonly DeleteOperationRegistry _deletes;
+        private readonly TelegramDownloader.Services.Archives.ArchiveOperationRegistry _archives;
 
-        public EventsHub(EventsHubState state, ISystemMetricsService metrics, LibraryScanService scan, DeleteOperationRegistry deletes)
+        public EventsHub(EventsHubState state, ISystemMetricsService metrics, LibraryScanService scan, DeleteOperationRegistry deletes,
+            TelegramDownloader.Services.Archives.ArchiveOperationRegistry archives)
         {
+            _archives = archives;
             _state = state;
             _metrics = metrics;
             _scan = scan;
@@ -82,6 +86,9 @@ namespace TelegramDownloader.Hubs
 
             foreach (var operation in _deletes.Running())
                 await Clients.Caller.SendAsync(DeleteProgressMessage, ApiDeleteOperationDto.From(operation.Snapshot()));
+
+            foreach (var operation in _archives.Running())
+                await Clients.Caller.SendAsync(ArchiveProgressMessage, ApiArchiveOperationDto.From(operation.Snapshot()));
 
             await base.OnConnectedAsync();
         }

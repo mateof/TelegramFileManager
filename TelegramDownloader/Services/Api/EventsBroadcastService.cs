@@ -47,6 +47,9 @@ namespace TelegramDownloader.Services.Api
         private readonly KeyedThrottle _deleteThrottle = new KeyedThrottle(DeleteThrottle);
         private readonly DeleteProgressSendState _deleteSent = new DeleteProgressSendState();
         private readonly DeleteOperationRegistry _deletes;
+        private readonly KeyedThrottle _archiveThrottle = new KeyedThrottle(DeleteThrottle);
+        private readonly DeleteProgressSendState _archiveSent = new DeleteProgressSendState();
+        private readonly TelegramDownloader.Services.Archives.ArchiveOperationRegistry _archives;
         private readonly PlayerDataService _player;
         private readonly ChangeDetector<bool> _authState = new ChangeDetector<bool>();
         private bool _scanWasRunning;
@@ -61,8 +64,10 @@ namespace TelegramDownloader.Services.Api
             LibraryScanService scan,
             DeleteOperationRegistry deletes,
             PlayerDataService player,
+            TelegramDownloader.Services.Archives.ArchiveOperationRegistry archives,
             ILogger<EventsBroadcastService> logger)
         {
+            _archives = archives;
             _player = player;
             _deletes = deletes;
             _hub = hub;
@@ -81,6 +86,7 @@ namespace TelegramDownloader.Services.Api
             _imports.Progress += OnImportProgress;
             _metrics.OnMetricsUpdated += OnMetricsUpdated;
             _deletes.Changed += OnDeleteChanged;
+            _archives.Changed += SendArchiveProgress;
             _player.Changed += OnPlayerDataChanged;
             _timer = new Timer(_ => Tick(), null, TickInterval, TickInterval);
             _logger.LogInformation("EventsBroadcastService started - streaming application events on {Path}", "/hubs/events");
@@ -95,6 +101,7 @@ namespace TelegramDownloader.Services.Api
             _imports.Progress -= OnImportProgress;
             _metrics.OnMetricsUpdated -= OnMetricsUpdated;
             _deletes.Changed -= OnDeleteChanged;
+            _archives.Changed -= SendArchiveProgress;
             _player.Changed -= OnPlayerDataChanged;
             _timer?.Change(Timeout.Infinite, Timeout.Infinite);
             return Task.CompletedTask;
@@ -146,6 +153,18 @@ namespace TelegramDownloader.Services.Api
             _ = SafeSend(() => _hub.Clients.All.SendAsync(EventsHub.DeleteProgressMessage, dto));
         }
 
+        /// <summary>Same throttling as <c>DeleteProgress</c>: at most 4 per second, the final state always.</summary>
+        private void SendArchiveProgress(TelegramDownloader.Services.Archives.ArchiveOperation operation)
+        {
+            var snapshot = operation.Snapshot();
+            var final = TelegramDownloader.Services.Archives.ArchivePhases.IsFinal(snapshot.Phase);
+            if (!_archiveSent.IsNewer(snapshot.Id, snapshot.Version)) return;
+            if (!_archiveThrottle.ShouldSend(snapshot.Id, final)) return;
+            _archiveSent.MarkSent(snapshot.Id, snapshot.Version, final);
+            var dto = ApiArchiveOperationDto.From(snapshot);
+            _ = SafeSend(() => _hub.Clients.All.SendAsync(EventsHub.ArchiveProgressMessage, dto));
+        }
+
         private void OnMetricsUpdated(object? sender, SystemMetrics metrics)
         {
             if (_state.MetricsSubscribers.Count == 0) return;
@@ -176,6 +195,8 @@ namespace TelegramDownloader.Services.Api
                 // Changes the throttle held back (e.g. the start of a FLOOD_WAIT).
                 foreach (var operation in _deletes.Running())
                     SendDeleteProgress(operation);
+                foreach (var operation in _archives.Running())
+                    SendArchiveProgress(operation);
 
                 var scan = _scan.Current;
                 var running = scan?.Running == true;

@@ -5,6 +5,7 @@ using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Api;
+using TelegramDownloader.Services.Archives;
 using TelegramDownloader.Services.Upload;
 using TelegramDownloader.Models.FileSystem;
 
@@ -138,6 +139,9 @@ namespace TelegramDownloader.Controllers.Api.V1
         ///
         /// <c>targetPath</c> is relative to the server local root. When omitted,
         /// the channel folder structure is reproduced under it.
+        ///
+        /// <c>extractArchives</c> extracts the archives when their download
+        /// finishes (see <c>/api/v1/archive-operations</c> for the progress).
         /// </remarks>
         [HttpPost("downloads")]
         [RequireTelegramSession]
@@ -172,7 +176,25 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (contents.Count == 0)
                     return BadRequestResult("None of the supplied ids could be resolved", ApiErrorCodes.FileNotFound);
 
-                var targetPath = string.IsNullOrWhiteSpace(request.TargetPath) ? null : request.TargetPath;
+                // Absolute folders under the local root: the chosen one, or the
+                // channel folder of each entry ("keep the folders of the channel")
+                var batches = new List<(string Folder, List<FsEntry> Entries)>();
+                if (!string.IsNullOrWhiteSpace(request.TargetPath))
+                {
+                    if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, request.TargetPath, out var folder, out _, out var pathError))
+                        return BadRequestResult(pathError ?? "Invalid target path");
+                    batches.Add((folder, contents));
+                }
+                else
+                {
+                    foreach (var group in contents.GroupBy(c => ChannelFolderOf(c.FilterPath)))
+                    {
+                        if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, group.Key, out var folder, out _, out _))
+                            folder = FileService.LOCALDIR;
+                        batches.Add((folder, group.ToList()));
+                    }
+                }
+                var autoExtract = request.ExtractArchives ? AutoExtractTag.New(request.DeleteArchivesAfterExtract, request.ArchivePassword) : null;
 
                 // The download pipeline is long running; hand it off so the
                 // client is not blocked while files stream in.
@@ -180,12 +202,17 @@ namespace TelegramDownloader.Controllers.Api.V1
                 {
                     try
                     {
-                        await _files.downloadFile(
-                            dbName,
-                            contents,
-                            targetPath,
-                            request.SharedCollectionId,
-                            string.IsNullOrEmpty(request.SharedCollectionId) ? null : request.ChannelId);
+                        using var scope = AutoExtractScope.Begin(autoExtract);
+                        foreach (var (folder, entries) in batches)
+                        {
+                            Directory.CreateDirectory(folder);
+                            await _files.downloadFile(
+                                dbName,
+                                entries,
+                                folder,
+                                request.SharedCollectionId,
+                                string.IsNullOrEmpty(request.SharedCollectionId) ? null : request.ChannelId);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -337,6 +364,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             var accepted = 0;
             var skipped = new List<string>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var autoExtract = request.ExtractArchives ? AutoExtractTag.New(request.DeleteArchivesAfterExtract, request.ArchivePassword) : null;
             foreach (var messageId in request.MessageIds.Distinct())
             {
                 var attachment = messages.TryGetValue(messageId, out var message) ? MessageAttachment.From(message) : null;
@@ -349,6 +377,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                 {
                     var name = MessageDownloads.UniqueName(attachment.Name, names, n => System.IO.File.Exists(Path.Combine(folder, n)));
                     var model = new DownloadModel { tis = _tis, channelName = chatName };
+                    AutoExtractDownloads.Attach(model, Path.Combine(folder, name), autoExtract);
                     // Only queues it: the download runs when a slot is free.
                     await _files.DownloadFileFromChat(new ChatMessages { message = message, isDocument = !attachment.IsPhoto }, name, folder, model);
                     accepted++;
@@ -729,6 +758,17 @@ namespace TelegramDownloader.Controllers.Api.V1
                 else contents.Add(content);
             }
             return (contents, missing);
+        }
+
+        /// <summary>
+        /// Local folder (relative to the root) of a channel entry's folder:
+        /// <c>/music/rock/</c> → <c>music/rock</c>; the channel root → <c>""</c>.
+        /// </summary>
+        public static string ChannelFolderOf(string? filterPath)
+        {
+            var path = (filterPath ?? string.Empty).Replace('\\', '/');
+            if (path == "Files/") path = "/";
+            return path.Trim('/');
         }
 
         private static FsEntry? BuildLocalContent(string relativePath)
