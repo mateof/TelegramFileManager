@@ -65,7 +65,29 @@ const player: Record<string, string> = {
   'Playback speed': 'Velocidade de reprodución',
   'Picture in picture': 'Imaxe en imaxe',
   'Full screen': 'Pantalla completa',
-  'Exit full screen': 'Saír da pantalla completa'
+  'Exit full screen': 'Saír da pantalla completa',
+  // Document viewers
+  'The sheet is empty.': 'A folla está baleira.',
+  'Page': 'Páxina',
+  'of {count}': 'de {count}',
+  'Zoom': 'Zoom',
+  'Fit to width': 'Axustar ao ancho',
+  'Search in the document': 'Buscar no documento',
+  '{current} of {total}': '{current} de {total}',
+  'Previous result': 'Resultado anterior',
+  'Next result': 'Resultado seguinte',
+  'Sheets': 'Follas',
+  'Table': 'Táboa',
+  'Document': 'Documento',
+  'Wrap long lines': 'Axustar as liñas longas',
+  'Wrap': 'Axustar',
+  'Part of the file': 'Parte do ficheiro',
+  'Start': 'Principio',
+  'End': 'Final',
+  'Showing the last {size} of {total}.': 'Móstranse os últimos {size} de {total}.',
+  'Showing the last {size}.': 'Móstranse os últimos {size}.',
+  'Showing the first {size} of {total}.': 'Móstranse os primeiros {size} de {total}.',
+  'Showing the first {size}.': 'Móstranse os primeiros {size}.'
 };
 
 export default player;

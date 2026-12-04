@@ -1,6 +1,6 @@
 import type { ApiFileDto, BrowseFilter, BrowseSortBy } from '@tfm/api-client';
 import { entryMediaKind, extensionOf, joinPath, mediaKindOf, normalizePath, type FileEntry, type ListFilter, type MediaKind, type SortSpec } from '@tfm/file-manager';
-import type { AudioTrack, ViewerItem } from '@/features/player/public';
+import { documentViewerKind, type AudioTrack, type ViewerItem } from '@/features/player/public';
 import { getAudioInfo } from './audioInfo';
 
 const CATEGORY_KIND: Record<string, MediaKind> = {
@@ -102,9 +102,7 @@ export function viewerKind(entry: FileEntry): ViewerKind | null {
   if (kind === 'image') return 'image';
   if (kind === 'video') return 'video';
   if (kind === 'audio') return 'audio';
-  if (entry.extension === 'pdf') return 'pdf';
-  if (kind === 'text') return 'text';
-  return null;
+  return documentViewerKind(entry.name) ?? (kind === 'text' ? 'text' : null);
 }
 
 /** An entry as a viewer item (inline URL, optional transcoding URL). */

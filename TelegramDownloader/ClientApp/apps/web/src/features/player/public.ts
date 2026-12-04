@@ -8,6 +8,8 @@
  */
 import { useViewer } from './viewerStore';
 
+export { codeLanguageOf, documentFormatOf, documentViewerKind, type DocumentFormat } from './documentFormats';
+
 /** A playable audio item. URLs must be playable by an <audio> element (same-origin cookie auth). */
 export interface AudioTrack {
   /** Stable id (file id, or local path for local files). */
@@ -35,11 +37,12 @@ export interface AudioTrack {
   clip?: { start: number; end?: number | null };
 }
 
-/** Something to show in the viewer (image gallery, video player, PDF, text). */
+/** Something to show in the viewer (image gallery, video player, PDF, text, Word and Excel documents). */
 export interface ViewerItem {
   id: string;
   name: string;
-  kind: 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
+  /** `text`: plain text, code, Markdown, CSV; `document`: Word (.docx) and Excel (.xlsx). */
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'document' | 'other';
   /** Inline URL (Range-capable for video). */
   url: string;
   /** Optional transcoding URL for video formats the browser can't play natively. */

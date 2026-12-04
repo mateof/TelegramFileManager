@@ -63,7 +63,18 @@ function pwa() {
       // The shell: index.html, every hashed chunk (lazy routes included), CSS,
       // fonts and icons. Screenshots are only for the install dialog.
       globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-      globIgnores: ['screenshots/**'],
+      // Document viewer libraries (pdf.js, Word, Excel, Markdown, highlighting)
+      // load on first use: they are of no use offline, where documents cannot be read
+      globIgnores: [
+        'screenshots/**',
+        'assets/pdf-*',
+        'assets/pdf_viewer-*',
+        'assets/pdf.worker*',
+        'assets/DocxView-*',
+        'assets/SheetView-*',
+        'assets/MarkdownBody-*',
+        'assets/highlight-*'
+      ],
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024
     },
     devOptions: { enabled: false }
