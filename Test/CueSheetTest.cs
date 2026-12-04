@@ -31,7 +31,7 @@ namespace Test
                 INDEX 01 07:45:74
             """;
 
-        private static bool IsAudio(string name) => AudioController.IsAudio(name);
+        private static bool IsAudio(string name) => AudioDetailsController.IsAudio(name);
 
         [Test]
         public void ReadsTheAlbumTitle() =>
@@ -177,21 +177,21 @@ namespace Test
         [Test]
         public void DtoListsTheFilesThatWereNotFound()
         {
-            var dto = AudioController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "a.flac", "b.flac" }, Describe);
+            var dto = AudioDetailsController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "a.flac", "b.flac" }, Describe);
             Assert.That(dto.MissingFiles, Is.EqualTo(new[] { "The Band - Live Album.wav" }));
         }
 
         [Test]
         public void DtoTracksCarryTheirAudioFile()
         {
-            var dto = AudioController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "The Band - Live Album.flac" }, Describe);
+            var dto = AudioDetailsController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "The Band - Live Album.flac" }, Describe);
             Assert.That(dto.Tracks.Select(t => t.File?.Name).Distinct(), Is.EqualTo(new[] { "The Band - Live Album.flac" }));
         }
 
         [Test]
         public void DtoTracksCarryTheirEnd()
         {
-            var dto = AudioController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "The Band - Live Album.flac" }, Describe);
+            var dto = AudioDetailsController.BuildCueDto("id", "Album.cue", CueSheet.Parse(Album), new[] { "The Band - Live Album.flac" }, Describe);
             Assert.That(dto.Tracks.Select(t => t.End), Is.EqualTo(new double?[] { 192.493, 465.987, null }).Within(0.001));
         }
 

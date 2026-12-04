@@ -1,65 +1,40 @@
+using TelegramDownloader.Services.Audio;
+
 namespace TelegramDownloader.Models.Api
 {
-    /// <summary>A cue sheet read and matched with the audio files next to it.</summary>
-    public class ApiCueSheetDto
+    /// <summary>
+    /// What <c>GET /api/v1/audio/transcode/info</c> answers: whether the
+    /// <c>.../transcoded</c> endpoints can work on this server and which
+    /// parameters they take.
+    /// </summary>
+    public class ApiAudioTranscodeInfoDto
     {
-        /// <summary>Id of the cue sheet (entry id, or relative path for local files).</summary>
-        public string Id { get; set; } = string.Empty;
-        public string Name { get; set; } = string.Empty;
-        /// <summary>Album title (<c>TITLE</c> before the first track).</summary>
-        public string? Title { get; set; }
-        /// <summary>Album performer.</summary>
-        public string? Performer { get; set; }
-        /// <summary><c>REM DATE</c>.</summary>
-        public string? Date { get; set; }
-        /// <summary><c>REM GENRE</c>.</summary>
-        public string? Genre { get; set; }
-        public List<ApiCueTrackDto> Tracks { get; set; } = new();
-        /// <summary><c>FILE</c> names with no matching audio file in the folder; their tracks have no <c>file</c>.</summary>
-        public List<string> MissingFiles { get; set; } = new();
-    }
+        /// <summary>FFmpeg can be run. When false every transcoded endpoint answers <c>501</c>.</summary>
+        public bool FfmpegAvailable { get; set; }
 
-    /// <summary>One track of a cue sheet: a slice of an audio file.</summary>
-    public class ApiCueTrackDto
-    {
-        public int Number { get; set; }
-        public string? Title { get; set; }
-        /// <summary>The track performer, or the album one.</summary>
-        public string? Performer { get; set; }
-        /// <summary>Where the track starts in the file, in seconds.</summary>
-        public double Start { get; set; }
-        /// <summary>Where it ends, in seconds; null for the last track of a file (plays to the end).</summary>
-        public double? End { get; set; }
-        /// <summary>The file name as written in the cue sheet.</summary>
-        public string FileName { get; set; } = string.Empty;
-        /// <summary>The audio file holding the track, with its URLs; null when it was not found.</summary>
-        public ApiFileDto? File { get; set; }
-    }
+        /// <summary>Accepted <c>format</c> values (<c>mp3</c>, <c>aac</c>); empty when FFmpeg is missing.</summary>
+        public List<string> Formats { get; set; } = new();
 
-    /// <summary>The audio details Telegram keeps for a document, read without downloading it.</summary>
-    public class ApiAudioInfoDto
-    {
-        public string FileId { get; set; } = string.Empty;
-        /// <summary>The message that holds the file (first part of a split file).</summary>
-        public int? MessageId { get; set; }
-        /// <summary>Seconds, when Telegram knows it.</summary>
-        public int? Duration { get; set; }
-        public string? Title { get; set; }
-        public string? Performer { get; set; }
-        /// <summary>
-        /// The document has a thumbnail (the album cover for music), served by
-        /// <c>GET /api/v1/channels/{id}/messages/{messageId}/thumbnail</c>.
-        /// </summary>
-        public bool HasCover { get; set; }
-        /// <summary>Thumbnail URL when <see cref="HasCover"/>.</summary>
-        public string? CoverUrl { get; set; }
-    }
+        /// <summary>Format used when <c>format</c> is omitted.</summary>
+        public string DefaultFormat { get; set; } = AudioTranscodeOptions.DefaultFormat;
 
-    public class AudioInfoRequest
-    {
-        /// <summary>Entry ids (up to 500).</summary>
-        public List<string> FileIds { get; set; } = new();
-        /// <summary>Read the entries from this shared collection.</summary>
-        public string? CollectionId { get; set; }
+        /// <summary>Bitrate (kbps) used when <c>bitrate</c> is omitted.</summary>
+        public int DefaultBitrate { get; set; } = AudioTranscodeOptions.DefaultBitrate;
+
+        /// <summary>Lowest bitrate; smaller values are raised to it.</summary>
+        public int MinBitrate { get; set; } = AudioTranscodeOptions.MinBitrate;
+
+        /// <summary>Highest bitrate; larger values are lowered to it.</summary>
+        public int MaxBitrate { get; set; } = AudioTranscodeOptions.MaxBitrate;
+
+        /// <summary>Suggested values for a picker (any value in range works).</summary>
+        public List<int> Bitrates { get; set; } = new();
+
+        public static ApiAudioTranscodeInfoDto Create(bool ffmpegAvailable) => new()
+        {
+            FfmpegAvailable = ffmpegAvailable,
+            Formats = ffmpegAvailable ? AudioTranscodeOptions.Formats.ToList() : new List<string>(),
+            Bitrates = AudioTranscodeOptions.SuggestedBitrates.ToList()
+        };
     }
 }
