@@ -12,6 +12,8 @@ import {
   toTrackTime,
   type ResolvedClip
 } from './clip';
+import { bookPosition, chapterIndexAt, locate, nextChapterStart, previousChapterStart, type PlayableBook } from './book';
+import { useBookSession } from './bookStore';
 import type { AudioTrack } from './public';
 import { currentTrack, displayTitle, nextIndex, previousIndex, type QueuedTrack } from './queue';
 import { usePlayer, type TimeRange } from './store';
@@ -27,6 +29,9 @@ const SLEEP_FADE_SECONDS = 10;
 // Never crossfade tracks shorter than this many times the fade length
 const MIN_CROSSFADE_TRACK_RATIO = 3;
 const PERSIST_EVERY_MS = 5000;
+// Audiobooks: how far back and forward the skip buttons jump
+export const BOOK_SKIP_BACK_SECONDS = 15;
+export const BOOK_SKIP_FORWARD_SECONDS = 30;
 const MEDIA_POSITION_EVERY_MS = 5000;
 
 export interface NowPlayingInfo {
@@ -116,9 +121,11 @@ export class AudioEngine {
     this.listenDocument();
     if (this.mediaSession) this.setupMediaSession();
     this.applyVolume();
-    // Volume/mute changes from the UI
+    this.applyRate();
+    // Volume/mute/speed changes from the UI
     this.unsubscribe = usePlayer.subscribe((s, prev) => {
       if (s.volume !== prev.volume || s.muted !== prev.muted) this.applyVolume();
+      if (s.rate !== prev.rate) this.applyRate();
     });
   }
 
@@ -152,6 +159,82 @@ export class AudioEngine {
   /** Duration of the loaded track (NaN while unknown). */
   private trackDuration(): number {
     return clipDuration(this.activeClip(), this.audio.duration);
+  }
+
+  // ---------------------------------------------------------------- audiobooks
+
+  /** The book of the loaded track, or null when it is not an audiobook track. */
+  private loadedBook(): { book: PlayableBook; startMs: number } | null {
+    const track = this.loadedTrack();
+    const book = useBookSession.getState().book;
+    if (!track?.book || !book || book.id !== track.book.id) return null;
+    return { book, startMs: track.book.startMs };
+  }
+
+  /** Position on the book timeline (ms), or null when not playing a book. */
+  bookPosition(): number | null {
+    const b = this.loadedBook();
+    if (!b) return null;
+    const p = this.audio.getAttribute('src') ? this.trackPosition() : this.store.position;
+    return bookPosition(b.startMs, p);
+  }
+
+  /** Play an audiobook from a position of its timeline. */
+  async playBook(book: PlayableBook, tracks: AudioTrack[], positionMs: number, speed?: number | null): Promise<void> {
+    useBookSession.getState().setBook(book);
+    usePlayer.setState({ shuffle: false, originalOrder: null, repeat: 'off' });
+    this.store.setRate(speed && speed > 0 ? speed : 1);
+    const { index, offsetMs } = locate(book.trackStarts, positionMs);
+    this.store.replaceQueue(tracks, Math.min(index, tracks.length - 1));
+    const track = currentTrack(this.store);
+    if (track) await this.load(track, { startAt: offsetMs / 1000 });
+  }
+
+  /** Go to a position of the book timeline (another track when needed). */
+  async seekBook(positionMs: number): Promise<void> {
+    const book = useBookSession.getState().book;
+    const current = currentTrack(this.store);
+    if (!book || !current?.book || current.book.id !== book.id) return;
+    const { index, offsetMs } = locate(book.trackStarts, Math.max(0, Math.min(positionMs, book.durationMs || positionMs)));
+    if (index === this.store.index) {
+      this.seek(offsetMs / 1000);
+      return;
+    }
+    const wasPlaying = this.isPlaying || this.store.status === 'loading' || this.store.status === 'buffering';
+    await this.playAt(index, { startAt: offsetMs / 1000, paused: !wasPlaying });
+  }
+
+  async nextChapter(): Promise<void> {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return void this.next();
+    const target = nextChapterStart(b.book.chapters, at);
+    if (target !== null) await this.seekBook(target);
+  }
+
+  async previousChapter(): Promise<void> {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return void this.previous();
+    await this.seekBook(previousChapterStart(b.book.chapters, at));
+  }
+
+  /** Index and title of the chapter being played, or null. */
+  currentChapter(): { index: number; title: string; startMs: number; endMs: number } | null {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return null;
+    const i = chapterIndexAt(b.book.chapters, at);
+    return i < 0 ? null : { index: i, ...b.book.chapters[i] };
+  }
+
+  private applyRate(): void {
+    const rate = this.store.rate || 1;
+    for (const el of this.elements) {
+      el.defaultPlaybackRate = rate;
+      el.playbackRate = rate;
+    }
+    this.updatePositionState();
   }
 
   // ---------------------------------------------------------------- volume
@@ -331,11 +414,11 @@ export class AudioEngine {
       ['play', () => this.play()],
       ['pause', () => this.pause()],
       ['stop', () => this.pause()],
-      ['previoustrack', () => void this.previous()],
-      ['nexttrack', () => void this.next()],
+      ['previoustrack', () => void (this.loadedBook() ? this.previousChapter() : this.previous())],
+      ['nexttrack', () => void (this.loadedBook() ? this.nextChapter() : this.next())],
       ['seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime)],
-      ['seekbackward', (d) => this.seekBy(-(d.seekOffset || 10))],
-      ['seekforward', (d) => this.seekBy(d.seekOffset || 10)]
+      ['seekbackward', (d) => this.seekBy(-(d.seekOffset || (this.loadedBook() ? BOOK_SKIP_BACK_SECONDS : 10)))],
+      ['seekforward', (d) => this.seekBy(d.seekOffset || (this.loadedBook() ? BOOK_SKIP_FORWARD_SECONDS : 10))]
     ];
     for (const [action, handler] of handlers) {
       try {
@@ -406,6 +489,8 @@ export class AudioEngine {
   private assign(el: HTMLAudioElement, url: string): void {
     el.loop = false;
     el.src = url;
+    el.defaultPlaybackRate = this.store.rate || 1;
+    el.playbackRate = this.store.rate || 1;
   }
 
   /** Stop an element and let go of its source. */
@@ -461,6 +546,8 @@ export class AudioEngine {
   }
 
   private crossfadeSecondsFor(duration: number): number {
+    // The parts of a book follow each other without a fade
+    if (this.loadedBook()) return 0;
     const seconds = this.store.crossfadeSeconds;
     if (seconds <= 0 || !Number.isFinite(duration)) return 0;
     return duration >= seconds * MIN_CROSSFADE_TRACK_RATIO ? seconds : 0;
@@ -740,6 +827,8 @@ export class AudioEngine {
 
   /** Replace the queue and start playing. */
   async playQueue(tracks: AudioTrack[], startIndex = 0): Promise<void> {
+    // Music plays at its speed; a book keeps its own (playBook)
+    if (!tracks[startIndex]?.book && this.store.rate !== 1) this.store.setRate(1);
     this.store.replaceQueue(tracks, startIndex);
     const track = currentTrack(this.store);
     if (track) await this.load(track);
@@ -810,6 +899,14 @@ export class AudioEngine {
     const s = this.store;
     if (s.queue.length === 0) return;
     const i = nextIndex(s, !!options.auto);
+    if (i < 0 && this.loadedBook()) {
+      // End of a book: stay at its end, so the progress says it is finished
+      this.transitioning = false;
+      this.pause();
+      const end = this.trackDuration();
+      usePlayer.setState({ position: Number.isFinite(end) ? end : this.store.position, status: 'paused' });
+      return;
+    }
     if (i < 0) {
       // End of the queue: stop on the last track, at its start
       this.transitioning = false;
@@ -939,8 +1036,12 @@ export class AudioEngine {
   // ---------------------------------------------------------------- sleep timer
 
   /** Pause after `minutes` (fading out), or at the end of the current track. */
-  setSleepTimer(minutes: number | 'track'): void {
-    if (minutes === 'track') this.store.setSleep(null, true);
+  setSleepTimer(minutes: number | 'track' | 'chapter'): void {
+    if (minutes === 'chapter') {
+      const chapter = this.currentChapter();
+      if (chapter) this.store.setSleep(null, false, chapter.endMs);
+      else this.store.setSleep(null, true);
+    } else if (minutes === 'track') this.store.setSleep(null, true);
     else this.store.setSleep(Date.now() + minutes * 60_000, false);
   }
 
@@ -950,7 +1051,12 @@ export class AudioEngine {
   }
 
   private handleSleepTimer(): void {
-    const { sleepEndsAt } = this.store;
+    const { sleepEndsAt, sleepAtBookMs } = this.store;
+    if (sleepAtBookMs !== null) {
+      const at = this.bookPosition();
+      if (at !== null && at >= sleepAtBookMs - 250) this.finishSleep();
+      return;
+    }
     if (!sleepEndsAt) return;
     const remaining = (sleepEndsAt - Date.now()) / 1000;
     if (remaining <= 0) this.finishSleep();

@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowDownUp,
+  BookAudio,
   Clapperboard,
   FolderTree,
   HardDrive,
@@ -53,7 +54,8 @@ export function navSections(): NavSection[] {
       label: t('Media'),
       items: [
         { id: 'playlists', to: '/playlists', label: t('Playlists'), icon: ListMusic, keywords: ['music', 'audio'] },
-        { id: 'library', to: '/library', label: t('Library'), icon: Clapperboard, keywords: ['movies', 'series', 'tv'] }
+        { id: 'library', to: '/library', label: t('Library'), icon: Clapperboard, keywords: ['movies', 'series', 'tv'] },
+        { id: 'audiobooks', to: '/audiobooks', label: t('Audiobooks'), icon: BookAudio, keywords: ['books', 'audible', 'listen'] }
       ]
     },
     {

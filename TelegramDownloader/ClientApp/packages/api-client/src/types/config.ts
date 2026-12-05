@@ -1,5 +1,6 @@
 // Application configuration: /api/v1/config (mirrors the config classes of Models/Api/SystemDtos.cs
 // and Models.LibraryFolderRule)
+import type { ApiBookProviderDto } from './audiobooks';
 import type { ApiLibraryProviderDto, LibraryProviderConfigDto } from './library';
 
 /** `StreamingMode` names accepted/returned in `strmStreamingMode` (the server sends `ToString()` of the enum). */
@@ -11,8 +12,8 @@ export const StrmStreamingMode = {
 
 export type StrmStreamingMode = (typeof StrmStreamingMode)[keyof typeof StrmStreamingMode];
 
-/** What a channel folder holds for the media library: `movie`, `series` or `ignore`. */
-export type LibraryFolderRuleKind = 'movie' | 'series' | 'ignore';
+/** What a channel folder holds for the media library: `movie`, `series`, `audiobook` or `ignore`. */
+export type LibraryFolderRuleKind = 'movie' | 'series' | 'audiobook' | 'ignore';
 
 /** A folder of a channel index and the kind of content the library should expect there (mirrors `Models.LibraryFolderRule`). */
 export interface LibraryFolderRule {
@@ -88,8 +89,16 @@ export interface AppConfigDto {
   libraryWatchedThreshold: number;
   /** Metadata providers with masked keys. Update them with `libraryProviders` in the PATCH body. */
   libraryProviders: ApiLibraryProviderDto[];
-  /** What each channel folder holds: `movie`, `series` or `ignore`. Longest path wins. */
+  /** What each channel folder holds: `movie`, `series`, `audiobook` or `ignore`. Longest path wins. */
   libraryFolderRules: LibraryFolderRule[];
+  audiobooksEnabled?: boolean;
+  audiobookAutoScan?: boolean;
+  /** ISO 639-1 language of the books looked for (`es`). */
+  audiobookLanguage?: string;
+  /** Audible store: es, us, uk, de, fr, it, ca, au, jp, in. */
+  audibleRegion?: string;
+  /** Book providers (keys masked), in priority order. Update them with `audiobookProviders` in the PATCH body. */
+  audiobookProviders?: ApiBookProviderDto[];
 }
 
 /**
@@ -145,4 +154,10 @@ export interface UpdateConfigRequest {
   libraryProviders?: LibraryProviderConfigDto[] | null;
   /** Replaces the whole list of folder rules (`channelId`, `path`, `kind`). */
   libraryFolderRules?: LibraryFolderRule[] | null;
+  audiobooksEnabled?: boolean | null;
+  audiobookAutoScan?: boolean | null;
+  audiobookLanguage?: string | null;
+  audibleRegion?: string | null;
+  /** Per book provider (`itunes`, `google`, `openlibrary`, `audible`): `enabled`, `apiKey`, `priority`. */
+  audiobookProviders?: LibraryProviderConfigDto[] | null;
 }

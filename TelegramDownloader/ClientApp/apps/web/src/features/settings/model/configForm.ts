@@ -22,7 +22,8 @@ type ReadOnlyKeys =
   | 'mobileApiKey'
   | 'mobileApiKeySet'
   | 'webDavPasswordSet'
-  | 'libraryProviders';
+  | 'libraryProviders'
+  | 'audiobookProviders';
 
 /** Every value of the settings form. */
 export type FormValues = Omit<AppConfigDto, ReadOnlyKeys> & {
@@ -56,6 +57,7 @@ export function toFormValues(config: AppConfigDto): FormValues {
     mobileApiKeySet: _ks,
     webDavPasswordSet: _w,
     libraryProviders,
+    audiobookProviders: _a,
     ...rest
   } = config;
   return {
@@ -103,7 +105,7 @@ export function buildPatch(base: FormValues, draft: Draft): UpdateConfigRequest 
         .map((p) => (p.apiKey === null ? { id: p.id, enabled: p.enabled, priority: p.priority } : { id: p.id, enabled: p.enabled, priority: p.priority, apiKey: p.apiKey.trim() }));
       continue;
     }
-    if (key === 'libraryLanguage' || key === 'webDavUser') {
+    if (key === 'libraryLanguage' || key === 'webDavUser' || key === 'audiobookLanguage') {
       patch[key] = String(draft[key] ?? '').trim();
       continue;
     }

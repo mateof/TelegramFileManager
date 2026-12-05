@@ -104,7 +104,8 @@ export function usePlayerSync(tags: TrackTags & { qid?: string }) {
     return usePlayer.subscribe((s) => {
       const track = currentTrack(s);
       if (!tracker.update(track?.qid ?? null, s.position, s.duration, s.status === 'playing')) return;
-      if (!enabledRef.current || !track) return;
+      // Audiobooks keep their own progress: their parts are not music plays
+      if (!enabledRef.current || !track || track.book) return;
       const tags = tagsRef.current.qid === track.qid ? tagsRef.current : {};
       const body = toPlayerTrack(track, tags, s.duration);
       if (!body) return;

@@ -20,6 +20,7 @@ function kindLabel(kind: string): string {
   if (kind === 'series') return t('Series');
   if (kind === 'movie') return t('Movies');
   if (kind === 'ignore') return t('Ignore');
+  if (kind === 'audiobook') return t('Audiobooks');
   return kind;
 }
 
@@ -290,6 +291,7 @@ function FolderRules({ form, values: v, options, scan }: FormSectionProps & { op
               options={[
                 { value: 'series', label: t('Series') },
                 { value: 'movie', label: t('Movies') },
+                { value: 'audiobook', label: t('Audiobooks') },
                 { value: 'ignore', label: t('Ignore') }
               ]}
               className="w-full"

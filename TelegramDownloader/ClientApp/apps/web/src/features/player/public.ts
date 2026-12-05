@@ -6,8 +6,11 @@
  * This module is imported from many places, so it stays tiny: the playback
  * engine and the viewers are loaded with `import()` on first use.
  */
+import type { PlayableBook } from './book';
 import { useViewer } from './viewerStore';
 
+export type { BookChapter, PlayableBook } from './book';
+export { formatLength } from './book';
 export { codeLanguageOf, documentFormatOf, documentViewerKind, type DocumentFormat } from './documentFormats';
 
 /** A playable audio item. URLs must be playable by an <audio> element (same-origin cookie auth). */
@@ -35,6 +38,8 @@ export interface AudioTrack {
    * seeks positions relative to `start`.
    */
   clip?: { start: number; end?: number | null };
+  /** A track of an audiobook: the book and where the track starts on its timeline (ms). */
+  book?: { id: string; startMs: number };
 }
 
 /** Something to show in the viewer (image gallery, video player, PDF, text, Word and Excel documents). */
@@ -63,6 +68,16 @@ const loadEngine = () => import('./engine').then((m) => m.getEngine());
 export function playAudio(tracks: AudioTrack[], startIndex = 0): void {
   if (tracks.length === 0) return;
   void loadEngine().then((engine) => engine.playQueue(tracks, startIndex));
+}
+
+/**
+ * Play an audiobook from `positionMs` (book timeline): its tracks become the
+ * queue (no shuffle, no repeat, at the book speed) and the chapters go to the
+ * player. Progress is reported to the server while it plays.
+ */
+export function playBook(book: PlayableBook, tracks: AudioTrack[], positionMs: number, speed?: number | null): void {
+  if (tracks.length === 0) return;
+  void loadEngine().then((engine) => engine.playBook(book, tracks, positionMs, speed));
 }
 
 /** Add tracks after the current one ("play next") or at the end. */

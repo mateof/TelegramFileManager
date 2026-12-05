@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { TelegramGate, WebAuthGate } from '@/auth/gates';
 import { routes as appsRoutes } from '@/features/apps/routes';
+import { routes as audiobooksRoutes } from '@/features/audiobooks/routes';
 import { routes as channelsRoutes } from '@/features/channels/routes';
 import { routes as chatRoutes } from '@/features/chat/routes';
 import { routes as devUiRoutes } from '@/features/dev-ui/routes';
@@ -44,6 +45,7 @@ export const appRoutes: RouteObject[] = [
               ...transfersRoutes,
               ...playlistsRoutes,
               ...libraryRoutes,
+              ...audiobooksRoutes,
               ...searchRoutes,
               ...chatRoutes,
               ...settingsRoutes,
