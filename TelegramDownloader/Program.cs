@@ -253,6 +253,24 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader
 // Posters of the items a scan touched go to the image cache in the background
 builder.Services.AddHostedService<TelegramDownloader.Services.Library.LibraryImagePrefetcher>();
 builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryService>();
+
+// Audiobooks: books found in the audio files of the library channels, book providers, listening progress
+builder.Services.AddHttpClient("books", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(30);
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AutomaticDecompression = System.Net.DecompressionMethods.All,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+});
+builder.Services.AddHttpClient<TelegramDownloader.Services.Audiobooks.AudnexusClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<TelegramDownloader.Data.db.IAudiobookDbService, TelegramDownloader.Data.db.AudiobookDbService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.BookProviderRegistry>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.IBookProviderSource>(sp => sp.GetRequiredService<TelegramDownloader.Services.Audiobooks.BookProviderRegistry>());
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.AudiobookScanService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Audiobooks.AudiobookScanService>());
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.AudiobookService>();
 builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Mobile.ChannelSearchIndex(
     sp.GetRequiredService<IDbService>(),
     sp.GetRequiredService<ILogger<TelegramDownloader.Services.Mobile.ChannelSearchIndex>>()));

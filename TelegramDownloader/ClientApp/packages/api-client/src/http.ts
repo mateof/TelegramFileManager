@@ -68,6 +68,7 @@ export const ApiErrorCodes = {
   NotSupported: 'not_supported',
   ServiceUnavailable: 'service_unavailable',
   LibraryDisabled: 'library_disabled',
+  AudiobooksDisabled: 'audiobooks_disabled',
   InternalError: 'internal_error',
   InvalidCredentials: 'invalid_credentials',
   TooManyAttempts: 'too_many_attempts',

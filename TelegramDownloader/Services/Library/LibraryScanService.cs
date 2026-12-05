@@ -443,9 +443,9 @@ namespace TelegramDownloader.Services.Library
                 if (rule?.TitleKey is string title && !pins.TryGetValue(rule, out pin))
                     pins[rule] = pin = new PinnedTitle(rule, title, IsContinuous(config, rule, chId, docs));
 
-                if (hint == LibraryRuleKind.Ignore)
+                if (LibraryRuleKind.IsNotVideoLibrary(hint))
                 {
-                    // Folder rule: not library material (extras, trailers...)
+                    // Folder rule: not library material (extras, trailers, audiobooks...)
                     var file = NewFile(chId, doc, old, MediaNameParser.Parse(doc.Name, doc.FilterPath), null, hint, null);
                     file.Status = LibraryFileStatus.Ignored;
                     ignored.Add(file);

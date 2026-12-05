@@ -1429,6 +1429,7 @@
                                 <select class="form-select form-select-sm mb-2" style="width: 160px;" @bind="newRuleKind">
                                     <option value="series">Series</option>
                                     <option value="movie">Movies</option>
+                                    <option value="audiobook">Audiobooks</option>
                                     <option value="ignore">Ignore</option>
                                 </select>
                                 <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(newRuleChannelId == null)" @onclick="AddFolderRule"><i class="bi bi-plus-lg"></i> Add rule</button>
@@ -1732,6 +1733,7 @@
     private static string FolderRuleKindLabel(string kind) => kind switch
     {
         "series" => "Series",
+        "audiobook" => "Audiobooks",
         "movie" => "Movies",
         "ignore" => "Ignore",
         _ => kind

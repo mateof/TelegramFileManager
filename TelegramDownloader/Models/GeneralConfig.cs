@@ -283,6 +283,18 @@ namespace TelegramDownloader.Models
         /// <summary>What a channel folder holds (movies, series, nothing). Longest matching path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new List<LibraryFolderRule>();
 
+        // Audiobooks (identified from the audio files of the same channels as the library)
+        /// <summary>Master switch of the audiobooks. Off: no scans, the catalogue endpoints answer 503.</summary>
+        public bool AudiobooksEnabled { get; set; } = false;
+        /// <summary>Scan a channel's new audio files right after its index is refreshed.</summary>
+        public bool AudiobookAutoScan { get; set; } = true;
+        /// <summary>Language of the books looked for (ISO 639-1, <c>es</c>): picks the iTunes store and filters Google Books.</summary>
+        public string AudiobookLanguage { get; set; } = "es";
+        /// <summary>Audible store asked: es, us, uk, de, fr, it, ca, au, jp, in.</summary>
+        public string AudibleRegion { get; set; } = "es";
+        /// <summary>Book metadata providers, their keys and the order they are preferred in.</summary>
+        public List<LibraryProviderConfig> AudiobookProviders { get; set; } = new List<LibraryProviderConfig>();
+
     }
 
     /// <summary>A folder of a channel index and the kind of content the library should expect there.</summary>
@@ -292,7 +304,7 @@ namespace TelegramDownloader.Models
         public long ChannelId { get; set; }
         /// <summary>Folder path as stored in the index (<c>/Series/</c>); <c>/</c> is the whole channel.</summary>
         public string Path { get; set; } = "/";
-        /// <summary><c>movie</c>, <c>series</c> or <c>ignore</c>.</summary>
+        /// <summary><c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>.</summary>
         public string Kind { get; set; } = "series";
         /// <summary>Series: the title every file of the folder belongs to, at <see cref="Provider"/>. Empty: each file is looked up.</summary>
         public string? ProviderId { get; set; }

@@ -1,5 +1,6 @@
 import {
   ArrowDownUp,
+  BookAudio,
   Bell,
   Cable,
   Clapperboard,
@@ -36,6 +37,7 @@ export type SectionId =
   | 'apps'
   | 'webdav'
   | 'library'
+  | 'audiobooks'
   | 'appearance'
   | 'about';
 
@@ -58,6 +60,7 @@ export function sections(): SectionDef[] {
     { id: 'channels', title: t('Channels'), description: t('Refresh of own channels, images and hidden channels.'), icon: FolderTree, group: 'server' },
     { id: 'tasks', title: t('Tasks & auto-resume'), description: t('Keep transfers across restarts.'), icon: ListRestart, group: 'server' },
     { id: 'library', title: t('Media library'), description: t('Movies and series: providers, channels, folder rules and scans.'), icon: Clapperboard, group: 'server' },
+    { id: 'audiobooks', title: t('Audiobooks'), description: t('Audiobooks in your channels: sources, language and scans.'), icon: BookAudio, group: 'server' },
     { id: 'security', title: t('Web security'), description: t('Password of the web interface, passkeys and the local network rule.'), icon: ShieldCheck, group: 'access' },
     { id: 'apps', title: t('Apps & API'), description: t('API key for TFM Player, Android and Android TV.'), icon: Smartphone, group: 'access' },
     { id: 'webdav', title: t('WebDAV'), description: t('Credentials of the native WebDAV share.'), icon: Network, group: 'access' },
@@ -191,6 +194,19 @@ export function settingDefs(): SettingDef[] {
     { id: 'libraryChannels', section: 'library', label: t('Channels to scan'), description: t('Which indexed channels the library looks at: every channel with an index, or only the ones you pick.'), keywords: 'include exclude' },
     { id: 'libraryFolderRules', section: 'library', label: t('Folder rules'), description: t('Tell the scan what a folder holds when a channel mixes content: series, movies or ignore (extras, trailers). A rule covers every subfolder; the most specific path wins and / is the whole channel. Folders simply named Series, Películas, Cine, Movies… are recognised without a rule. Manual fixes are never undone by a rule.') },
     { id: 'libraryScan', section: 'library', label: t('Library scan'), keywords: 'rescan identify' },
+
+    // audiobooks
+    {
+      id: 'audiobooksEnabled',
+      section: 'audiobooks',
+      label: t('Enable audiobooks'),
+      description: t('Find audiobooks among the audio files of the library channels: folders under an Audiolibros / Audiobooks folder (or a folder rule of kind Audiobooks) and every .m4b file. They are identified with the book sources below and their listening progress is kept for every device.')
+    },
+    { id: 'audiobookAutoScan', section: 'audiobooks', label: t('Scan after a channel refresh'), description: t('When a channel index is refreshed, look for new audiobooks right away.') },
+    { id: 'audiobookLanguage', section: 'audiobooks', label: t('Language of the books'), description: t('Two-letter code (es, en, fr...): picks the Apple Books store and filters Google Books.') },
+    { id: 'audibleRegion', section: 'audiobooks', label: t('Audible store'), description: t('The Audible catalogue asked for narrators, series and chapters.') },
+    { id: 'audiobookProviders', section: 'audiobooks', label: t('Book sources'), description: t('Every enabled source is asked; the best match sets the book and the others fill what it lacks. Changes are saved at once.'), keywords: 'itunes google open library audible audnexus' },
+    { id: 'audiobookScan', section: 'audiobooks', label: t('Audiobook scan'), keywords: 'rescan identify' },
 
     // appearance
     { id: 'theme', section: 'appearance', label: t('Theme'), keywords: 'dark light background amoled' },

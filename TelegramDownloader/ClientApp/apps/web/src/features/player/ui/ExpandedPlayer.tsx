@@ -9,6 +9,8 @@ import { formatTime } from '../format';
 import { fallbackGradient } from '../metadata';
 import { usePlayer } from '../store';
 import { Artwork } from './Artwork';
+import { BookmarkButton, BookSeek, BookTransport, ChaptersPanel, SpeedMenu } from './BookControls';
+import { useBookNow } from './useBookNow';
 import { FavoriteButton } from './FavoriteButton';
 import { PlayerMoreMenu, SleepTimerMenu, Transport, VolumeControl } from './Controls';
 import { QueuePanel } from './QueuePanel';
@@ -34,8 +36,10 @@ function BigSeek() {
 export default function ExpandedPlayer() {
   const { track, title, subtitle, album, cover, meta } = useNowPlaying();
   const queueOpen = usePlayer((s) => s.queueOpen);
+  const book = useBookNow();
   const { setExpanded, setQueueOpen } = usePlayer.getState();
   if (!track) return null;
+  const panelTitle = book ? t('Chapters') : t('Queue');
   const candidate = audioToCandidate(track);
 
   return (
@@ -65,10 +69,10 @@ export default function ExpandedPlayer() {
               <p className="text-[11px] font-semibold uppercase tracking-widest text-fg-subtle">{t('Now playing')}</p>
               {track.source && <p className="truncate text-xs text-fg-muted">{track.source}</p>}
             </div>
-            <IconButton label={t('Queue')} aria-pressed={queueOpen} onClick={() => setQueueOpen(!queueOpen)} className={cn('lg:hidden', queueOpen && 'text-accent-400')}>
+            <IconButton label={panelTitle} aria-pressed={queueOpen} onClick={() => setQueueOpen(!queueOpen)} className={cn('lg:hidden', queueOpen && 'text-accent-400')}>
               <ListMusic />
             </IconButton>
-            <PlayerMoreMenu side="bottom" />
+            {!book && <PlayerMoreMenu side="bottom" />}
           </header>
 
           <div className="relative flex min-h-0 flex-1 gap-8 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12">
@@ -86,17 +90,24 @@ export default function ExpandedPlayer() {
                   <h2 className="truncate text-2xl font-bold tracking-tight text-fg sm:text-3xl">{title}</h2>
                   <p className="truncate text-base text-fg-muted">{[subtitle, album].filter(Boolean).join(' · ')}</p>
                 </div>
-                <FavoriteButton track={track} tags={{ title: meta?.title, artist: meta?.artist, album: meta?.album }} />
-                <IconButton label={t('Add to playlist')} disabled={!candidate} onClick={() => candidate && openAddToPlaylist([candidate])}>
-                  <ListPlus />
-                </IconButton>
+                {book ? (
+                  <BookmarkButton />
+                ) : (
+                  <>
+                    <FavoriteButton track={track} tags={{ title: meta?.title, artist: meta?.artist, album: meta?.album }} />
+                    <IconButton label={t('Add to playlist')} disabled={!candidate} onClick={() => candidate && openAddToPlaylist([candidate])}>
+                      <ListPlus />
+                    </IconButton>
+                  </>
+                )}
               </div>
-              <BigSeek />
-              <Transport size="lg" />
+              {book ? <BookSeek now={book} /> : <BigSeek />}
+              {book ? <BookTransport size="lg" /> : <Transport size="lg" />}
               <div className="flex items-center justify-between gap-2">
                 <VolumeControl className="max-sm:hidden" />
-                <SleepTimerMenu size="md" />
-                <IconButton label={t('Queue')} aria-pressed={queueOpen} onClick={() => setQueueOpen(!queueOpen)} className={cn('max-lg:hidden', queueOpen && 'text-accent-400')}>
+                {book && <SpeedMenu size="md" />}
+                <SleepTimerMenu size="md" book={!!book} />
+                <IconButton label={panelTitle} aria-pressed={queueOpen} onClick={() => setQueueOpen(!queueOpen)} className={cn('max-lg:hidden', queueOpen && 'text-accent-400')}>
                   <ListMusic />
                 </IconButton>
               </div>
@@ -104,8 +115,8 @@ export default function ExpandedPlayer() {
 
             {queueOpen && (
               <aside className="glass flex min-h-0 w-full flex-col rounded-3xl border border-border pt-3 shadow-elevated lg:w-[26rem] lg:shrink-0">
-                <h2 className="px-4 text-base font-semibold">{t('Queue')}</h2>
-                <QueuePanel className="min-h-0 flex-1" />
+                <h2 className="px-4 text-base font-semibold">{panelTitle}</h2>
+                {book ? <ChaptersPanel now={book} className="min-h-0 flex-1" /> : <QueuePanel className="min-h-0 flex-1" />}
               </aside>
             )}
           </div>

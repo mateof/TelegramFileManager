@@ -11,6 +11,7 @@ import { AboutSection } from '../sections/AboutSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
 import { AppsSection } from '../sections/AppsSection';
 import { ChannelsSection } from '../sections/ChannelsSection';
+import { AudiobooksSection } from '../sections/AudiobooksSection';
 import { LibrarySection } from '../sections/LibrarySection';
 import { SecuritySection } from '../sections/SecuritySection';
 import {
@@ -35,6 +36,7 @@ const FORM_SECTIONS: Partial<Record<SectionId, ComponentType<FormSectionProps>>>
   channels: ChannelsSection,
   tasks: TasksSection,
   library: LibrarySection,
+  audiobooks: AudiobooksSection,
   apps: AppsSection,
   webdav: WebDavSection
 };

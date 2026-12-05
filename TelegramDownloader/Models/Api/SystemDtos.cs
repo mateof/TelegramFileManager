@@ -182,11 +182,25 @@ namespace TelegramDownloader.Models.Api
         public double LibraryWatchedThreshold { get; set; }
         /// <summary>Metadata providers with masked keys. Update them with <c>libraryProviders</c> in the PATCH body.</summary>
         public List<ApiLibraryProviderDto> LibraryProviders { get; set; } = new();
-        /// <summary>What each channel folder holds: <c>movie</c>, <c>series</c> or <c>ignore</c>. Longest path wins.</summary>
+        /// <summary>What each channel folder holds: <c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>. Longest path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new();
+
+        public bool AudiobooksEnabled { get; set; }
+        public bool AudiobookAutoScan { get; set; }
+        /// <summary>ISO 639-1 language of the books looked for (<c>es</c>).</summary>
+        public string AudiobookLanguage { get; set; } = "es";
+        /// <summary>Audible store: es, us, uk, de, fr, it, ca, au, jp, in.</summary>
+        public string AudibleRegion { get; set; } = "es";
+        /// <summary>Book providers with masked keys, in priority order. Update them with <c>audiobookProviders</c> in the PATCH body.</summary>
+        public List<ApiBookProviderDto> AudiobookProviders { get; set; } = new();
 
         public static AppConfigDto From(GeneralConfig c) => new()
         {
+            AudiobooksEnabled = c.AudiobooksEnabled,
+            AudiobookAutoScan = c.AudiobookAutoScan,
+            AudiobookLanguage = string.IsNullOrWhiteSpace(c.AudiobookLanguage) ? "es" : c.AudiobookLanguage,
+            AudibleRegion = Services.Audiobooks.AudibleProvider.NormalizeRegion(c.AudibleRegion),
+            AudiobookProviders = Services.Audiobooks.BookProviderRegistry.EffectiveConfigs(c).Select(Controllers.Api.V1.AudiobooksController.ProviderDto).ToList(),
             LibraryEnabled = c.LibraryEnabled,
             LibraryLanguage = c.LibraryLanguage ?? "es-ES",
             LibraryAutoScan = c.LibraryAutoScan,
@@ -303,6 +317,13 @@ namespace TelegramDownloader.Models.Api
         public List<LibraryProviderConfigDto>? LibraryProviders { get; set; }
         /// <summary>Replaces the whole list of folder rules (<c>channelId</c>, <c>path</c>, <c>kind</c>).</summary>
         public List<LibraryFolderRule>? LibraryFolderRules { get; set; }
+
+        public bool? AudiobooksEnabled { get; set; }
+        public bool? AudiobookAutoScan { get; set; }
+        public string? AudiobookLanguage { get; set; }
+        public string? AudibleRegion { get; set; }
+        /// <summary>Per book provider (<c>itunes</c>, <c>google</c>, <c>openlibrary</c>, <c>audible</c>): <c>enabled</c>, <c>apiKey</c> (omit to keep, empty to clear) and <c>priority</c>.</summary>
+        public List<LibraryProviderConfigDto>? AudiobookProviders { get; set; }
     }
 
     /// <summary>One application log record.</summary>

@@ -46,6 +46,10 @@ export interface PlayerState extends QueueState {
   /** Sleep timer: epoch ms when playback pauses, or "end of the current track". */
   sleepEndsAt: number | null;
   sleepAtEndOfTrack: boolean;
+  /** Sleep timer of audiobooks: pause when the book reaches this position (ms), the end of a chapter. */
+  sleepAtBookMs: number | null;
+  /** Playback speed (audiobooks; music always plays at 1). */
+  rate: number;
   expanded: boolean;
   queueOpen: boolean;
 
@@ -66,7 +70,8 @@ export interface PlayerState extends QueueState {
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
   setCrossfade: (seconds: number) => void;
-  setSleep: (endsAt: number | null, atEndOfTrack: boolean) => void;
+  setSleep: (endsAt: number | null, atEndOfTrack: boolean, atBookMs?: number | null) => void;
+  setRate: (rate: number) => void;
 }
 
 export const PLAYER_STORAGE_KEY = 'tfm.web.player';
@@ -132,6 +137,8 @@ export const usePlayer = create<PlayerState>()(
       crossfadeSeconds: 0,
       sleepEndsAt: null,
       sleepAtEndOfTrack: false,
+      sleepAtBookMs: null,
+      rate: 1,
       expanded: false,
       queueOpen: false,
 
@@ -161,7 +168,8 @@ export const usePlayer = create<PlayerState>()(
           error: null,
           expanded: false,
           sleepEndsAt: null,
-          sleepAtEndOfTrack: false
+          sleepAtEndOfTrack: false,
+          sleepAtBookMs: null
         }),
 
       setExpanded: (expanded) => set({ expanded }),
@@ -169,7 +177,8 @@ export const usePlayer = create<PlayerState>()(
       setVolume: (volume) => set({ volume: clamp01(volume), muted: volume <= 0 ? get().muted : false }),
       setMuted: (muted) => set({ muted }),
       setCrossfade: (crossfadeSeconds) => set({ crossfadeSeconds: Math.max(0, Math.min(12, crossfadeSeconds)) }),
-      setSleep: (sleepEndsAt, sleepAtEndOfTrack) => set({ sleepEndsAt, sleepAtEndOfTrack })
+      setSleep: (sleepEndsAt, sleepAtEndOfTrack, sleepAtBookMs = null) => set({ sleepEndsAt, sleepAtEndOfTrack, sleepAtBookMs }),
+      setRate: (rate) => set({ rate: Math.max(0.5, Math.min(3.5, Number.isFinite(rate) ? rate : 1)) })
     }),
     {
       name: PLAYER_STORAGE_KEY,
@@ -185,6 +194,7 @@ export const usePlayer = create<PlayerState>()(
         duration: s.duration,
         volume: s.volume,
         muted: s.muted,
+        rate: s.rate,
         crossfadeSeconds: s.crossfadeSeconds
       }),
       // A restored session is shown paused at the saved position: nothing plays until the user presses play
