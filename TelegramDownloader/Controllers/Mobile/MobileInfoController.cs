@@ -50,6 +50,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "files.audioInfo",       // POST /api/v1/channels/{id}/files/audio-info (Telegram title, performer, duration, cover)
             "local.archives",        // /api/v1/local/archives/info|entries|extract|compress, /api/v1/archive-operations + ArchiveProgress on /hubs/events
             "transfers.autoExtract", // extractArchives, deleteArchivesAfterExtract, archivePassword in POST /api/v1/transfers/downloads and /messages
+            "audiobooks",            // /api/v1/audiobooks/** (catalogue, scan, identification, progress, bookmarks), audiobook folder rules
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();

@@ -221,22 +221,5 @@ namespace TelegramDownloader.Controllers.Api.V1
         }
 
         private static string Key(string channelId, int messageId) => $"{channelId}:{messageId}";
-
-        private sealed record AudioAttributes(int? Duration, string? Title, string? Performer, bool HasCover)
-        {
-            public static readonly AudioAttributes None = new(null, null, null, false);
-
-            public static AudioAttributes From(Message message)
-            {
-                if (message.media is not MessageMediaDocument { document: TL.Document doc }) return None;
-                var audio = doc.attributes?.OfType<DocumentAttributeAudio>().FirstOrDefault();
-                if (audio == null) return None;
-                return new AudioAttributes(
-                    audio.duration > 0 ? audio.duration : null,
-                    string.IsNullOrWhiteSpace(audio.title) ? null : audio.title.Trim(),
-                    string.IsNullOrWhiteSpace(audio.performer) ? null : audio.performer.Trim(),
-                    doc.thumbs != null && doc.thumbs.Length > 0);
-            }
-        }
     }
 }

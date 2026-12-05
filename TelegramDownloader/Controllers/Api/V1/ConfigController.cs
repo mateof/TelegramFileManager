@@ -141,7 +141,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                     {
                         if (rule.ChannelId == 0) return BadRequestResult("Each folder rule needs a channelId");
                         if (!Services.Library.LibraryRuleKind.IsValid(rule.Kind))
-                            return BadRequestResult("Folder rule kind must be movie, series or ignore");
+                            return BadRequestResult("Folder rule kind must be movie, series, audiobook or ignore");
                         var path = Services.Library.LibraryFolderRules.Normalize(rule.Path);
                         // Without a title keeps the one it has, for clients that do not know about titles; an empty one clears it
                         var titled = rule.ProviderId == null ? Services.Library.LibraryFolderRules.Find(c.LibraryFolderRules, rule.ChannelId, path) : rule;
@@ -156,6 +156,36 @@ namespace TelegramDownloader.Controllers.Api.V1
                         rules = Services.Library.LibraryFolderRules.With(rules, rule.ChannelId, path, updated);
                     }
                     c.LibraryFolderRules = rules;
+                }
+
+                if (request.AudiobooksEnabled.HasValue) c.AudiobooksEnabled = request.AudiobooksEnabled.Value;
+                if (request.AudiobookAutoScan.HasValue) c.AudiobookAutoScan = request.AudiobookAutoScan.Value;
+                if (request.AudiobookLanguage != null)
+                {
+                    var language = request.AudiobookLanguage.Trim().Split('-', '_')[0].ToLowerInvariant();
+                    if (language.Length != 2 || !language.All(char.IsLetter))
+                        return BadRequestResult("audiobookLanguage must be a two-letter language code like es or en");
+                    c.AudiobookLanguage = language;
+                }
+                if (request.AudibleRegion != null)
+                {
+                    if (!Services.Audiobooks.AudibleProvider.Regions.ContainsKey(request.AudibleRegion.Trim()))
+                        return BadRequestResult("audibleRegion must be one of " + string.Join(", ", Services.Audiobooks.AudibleProvider.Regions.Keys));
+                    c.AudibleRegion = request.AudibleRegion.Trim().ToLowerInvariant();
+                }
+                if (request.AudiobookProviders != null)
+                {
+                    var providers = Services.Audiobooks.BookProviderRegistry.EffectiveConfigs(c);
+                    foreach (var update in request.AudiobookProviders)
+                    {
+                        var target = providers.FirstOrDefault(p => p.Id.Equals(update.Id, StringComparison.OrdinalIgnoreCase));
+                        if (target == null)
+                            return BadRequestResult($"Unknown book provider '{update.Id}'");
+                        if (update.Enabled.HasValue) target.Enabled = update.Enabled.Value;
+                        if (update.ApiKey != null) target.ApiKey = update.ApiKey.Trim();
+                        if (update.Priority.HasValue) target.Priority = update.Priority.Value;
+                    }
+                    c.AudiobookProviders = providers;
                 }
 
                 await GeneralConfigStatic.SaveChanges(_db, c);
