@@ -143,6 +143,14 @@ export function settingDefs(): SettingDef[] {
 
     // streaming
     { id: 'strmStreamingMode', section: 'streaming', label: t('Streaming mode (STRM / Emby / Kodi)'), description: t('How exported .strm files play media from Telegram. Applies to newly exported STRM files and to playback through the streaming endpoints. Files smaller than the max. preload size are always fully preloaded.'), keywords: 'emby kodi jellyfin strm cache' },
+    {
+      id: 'playbackDiskCache',
+      section: 'streaming',
+      label: t('Keep a copy on disk when playing'),
+      description: t('Audio and video played in the web player are saved in the server cache while they play (and videos that need transcoding are downloaded whole first), so the next plays come from disk. Off: they are streamed from Telegram through memory and nothing is written to disk; every play downloads them again. Files already complete in the cache are still played from it.'),
+      hint: t('Default: enabled'),
+      keywords: 'cache memory disk ram space'
+    },
     { id: 'enableVideoTranscoding', section: 'streaming', label: t('Video transcoding'), description: t('Real-time transcoding to play video formats the browser cannot play (mkv, avi, wmv...) in the web player. Needs FFmpeg.'), keywords: 'ffmpeg mkv avi' },
 
     // uploads

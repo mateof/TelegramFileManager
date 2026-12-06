@@ -96,6 +96,9 @@ export function StreamingSection({ form, values: v }: FormSectionProps) {
   const available = ffmpeg.data?.available ?? false;
   return (
     <>
+      <SettingsGroup title={t('Web player')} icon={<Database />}>
+        <SwitchRow id="playbackDiskCache" checked={v.playbackDiskCache !== false} onChange={(b) => form.setField('playbackDiskCache', b)} />
+      </SettingsGroup>
       <SettingsGroup title={t('STRM playback')} icon={<Film />}>
         <SettingRow id="strmStreamingMode" stacked>
           <RadioGroup

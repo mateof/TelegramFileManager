@@ -35,6 +35,7 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     multiConnectionMinFileSizeMB: 32,
     enableMultiConnectionUploads: false,
     uploadConnections: 4,
+    playbackDiskCache: true,
     useMobileFileManagerAlways: false,
     hasFileManagerVirtualScroll: true,
     defaultWebUi: 'classic',

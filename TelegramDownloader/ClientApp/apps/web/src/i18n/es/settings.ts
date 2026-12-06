@@ -410,6 +410,10 @@ const settings: Record<string, string> = {
   'Upload connections': 'Conexiones de subida',
   'Number of parallel connections used per file upload (2-8).': 'Número de conexiones en paralelo por subida (2-8).',
   'App default: 4 · Recommended: 4-8': 'Por defecto en la app: 4 · Recomendado: 4-8',
+  'Web player': 'Reproductor web',
+  'Keep a copy on disk when playing': 'Guardar una copia en disco al reproducir',
+  'Audio and video played in the web player are saved in the server cache while they play (and videos that need transcoding are downloaded whole first), so the next plays come from disk. Off: they are streamed from Telegram through memory and nothing is written to disk; every play downloads them again. Files already complete in the cache are still played from it.': 'El audio y el vídeo que se reproducen en el reproductor web se guardan en la caché del servidor mientras suenan (y los vídeos que hay que convertir se descargan enteros antes), así las siguientes reproducciones salen del disco. Desactivado: se transmiten desde Telegram a través de la memoria y no se escribe nada en disco; cada reproducción los descarga de nuevo. Los ficheros que ya estén completos en la caché se siguen reproduciendo desde ella.',
+  'Default: enabled': 'Por defecto: activado',
 };
 
 export default settings;
