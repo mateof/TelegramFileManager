@@ -163,6 +163,31 @@ to send, folders to create, optionally files whose content is already in the
 channel), send the same body to
 [`POST /api/v1/transfers/uploads/preview`](transfers.md#preview-an-upload-dry-run).
 
+## The temporary folder
+
+```
+GET /api/v1/local/temp/summary
+```
+
+The server temporary folder is `temp` under the local root: browse and manage
+it with the endpoints above (`path=temp`). The summary adds it up by section:
+
+```json
+{
+  "path": "temp", "totalBytes": 5368709120, "totalFiles": 42,
+  "sections": [
+    { "id": "cache",      "path": "temp/_temp",            "bytes": 5100000000, "files": 30 },
+    { "id": "transcoded", "path": "temp/_temp/transcoded", "bytes": 200000000,  "files": 8 },
+    { "id": "strm",       "path": "temp/Strm",             "bytes": 4000,       "files": 3 },
+    { "id": "other",      "path": "temp",                  "bytes": 68000000,   "files": 1 }
+  ]
+}
+```
+
+`cache`: files played or preloaded; `transcoded`: audio converted with FFmpeg;
+`strm`: exported STRM files; `other`: uploads from the browser in progress,
+imports... `cache/clear` (below) empties `cache` and `transcoded`.
+
 ## Clear the streaming cache
 
 ```
