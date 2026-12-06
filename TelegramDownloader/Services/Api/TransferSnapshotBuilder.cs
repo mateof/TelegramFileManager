@@ -13,6 +13,10 @@ namespace TelegramDownloader.Services.Api
         /// <summary>Full picture of active and queued transfers plus the summary.</summary>
         public static TransfersSnapshotDto BuildSnapshot(TransactionInfoService tis)
         {
+            var tasks = tis.infoDownloadTaksModel.ToList().OrderBy(t => t.creationDate).ToList();
+            var queuedUploads = tis.pendingUploadModels.ToList()
+                .Select(u => TransferDto.FromUpload(u, isQueued: true)).ToList();
+            queuedUploads.AddRange(PlannedUploads(tasks));
             return new TransfersSnapshotDto
             {
                 Downloads = tis.downloadModels.ToList()
@@ -21,13 +25,28 @@ namespace TelegramDownloader.Services.Api
                     .Select(d => TransferDto.FromDownload(d, isQueued: true)).ToList(),
                 Uploads = tis.uploadModels.ToList()
                     .Select(u => TransferDto.FromUpload(u)).ToList(),
-                QueuedUploads = tis.pendingUploadModels.ToList()
-                    .Select(u => TransferDto.FromUpload(u, isQueued: true)).ToList(),
-                Tasks = tis.infoDownloadTaksModel.ToList()
-                    .OrderBy(t => t.creationDate)
-                    .Select(TransferDto.FromBatch).ToList(),
+                QueuedUploads = queuedUploads,
+                Tasks = tasks.Select(TransferDto.FromBatch).ToList(),
                 Summary = BuildSummary(tis)
             };
+        }
+
+        /// <summary>Most files waiting in the folder uploads listed in a snapshot (the task tells the full count).</summary>
+        public const int MaxPlannedUploads = 200;
+
+        /// <summary>The files the running folder uploads are still going to send, in order.</summary>
+        private static IEnumerable<TransferDto> PlannedUploads(List<InfoDownloadTaksModel> tasks)
+        {
+            int left = MaxPlannedUploads;
+            foreach (var task in tasks.Where(t => t.isUpload && t.state == StateTask.Working))
+            {
+                if (left <= 0)
+                    yield break;
+                var planned = task.GetPlannedUploads(left);
+                for (int i = 0; i < planned.First.Count; i++)
+                    yield return TransferDto.FromPlanned(task, planned.First[i]);
+                left -= planned.First.Count;
+            }
         }
 
         /// <summary>Counters and current speeds only.</summary>
@@ -42,7 +61,9 @@ namespace TelegramDownloader.Services.Api
                 ActiveDownloads = downloads.Count(d => d.state == StateTask.Working),
                 QueuedDownloads = tis.pendingDownloadModels.Count,
                 ActiveUploads = uploads.Count(u => u.state == StateTask.Working),
-                QueuedUploads = tis.pendingUploadModels.Count,
+                QueuedUploads = tis.pendingUploadModels.Count + tasks
+                    .Where(t => t.isUpload && t.state == StateTask.Working)
+                    .Sum(t => t.GetPlannedUploads(0).Count),
                 ActiveTasks = tasks.Count(t => t.state == StateTask.Working),
                 TotalTasks = tasks.Count,
                 DownloadSpeed = tis.downloadSpeed ?? "0 KB/s",

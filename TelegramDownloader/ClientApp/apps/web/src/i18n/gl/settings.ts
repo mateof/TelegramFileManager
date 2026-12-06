@@ -41,7 +41,7 @@ const settings: Record<string, string> = {
   'Show logs in the terminal': 'Mostrar rexistros no terminal',
   'Output detailed logs to the terminal/console for debugging.': 'Escribe rexistros detallados no terminal/consola para depurar.',
   'Multi-connection downloads': 'Descargas multiconexión',
-  'Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. The extra connections share your session authorization, so nothing new appears in your Telegram device list.': 'Descarga os ficheiros grandes con varias conexións en paralelo, como Telegram Desktop. Telegram limita a velocidade por conexión (~5-6 MB/s), así que é a forma de ir máis rápido. As conexións extra comparten a autorización da túa sesión, polo que non aparece nada novo na túa lista de dispositivos.',
+  'Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. Also used when a download is resumed and to read ahead while streaming. The extra connections share your session authorization, so nothing new appears in your Telegram device list.': 'Descarga os ficheiros grandes con varias conexións en paralelo, como Telegram Desktop. Telegram limita a velocidade por conexión (~5-6 MB/s), así que é a forma de ir máis rápido. Tamén se usan ao retomar unha descarga e para ler por adiantado no streaming. As conexións extra comparten a autorización da túa sesión, polo que non aparece nada novo na túa lista de dispositivos.',
   'Default: disabled · Recommended: enabled for large files on fast lines': 'Por defecto: desactivado · Recomendado: activado para ficheiros grandes en liñas rápidas',
   'Download connections': 'Conexións de descarga',
   'Number of parallel connections used per file download (2-8).': 'Número de conexións en paralelo por descarga (2-8).',
@@ -53,7 +53,7 @@ const settings: Record<string, string> = {
   'Work unit assigned to each connection (1-16 MB). All the chunks of a block are requested in parallel on the same connection, so block ÷ chunk = requests in flight per connection.': 'Unidade de traballo asignada a cada conexión (1-16 MB). Todos os fragmentos dun bloque pídense en paralelo pola mesma conexión, así que bloque ÷ fragmento = peticións en curso por conexión.',
   'App default: 4 MB (4 chunks of 1024 KB in flight) · Recommended: 4-8 MB': 'Por defecto na app: 4 MB (4 fragmentos de 1024 KB en curso) · Recomendado: 4-8 MB',
   'Min. file size': 'Tamaño mínimo de ficheiro',
-  'Smaller files use the normal single-connection download (the setup is not worth it for small files).': 'Os ficheiros máis pequenos usan a descarga normal dunha conexión (non compensa para ficheiros pequenos).',
+  'Smaller files use one connection (the setup is not worth it for small files). Applies to downloads and uploads.': 'Os ficheiros máis pequenos usan unha conexión (non compensa para ficheiros pequenos). Vale para descargas e subidas.',
   'App default and recommended: 32 MB': 'Por defecto na app e recomendado: 32 MB',
   'Max. preload file size': 'Tamaño máx. de precarga',
   'Files smaller than this are downloaded entirely before playing. Improves playback of small files.': 'Os ficheiros máis pequenos descárganse enteiros antes de reproducirse. Mellora a reprodución de ficheiros pequenos.',
@@ -403,7 +403,13 @@ const settings: Record<string, string> = {
   'A scan is running. Its progress is below.': 'Hai un escaneo en curso. O seu progreso está máis abaixo.',
   'Only:': 'Só:',
   '1 folder selected': '1 cartafol seleccionado',
-  '{count} folders selected': '{count} cartafoles seleccionados'
+  '{count} folders selected': '{count} cartafoles seleccionados',
+  'Multi-connection uploads': 'Subidas multiconexión',
+  'Send large files through several parallel connections (the same ones as the multi-connection downloads). Each connection keeps as many parts in flight as the parallel chunk transfers setting. If Telegram refuses a file sent this way, uploads go on with one connection until the next restart.': 'Envía os ficheiros grandes por varias conexións en paralelo (as mesmas que as descargas multiconexión). Cada conexión mantén en curso tantas partes como indique a transferencia de fragmentos en paralelo. Se Telegram rexeita un ficheiro enviado así, as subidas seguen cunha conexión ata o seguinte reinicio.',
+  'Default: disabled': 'Por defecto: desactivado',
+  'Upload connections': 'Conexións de subida',
+  'Number of parallel connections used per file upload (2-8).': 'Número de conexións en paralelo por subida (2-8).',
+  'App default: 4 · Recommended: 4-8': 'Por defecto na app: 4 · Recomendado: 4-8',
 };
 
 export default settings;

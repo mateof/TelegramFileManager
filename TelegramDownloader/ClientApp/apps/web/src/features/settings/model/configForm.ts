@@ -176,6 +176,9 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
       e.multiConnectionPartSizeKB = t('Choose one of the listed sizes');
     }
     range(e, 'multiConnectionBlockSizeMB', v.multiConnectionBlockSizeMB, 1, 16);
+  }
+  if (v.enableMultiConnectionUploads) range(e, 'uploadConnections', v.uploadConnections, 2, 8);
+  if (v.enableMultiConnectionDownloads || v.enableMultiConnectionUploads) {
     range(e, 'multiConnectionMinFileSizeMB', v.multiConnectionMinFileSizeMB, 1, 1024);
   }
   range(e, 'maxPreloadFileSizeInMb', v.maxPreloadFileSizeInMb, 0, 10_000);

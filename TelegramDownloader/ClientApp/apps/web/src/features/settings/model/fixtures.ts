@@ -33,6 +33,8 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     multiConnectionPartSizeKB: 1024,
     multiConnectionBlockSizeMB: 4,
     multiConnectionMinFileSizeMB: 32,
+    enableMultiConnectionUploads: false,
+    uploadConnections: 4,
     useMobileFileManagerAlways: false,
     hasFileManagerVirtualScroll: true,
     defaultWebUi: 'classic',

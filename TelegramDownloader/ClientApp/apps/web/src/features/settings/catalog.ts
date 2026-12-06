@@ -118,7 +118,7 @@ export function settingDefs(): SettingDef[] {
       id: 'enableMultiConnectionDownloads',
       section: 'connections',
       label: t('Multi-connection downloads'),
-      description: t('Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. The extra connections share your session authorization, so nothing new appears in your Telegram device list.'),
+      description: t('Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. Also used when a download is resumed and to read ahead while streaming. The extra connections share your session authorization, so nothing new appears in your Telegram device list.'),
       hint: t('Default: disabled · Recommended: enabled for large files on fast lines')
     },
     { id: 'downloadConnections', section: 'connections', label: t('Download connections'), description: t('Number of parallel connections used per file download (2-8).'), hint: t('App default: 4 · Recommended: 4-8 (Telegram Desktop uses up to 8)') },
@@ -130,7 +130,15 @@ export function settingDefs(): SettingDef[] {
       description: t('Work unit assigned to each connection (1-16 MB). All the chunks of a block are requested in parallel on the same connection, so block ÷ chunk = requests in flight per connection.'),
       hint: t('App default: 4 MB (4 chunks of 1024 KB in flight) · Recommended: 4-8 MB')
     },
-    { id: 'multiConnectionMinFileSizeMB', section: 'connections', label: t('Min. file size'), description: t('Smaller files use the normal single-connection download (the setup is not worth it for small files).'), hint: t('App default and recommended: 32 MB') },
+    {
+      id: 'enableMultiConnectionUploads',
+      section: 'connections',
+      label: t('Multi-connection uploads'),
+      description: t('Send large files through several parallel connections (the same ones as the multi-connection downloads). Each connection keeps as many parts in flight as the parallel chunk transfers setting. If Telegram refuses a file sent this way, uploads go on with one connection until the next restart.'),
+      hint: t('Default: disabled')
+    },
+    { id: 'uploadConnections', section: 'connections', label: t('Upload connections'), description: t('Number of parallel connections used per file upload (2-8).'), hint: t('App default: 4 · Recommended: 4-8') },
+    { id: 'multiConnectionMinFileSizeMB', section: 'connections', label: t('Min. file size'), description: t('Smaller files use one connection (the setup is not worth it for small files). Applies to downloads and uploads.'), hint: t('App default and recommended: 32 MB') },
     { id: 'maxPreloadFileSizeInMb', section: 'connections', label: t('Max. preload file size'), description: t('Files smaller than this are downloaded entirely before playing. Improves playback of small files.') },
 
     // streaming

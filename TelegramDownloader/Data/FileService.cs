@@ -1149,16 +1149,7 @@ namespace TelegramDownloader.Data
             await EnsureChannelIndexes(dbName);
 
             // Same index snapshot, local listing and path keys as UploadFileFromServer.
-            var source = new UploadPlanSource
-            {
-                LoadDestinationChildren = async (path, ct) => await _db.getDirectChildrenByFilePathPrefix(dbName, path),
-                ListLocalFolder = ListLocalFolderForUpload,
-                LocalFileLength = relative =>
-                {
-                    var info = new System.IO.FileInfo(LocalAbsolutePath(relative));
-                    return info.Exists ? info.Length : null;
-                }
-            };
+            var source = CreateUploadPlanSource(dbName);
             var toUpload = new List<UploadPreviewItem>();
             // Off the caller's thread: the walk touches the disk (Blazor circuit).
             var result = await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, source, maxItems, toUpload, cancellationToken), cancellationToken);
@@ -1390,10 +1381,46 @@ namespace TelegramDownloader.Data
         public async Task UploadFileFromServer(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel dm = null) // ItemsUploadedEventArgs<FsEntry> args)
         {
             await EnsureChannelIndexes(dbName);
+            if (dm != null)
+                await PlanFolderUpload(dbName, currentPath, files, dm);
             // Each run (first start or retry) gets a fresh view of the destination
             // index; it is shared by the recursive calls for the subfolders.
             await UploadFileFromServer(dbName, currentPath, files, dm, new UploadDestinationCache(), isRoot: true);
         }
+
+        /// <summary>
+        /// Works out the files this run will really send (the planner walks the
+        /// selection exactly like the upload, so the files the channel already
+        /// has are left out) and gives them to the task, which lists them as
+        /// waiting until each one starts. Never fails the upload.
+        /// </summary>
+        private async Task PlanFolderUpload(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel idt)
+        {
+            if (currentPath == null || files == null || files.Count == 0)
+                return;
+            try
+            {
+                var toUpload = new List<UploadPreviewItem>();
+                await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, CreateUploadPlanSource(dbName), maxItems: 0, toUpload));
+                idt.SetPlannedUploads(toUpload.Select(i => new PlannedUpload(i.LocalPath, i.TargetPath, System.IO.Path.GetFileName(i.TargetPath), i.Size)));
+                _logger.LogInformation("Folder upload {TaskId}: {Count} files to send", idt._internalId, toUpload.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not list the files of folder upload {TaskId}", idt._internalId);
+            }
+        }
+
+        private UploadPlanSource CreateUploadPlanSource(string dbName) => new UploadPlanSource
+        {
+            LoadDestinationChildren = async (path, ct) => await _db.getDirectChildrenByFilePathPrefix(dbName, path),
+            ListLocalFolder = ListLocalFolderForUpload,
+            LocalFileLength = relative =>
+            {
+                var info = new System.IO.FileInfo(LocalAbsolutePath(relative));
+                return info.Exists ? info.Length : null;
+            }
+        };
 
         /// <summary>The indexes the upload lookups rely on; never fails the caller.</summary>
         private async Task EnsureChannelIndexes(string dbName)
@@ -1440,6 +1467,8 @@ namespace TelegramDownloader.Data
                     BsonFileManagerModel model = new BsonFileManagerModel();
                     if (file.IsFile)
                     {
+                        // From here the file is being sent or skipped: no longer waiting.
+                        idt.TakePlannedUpload(FolderUploadPlanning.LocalRelativePath(file.FilterPath, file.Name, true));
                         if (idt.executed > idt.currentUpload)
                         {
                             idt.currentUpload++;

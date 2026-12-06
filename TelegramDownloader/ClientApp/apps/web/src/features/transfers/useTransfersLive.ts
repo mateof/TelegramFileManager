@@ -26,7 +26,7 @@ export function useTransfersLive() {
       const all = [...snapshot.downloads, ...snapshot.uploads, ...snapshot.tasks, ...snapshot.queuedDownloads, ...snapshot.queuedUploads];
       tracker.update(all);
       const metrics: Record<string, ItemMetrics> = {};
-      for (const item of all) metrics[item.id] = { speed: tracker.speed(item.id), eta: tracker.eta(item) };
+      for (const item of all) metrics[item.id] = { speed: tracker.speedOf(item), eta: tracker.eta(item) };
       setState({ snapshot, metrics });
       setError(null);
     },

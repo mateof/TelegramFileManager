@@ -57,10 +57,25 @@ export function ConnectionsSection({ form, values: v }: FormSectionProps) {
               />
             </SettingRow>
             <NumberRow id="multiConnectionBlockSizeMB" value={v.multiConnectionBlockSizeMB} onChange={(n) => form.setField('multiConnectionBlockSizeMB', n)} min={1} max={16} unit="MB" error={e.multiConnectionBlockSizeMB} />
-            <NumberRow id="multiConnectionMinFileSizeMB" value={v.multiConnectionMinFileSizeMB} onChange={(n) => form.setField('multiConnectionMinFileSizeMB', n)} min={1} max={1024} unit="MB" error={e.multiConnectionMinFileSizeMB} />
           </>
         )}
       </SettingsGroup>
+      <SettingsGroup title={t('Multi-connection uploads')} icon={<Zap />}>
+        <SwitchRow
+          id="enableMultiConnectionUploads"
+          checked={!!v.enableMultiConnectionUploads}
+          onChange={(b) => form.setField('enableMultiConnectionUploads', b)}
+          badge={<Badge tone="warning">{t('Experimental')}</Badge>}
+        />
+        {v.enableMultiConnectionUploads && (
+          <NumberRow id="uploadConnections" value={v.uploadConnections ?? 4} onChange={(n) => form.setField('uploadConnections', n)} min={2} max={8} error={e.uploadConnections} />
+        )}
+      </SettingsGroup>
+      {(multi || v.enableMultiConnectionUploads) && (
+        <SettingsGroup>
+          <NumberRow id="multiConnectionMinFileSizeMB" value={v.multiConnectionMinFileSizeMB} onChange={(n) => form.setField('multiConnectionMinFileSizeMB', n)} min={1} max={1024} unit="MB" error={e.multiConnectionMinFileSizeMB} />
+        </SettingsGroup>
+      )}
       <SettingsGroup title={t('Preload')} icon={<Database />}>
         <NumberRow id="maxPreloadFileSizeInMb" value={v.maxPreloadFileSizeInMb} onChange={(n) => form.setField('maxPreloadFileSizeInMb', n)} min={0} max={10000} unit="MB" error={e.maxPreloadFileSizeInMb} />
       </SettingsGroup>
