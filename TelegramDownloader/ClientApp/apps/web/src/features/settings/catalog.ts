@@ -51,7 +51,7 @@ export interface SectionDef {
 
 export function sections(): SectionDef[] {
   return [
-    { id: 'general', title: t('General & transfers'), description: t('Default interface, simultaneous downloads, parallel chunks and logging.'), icon: ArrowDownUp, group: 'server' },
+    { id: 'general', title: t('General & transfers'), description: t('Simultaneous downloads, parallel chunks and logging.'), icon: ArrowDownUp, group: 'server' },
     { id: 'connections', title: t('Multi-connection & preload'), description: t('Faster downloads of large files and preloading of small ones.'), icon: Cable, group: 'server' },
     { id: 'streaming', title: t('Streaming'), description: t('STRM playback mode and video transcoding.'), icon: Radio, group: 'server' },
     { id: 'uploads', title: t('Uploads'), description: t('Splitting of large files, captions and hash checks.'), icon: HardDriveUpload, group: 'server' },
@@ -95,13 +95,6 @@ export interface SettingDef {
 export function settingDefs(): SettingDef[] {
   return [
     // general
-    {
-      id: 'defaultWebUi',
-      section: 'general',
-      label: t('Open the new interface by default'),
-      description: t('When on, the server address (/) redirects to this interface (/app/). Open /?ui=classic to keep the classic interface in that browser.'),
-      keywords: 'blazor classic ui redirect'
-    },
     { id: 'maxSimultaneousDownloads', section: 'general', label: t('Max. simultaneous downloads'), description: t('Number of files that can be downloaded at the same time (1-3).') },
     {
       id: 'parallelTransfers',

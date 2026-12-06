@@ -1,7 +1,7 @@
 import { StrmStreamingMode, type AudioPlaybackMode, type PlaybackMode } from '@tfm/api-client';
 import { Badge, Button, confirm, RadioGroup, Select, Slider, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Cpu, MonitorSmartphone, Database, Film, RefreshCw, Timer, Trash2, TriangleAlert, Zap } from 'lucide-react';
+import { CheckCircle2, Cpu, Database, Film, RefreshCw, Timer, Trash2, TriangleAlert, Zap } from 'lucide-react';
 import { useId } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -16,9 +16,6 @@ export function GeneralSection({ form, values: v }: FormSectionProps) {
   const e = form.errors;
   return (
     <>
-      <SettingsGroup title={t('Web interface')} icon={<MonitorSmartphone />}>
-        <SwitchRow id="defaultWebUi" checked={v.defaultWebUi === 'app'} onChange={(b) => form.setField('defaultWebUi', b ? 'app' : 'classic')} />
-      </SettingsGroup>
       <SettingsGroup title={t('Downloads')} icon={<Zap />}>
         <NumberRow id="maxSimultaneousDownloads" value={v.maxSimultaneousDownloads} onChange={(n) => form.setField('maxSimultaneousDownloads', n)} min={1} max={3} error={e.maxSimultaneousDownloads} />
         <NumberRow id="parallelTransfers" value={v.parallelTransfers} onChange={(n) => form.setField('parallelTransfers', n)} min={1} max={16} error={e.parallelTransfers} />

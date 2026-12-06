@@ -42,7 +42,6 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     playbackBufferMaxMB: 256,
     useMobileFileManagerAlways: false,
     hasFileManagerVirtualScroll: true,
-    defaultWebUi: 'classic',
     mobileApiKey: '****abcd',
     mobileApiKeySet: true,
     webDavUser: 'dav',

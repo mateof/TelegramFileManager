@@ -1,6 +1,6 @@
 import { Badge, Button, Card, cn, toast } from '@tfm/ui';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Check, Copy, Headphones, LayoutGrid, MonitorPlay, Server, Smartphone, Tv } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, Headphones, LayoutGrid, Server, Smartphone, Tv } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
@@ -168,14 +168,6 @@ export default function AppsPage() {
           </div>
         </div>
         <CopyButton value={serverUrl} />
-      </Card>
-
-      <Card className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center">
-        <MonitorPlay className="size-5 shrink-0 text-fg-muted" />
-        <p className="flex-1 text-sm text-fg-muted">{t('Prefer the previous interface? The classic UI keeps working.')}</p>
-        <Button asChild variant="ghost" size="sm">
-          <a href="/">{t('Open the classic interface')}</a>
-        </Button>
       </Card>
     </div>
   );

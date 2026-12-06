@@ -6,7 +6,7 @@ export const APP_SCOPE = '/app/';
  * (/app/) anyway; listing them keeps the rule explicit should the scope ever
  * widen.
  */
-export const NEVER_HANDLED = ['/api/', '/hubs/', '/_blazor/', '/local/', '/img/', '/webdav/', '/swagger/', '/api-docs/'];
+export const NEVER_HANDLED = ['/api/', '/hubs/', '/local/', '/img/', '/webdav/', '/swagger/', '/api-docs/'];
 
 /** Whether a request is a page navigation of the web app (gets the offline shell). */
 export function isShellNavigation(mode: string, method: string, url: URL, origin: string): boolean {

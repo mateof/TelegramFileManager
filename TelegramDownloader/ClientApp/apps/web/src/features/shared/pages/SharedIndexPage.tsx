@@ -23,7 +23,7 @@ async function loadAll(signal: AbortSignal): Promise<SharedCollectionDto[]> {
   return all;
 }
 
-/** Sends a `.tfm` (zip from the classic UI) or a `.json` share file (from this app) to the import endpoint. */
+/** Sends a `.tfm` (zip exported by older versions) or a `.json` share file (from this app) to the import endpoint. */
 async function importShareFile(file: File) {
   if (file.name.toLowerCase().endsWith('.json')) {
     const parsed = JSON.parse(await file.text()) as { share?: unknown };

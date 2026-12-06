@@ -32,9 +32,6 @@ export function AuthShell({
           {children}
         </Card>
         {footer}
-        <a href="/" className="text-xs text-fg-subtle transition-colors hover:text-fg-muted">
-          {t('Open the classic interface')}
-        </a>
       </div>
     </div>
   );

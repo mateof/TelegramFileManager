@@ -180,8 +180,7 @@ const SERVER_PATHS = ['/api/', '/local/', '/hubs/'];
  * host (or scheme), that is an internal address such as
  * `http://tfm:5000/api/v1/...`. `fetch` calls never notice (they use relative
  * paths), but `<video>`, `<audio>` and `<img>` would load from that address
- * and fail; the classic UI is immune because it builds its URLs from the
- * browser's own base URI. External URLs (posters, t.me links) are kept.
+ * and fail. External URLs (posters, t.me links) are kept.
  */
 export function serverUrl(value: string, baseUrl = ''): string {
   if (!/^https?:\/\//i.test(value)) return value;

@@ -41,8 +41,7 @@ import {
   Palette,
   Search,
   Settings,
-  Sun,
-  Undo2
+  Sun
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useTelegramStatus } from '@/auth/useTelegramStatus';
@@ -298,9 +297,6 @@ function UserMenu() {
             {t('Install app')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem icon={<Undo2 />} onSelect={() => window.location.assign('/?ui=classic')}>
-          {t('Classic UI')}
-        </DropdownMenuItem>
         {canSignOut && (
           <>
             <DropdownMenuSeparator />
@@ -328,12 +324,6 @@ export function TopBar() {
         <TransfersIndicator />
         <NotificationsBell />
         <ThemeToggle />
-        <a
-          href="/?ui=classic"
-          className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg xl:flex"
-        >
-          {t('Classic UI')}
-        </a>
         <UserMenu />
       </div>
     </header>
