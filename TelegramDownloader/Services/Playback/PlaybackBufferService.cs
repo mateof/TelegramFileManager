@@ -15,7 +15,17 @@ namespace TelegramDownloader.Services.Playback
         /// <summary>A memory buffer of some seconds ahead per playback, freed as it plays.</summary>
         public const string Buffer = "buffer";
 
+        /// <summary>Audio only: play it the way the video is played.</summary>
+        public const string SameAsVideo = "same";
+
         public static bool IsValid(string? mode) => mode is Disk or Direct or Buffer;
+
+        /// <summary>The mode for audio: <c>AudioPlaybackMode</c>, or the one of the video when it is "same" or unset.</summary>
+        public static string ForAudio(GeneralConfig? config) =>
+            IsValid(config?.AudioPlaybackMode) ? config!.AudioPlaybackMode! : Effective(config);
+
+        /// <summary>The mode for a file of that kind.</summary>
+        public static string For(GeneralConfig? config, bool isAudio) => isAudio ? ForAudio(config) : Effective(config);
 
         /// <summary>The mode in use: <c>PlaybackMode</c>, or the older <c>PlaybackDiskCache</c> switch.</summary>
         public static string Effective(GeneralConfig? config)

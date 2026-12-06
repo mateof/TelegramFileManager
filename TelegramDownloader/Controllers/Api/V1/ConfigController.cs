@@ -111,6 +111,13 @@ namespace TelegramDownloader.Controllers.Api.V1
                     c.PlaybackMode = mode;
                     c.PlaybackDiskCache = mode == PlaybackModes.Disk;
                 }
+                if (request.AudioPlaybackMode != null)
+                {
+                    var mode = request.AudioPlaybackMode.Trim().ToLowerInvariant();
+                    if (mode != PlaybackModes.SameAsVideo && !PlaybackModes.IsValid(mode))
+                        return BadRequestResult("audioPlaybackMode must be same, disk, direct or buffer");
+                    c.AudioPlaybackMode = mode == PlaybackModes.SameAsVideo ? null : mode;
+                }
                 if (request.PlaybackBufferSeconds.HasValue) c.PlaybackBufferSeconds = Math.Clamp(request.PlaybackBufferSeconds.Value, 10, 900);
                 if (request.PlaybackBufferMaxMB.HasValue) c.PlaybackBufferMaxMB = Math.Clamp(request.PlaybackBufferMaxMB.Value, 16, 4096);
 
