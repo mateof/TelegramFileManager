@@ -1,4 +1,4 @@
-import { StrmStreamingMode, type PlaybackMode } from '@tfm/api-client';
+import { StrmStreamingMode, type AudioPlaybackMode, type PlaybackMode } from '@tfm/api-client';
 import { Badge, Button, confirm, RadioGroup, Select, Slider, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Cpu, MonitorSmartphone, Database, Film, RefreshCw, Timer, Trash2, TriangleAlert, Zap } from 'lucide-react';
@@ -121,7 +121,19 @@ export function StreamingSection({ form, values: v }: FormSectionProps) {
             ]}
           />
         </SettingRow>
-        {v.playbackMode === 'buffer' && (
+        <SettingRow id="audioPlaybackMode" stacked>
+          <RadioGroup
+            value={v.audioPlaybackMode ?? 'same'}
+            onValueChange={(mode) => form.setField('audioPlaybackMode', mode as AudioPlaybackMode)}
+            options={[
+              { value: 'same', label: t('Like the video'), description: t('The same choice as the video.') },
+              { value: 'disk', label: t('Disk cache') },
+              { value: 'direct', label: t('Straight from Telegram') },
+              { value: 'buffer', label: t('Memory buffer') }
+            ]}
+          />
+        </SettingRow>
+        {(v.playbackMode === 'buffer' || v.audioPlaybackMode === 'buffer') && (
           <>
             <NumberRow id="playbackBufferSeconds" value={v.playbackBufferSeconds ?? 120} onChange={(n) => form.setField('playbackBufferSeconds', n)} min={10} max={900} unit="s" error={e.playbackBufferSeconds} />
             <NumberRow id="playbackBufferMaxMB" value={v.playbackBufferMaxMB ?? 256} onChange={(n) => form.setField('playbackBufferMaxMB', n)} min={16} max={4096} unit="MB" error={e.playbackBufferMaxMB} />

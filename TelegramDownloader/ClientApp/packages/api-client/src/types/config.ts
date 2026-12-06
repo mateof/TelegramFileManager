@@ -72,6 +72,8 @@ export interface AppConfigDto {
   playbackDiskCache?: boolean;
   /** How the web player gets audio and video: disk cache, straight from Telegram, or a memory buffer ahead of the player. Absent on older servers. */
   playbackMode?: PlaybackMode;
+  /** Audio: `same` (like the video) or its own mode. Absent on older servers. */
+  audioPlaybackMode?: AudioPlaybackMode;
   /** Seconds of media the memory buffer keeps ahead of the player (10-900). */
   playbackBufferSeconds?: number;
   /** MB all the memory buffers may use together (16-4096). */
@@ -148,6 +150,7 @@ export interface UpdateConfigRequest {
   uploadConnections?: number | null;
   playbackDiskCache?: boolean | null;
   playbackMode?: PlaybackMode | null;
+  audioPlaybackMode?: AudioPlaybackMode | null;
   playbackBufferSeconds?: number | null;
   playbackBufferMaxMB?: number | null;
   useMobileFileManagerAlways?: boolean | null;
@@ -180,3 +183,6 @@ export interface UpdateConfigRequest {
 
 /** `disk`: copy in the disk cache · `direct`: straight from Telegram · `buffer`: memory buffer ahead of the player, freed as it plays. */
 export type PlaybackMode = 'disk' | 'direct' | 'buffer';
+
+/** Audio playback: `same` plays it like the video. */
+export type AudioPlaybackMode = 'same' | PlaybackMode;
