@@ -543,6 +543,30 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
         }
 
+        /// <summary>What the server temporary folder holds, by section.</summary>
+        /// <remarks>
+        /// The temporary folder is <c>temp</c> under the local root (browse it
+        /// with <c>GET /api/v1/local?path=temp</c>). Sections: <c>cache</c>
+        /// (playback and preload cache, <c>temp/_temp</c>), <c>transcoded</c>
+        /// (audio converted with FFmpeg), <c>strm</c> (exported STRM files) and
+        /// <c>other</c>. <c>POST cache/clear</c> empties cache and transcoded.
+        /// </remarks>
+        [HttpGet("temp/summary")]
+        [ProducesResponseType(typeof(ApiResult<TelegramDownloader.Services.Storage.TempFolderSummaryDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> TempSummary(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var summary = await Task.Run(() => TelegramDownloader.Services.Storage.TempFolderSummary.Compute(FileService.TEMPDIR), cancellationToken);
+                return OkResult(summary);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error reading the temporary folder");
+                return ErrorResult("Could not read the temporary folder", ex);
+            }
+        }
+
         /// <summary>Empties the streaming/temporary cache folder.</summary>
         /// <remarks>
         /// The cache holds files pulled from Telegram for playback. Clearing it
