@@ -33,6 +33,20 @@ function itemClasses(s: ReturnType<typeof useItemState>) {
   );
 }
 
+/**
+ * The menu is portalled out of the item in the DOM, but React still bubbles
+ * its events through the item: without this, the tap that picks an action
+ * also reached the item, which opened the file (a video started playing)
+ * on touch screens, or changed the selection with a mouse.
+ */
+const keepInMenu = {
+  onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onDoubleClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onPointerUp: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onContextMenu: (e: { stopPropagation(): void }) => e.stopPropagation()
+};
+
 /** "More" button of an item (always visible on touch, on hover with a mouse). */
 export function EntryMoreButton({ entry, className }: { entry: FileEntry; className?: string }) {
   const { fm, strings, isMobile } = useFileManagerUi();
@@ -51,7 +65,7 @@ export function EntryMoreButton({ entry, className }: { entry: FileEntry; classN
           <MoreVertical />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={(e) => e.preventDefault()} {...keepInMenu}>
         <ActionMenuItems menu="dropdown" entries={targets} />
       </DropdownMenuContent>
     </DropdownMenu>

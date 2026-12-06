@@ -79,6 +79,35 @@ describe('<FileManager>', () => {
     expect(screen.queryByText('a.pdf')).toBeNull();
   });
 
+  it('runs an action of the item menu without opening the item (touch)', async () => {
+    const onOpen = vi.fn();
+    const run = vi.fn();
+    const provider = createMemoryProvider({ files: [{ path: '/movie.mp4', size: 1 }] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <FileManager
+            provider={provider}
+            clipboard={createClipboardStore()}
+            onOpen={onOpen}
+            actions={[{ id: 'server', label: 'Download to the server', selection: 'any', placement: ['context'], run }]}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByText('movie.mp4');
+    const more = screen.getAllByRole('button', { name: 'Actions' })[0];
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const item = await screen.findByRole('menuitem', { name: 'Download to the server' });
+    // A tap on the action: the events bubble through React to the item
+    fireEvent.pointerDown(item, { pointerType: 'touch' });
+    fireEvent.pointerUp(item, { pointerType: 'touch' });
+    fireEvent.click(item);
+    expect(run).toHaveBeenCalledWith([expect.objectContaining({ name: 'movie.mp4' })], expect.anything());
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it('swallows the rest of a double click on a folder', async () => {
     const onOpen = vi.fn();
     const provider = createMemoryProvider({ files: [{ path: '/docs/a.pdf', size: 1 }] });

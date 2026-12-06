@@ -1,6 +1,19 @@
 import type { TransferDto, TransfersSnapshotDto } from '@tfm/api-client';
 import { describe, expect, it } from 'vitest';
-import { appendSample, availableActions, formatEta, historyToSeries, matchesFilter, SpeedTracker, stateGroup, tabCounts, tabItems } from './model';
+import {
+  appendSample,
+  availableActions,
+  connectionsReasonText,
+  connectionsText,
+  formatEta,
+  historyToSeries,
+  isPlanned,
+  matchesFilter,
+  SpeedTracker,
+  stateGroup,
+  tabCounts,
+  tabItems
+} from './model';
 
 let n = 0;
 function transfer(over: Partial<TransferDto> = {}): TransferDto {
@@ -138,5 +151,48 @@ describe('transfers model', () => {
     expect(next.map((s) => s.t)).toEqual([13_000, 20_000]);
     // A sample with the same timestamp replaces the last one
     expect(appendSample(next, p(20, 9), p(20, 0), 600).at(-1)).toEqual({ t: 20_000, down: 9, up: 0 });
+  });
+});
+
+describe('server speed, planned files and connections', () => {
+  it('uses the speed the server measures now, not the average of the snapshots', () => {
+    const tracker = new SpeedTracker();
+    const item = transfer({ size: 100_000_000, transmitted: 40_000_000, bytesPerSecond: 2_000_000, secondsLeft: 30 });
+    tracker.update([item], 0);
+    expect(tracker.speedOf(item)).toBe(2_000_000);
+    expect(tracker.eta(item)).toBe(30);
+  });
+
+  it('computes the time left from the server speed when it does not send it', () => {
+    const tracker = new SpeedTracker();
+    const item = transfer({ size: 10_000, transmitted: 4_000, bytesPerSecond: 1_000 });
+    expect(tracker.eta(item)).toBe(6);
+  });
+
+  it('has no time left while nothing moves', () => {
+    const tracker = new SpeedTracker();
+    expect(tracker.eta(transfer({ bytesPerSecond: 0, secondsLeft: null }))).toBeNull();
+  });
+
+  it('falls back to the snapshots on older servers', () => {
+    const tracker = new SpeedTracker();
+    const item = transfer({ size: 10_000, transmitted: 0 });
+    tracker.update([item], 0);
+    tracker.update([{ ...item, transmitted: 1_000 }], 1_000);
+    expect(tracker.speedOf(item)).toBe(1_000);
+  });
+
+  it('offers no action on a file a folder upload is still going to send', () => {
+    const planned = transfer({ kind: 'upload', state: 'Pending', isQueued: true, taskId: 'task-1' });
+    expect(isPlanned(planned)).toBe(true);
+    expect(availableActions(planned)).toEqual([]);
+  });
+
+  it('describes the connections of a transfer', () => {
+    expect(connectionsText(transfer({ connections: 4 }))).toBe('4 connections');
+    expect(connectionsText(transfer({ connections: 1 }))).toBe('1 connection');
+    expect(connectionsText(transfer({ connections: null }))).toBe('');
+    expect(connectionsReasonText(transfer({ connectionsReason: 'disabled' }))).toBe('Multi-connection mode off');
+    expect(connectionsReasonText(transfer({ connectionsReason: null }))).toBe('');
   });
 });

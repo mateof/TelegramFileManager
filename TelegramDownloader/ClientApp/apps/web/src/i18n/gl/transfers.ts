@@ -94,6 +94,21 @@ const transfers: Record<string, string> = {
   'Upload task': 'Subida',
   'Source': 'Orixe',
   'Destination': 'Destino',
+  'Multi-connection': 'Multiconexión',
+  'Multi-connection mode off': 'Modo multiconexión desactivado',
+  'Below the multi-connection minimum size': 'Por debaixo do tamaño mínimo da multiconexión',
+  'The extra connections could not be opened': 'Non se puideron abrir as conexións extra',
+  'Failed with several connections, going on with one': 'Fallou con varias conexións; segue cunha',
+  'This transfer cannot be split': 'Esta transferencia non se pode repartir',
+  '1 connection': '1 conexión',
+  '{count} connections': '{count} conexións',
+  'Waiting in the folder upload': 'Á espera na subida do cartafol',
+  '{count} waiting': '{count} á espera',
+  'Waiting to be sent': 'Pendentes de enviar',
+  'Connections': 'Conexións',
+  'Speed now': 'Velocidade actual',
+  'Time left': 'Tempo restante',
+  'Folder upload': 'Subida de cartafol',
 };
 
 export default transfers;
