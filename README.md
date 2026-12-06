@@ -4,7 +4,7 @@
   <a href="https://github.com/mateof/TelegramFileManager/actions/workflows/docker-image.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/mateof/TelegramFileManager/docker-image.yml?branch=develop&amp;label=CI&amp;logo=github"></a>
   <a href="https://github.com/mateof/TelegramFileManager/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/mateof/TelegramFileManager?label=version&amp;color=blue"></a>
   <a href="https://github.com/mateof/TelegramFileManager/pkgs/container/telegramfilemanager"><img alt="GHCR image" src="https://img.shields.io/badge/ghcr.io-image-2496ED?logo=docker&amp;logoColor=white"></a>
-  <a href="https://dotnet.microsoft.com/"><img alt=".NET" src="https://img.shields.io/badge/.NET-Blazor%20Server-512BD4?logo=dotnet&amp;logoColor=white"></a>
+  <a href="https://dotnet.microsoft.com/"><img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&amp;logoColor=white"></a>
   <a href="https://github.com/mateof/TelegramFileManager/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/mateof/TelegramFileManager/total?label=downloads&amp;color=success"></a>
   <a href="https://github.com/mateof/TelegramFileManager/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/mateof/TelegramFileManager?style=flat&amp;logo=github&amp;color=yellow"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/mateof/TelegramFileManager"></a>
@@ -14,12 +14,12 @@
 With telegramFileManager you can have your own unlimited cloud and manage it through a file system in a simple way.
 You will be able to store files of unlimited size.
 
-## New web app
+## Web app
 
-The server also ships a new web interface at **`/app`**: a file manager for your channels, a
-media library with posters, a music player with a queue, live transfers, global search and
-themes, made for desktop and mobile and installable as an app (PWA). It works side by side with
-the classic interface ([details](#web-interface-app)).
+The web interface lives at **`/app`** (opening the server root redirects there): a file
+manager for your channels, a media library with posters, a music player with a queue, live
+transfers, global search and themes, made for desktop and mobile and installable as an app
+(PWA) ([details](#web-interface-app)).
 
 <table>
   <tr>
@@ -33,16 +33,6 @@ the classic interface ([details](#web-interface-app)).
 </table>
 
 More screenshots (viewers, search, settings, light theme, mobile): **[docs/web-app.md](docs/web-app.md)**.
-
-### Classic interface
-
-<img width="2499" height="890" alt="TFM Home" src="https://github.com/user-attachments/assets/98f28256-f1cf-4a67-9bfe-e23951525bbb" />
-
-<img width="2190" height="890" alt="TFM File Manager" src="https://github.com/user-attachments/assets/742c6e61-b49e-4c5e-be63-dc9cb65f8689" />
-
-<img width="1318" height="861" alt="TFM Audio Player FM" src="https://github.com/user-attachments/assets/d6d818cd-f8c8-4059-9d90-35f1b12096b3" />
-
-<img width="1480" height="852" alt="TFM Video player FM" src="https://github.com/user-attachments/assets/1d2c97ce-2b6a-4238-97bd-efc863918d3a" />
 
 ## Getting started
 [Wiki](https://github.com/mateof/TelegramFileManager/wiki)
@@ -120,7 +110,7 @@ services:
 
 ### Security
 
-- **Web password** (Config → Web Security): off by default, which keeps the web UI open as in
+- **Web password** (`/app` → Settings → Web security): off by default, which keeps the web UI open as in
   previous versions. Set one before exposing the server outside your network; the web UI, the
   API, the SignalR hubs, the media/file URLs, `/local` and Swagger then need the password
   (cookie session) or the API key. Optional "no password on the local network" for devices that
@@ -130,7 +120,7 @@ services:
   Bitwarden, 1Password, Windows Hello, Touch ID, a phone or a security key, also from the
   browser's autofill. The password stays as the fallback. Needs HTTPS (or `localhost`) and a host
   name (not an IP address); a passkey only works on the domain it was created on.
-- **API key** (Config → API & WebDAV Access): what the Android, TV and TFM Player apps use. While
+- **API key** (`/app` → Settings → Apps & API): what the Android, TV and TFM Player apps use. While
   a web password is set it is the only way in for the apps.
 - **Reverse proxy**: only proxies in `TrustedProxies` (default: loopback and private ranges) may
   set `X-Forwarded-*`. Set e.g. `TrustedProxies=172.18.0.0/16` to restrict it.
@@ -139,28 +129,22 @@ Details: [docs/api/authentication.md](docs/api/authentication.md#web-session).
 
 ## Web interface (`/app`)
 
-Besides the classic interface at `/`, the server ships a new web interface at
-**`http://<server>:<port>/app/`**: a React app built on the REST API v1, made for desktop
-and mobile (themes, command palette with `Ctrl/Cmd+K`, touch layout with a bottom
-navigation bar). Both interfaces work over the same Telegram session and settings, and you
-can switch between them at any time (a tour with screenshots: [docs/web-app.md](docs/web-app.md)):
+The web interface is served at **`http://<server>:<port>/app/`**: a React app built on the
+REST API v1, made for desktop and mobile (themes, command palette with `Ctrl/Cmd+K`, touch
+layout with a bottom navigation bar). A tour with screenshots: [docs/web-app.md](docs/web-app.md).
 
-- From the classic interface: the **New interface** button in the side menu (also in the
-  mobile menu), or the banner shown until you choose "Don't show again".
-- From the new one: **Classic UI** in the top bar or the user menu.
-- **Default interface** (Config → Web Interface → *Open the new interface by default*, or
-  `defaultWebUi` in `PATCH /api/v1/config`): when enabled, a browser opening `/` is sent to
-  `/app/`. Only the root is redirected (links to classic pages keep working).
-  `/?ui=classic` opens the classic interface and keeps it at `/` for that browser (cookie
-  `tfm_ui`); `/?ui=app` undoes that.
+Opening the server root (`/`) redirects to `/app/`. The page URLs of the former classic
+(Blazor) interface redirect to their web app equivalents (`/fm/{id}` → `/app/channels/{id}`,
+`/config` → `/app/settings`, `/downloads` → `/app/transfers`...), so old bookmarks keep
+working.
 
-Access works the same way for both interfaces (see [Security](#security)):
+Access (see [Security](#security)):
 
 - **No password** (default): open to anyone who can reach the server, as before.
-- **Web password** (Config → Web Security, or the first screen of `/app` while none is set):
+- **Web password** (Settings → Web security, or the first screen of `/app` while none is set):
   browsers sign in at `/app/login` and get a session cookie (`HttpOnly`, `SameSite=Strict`;
-  "remember me" keeps it for 30 days, otherwise it expires after 12 h idle). The classic
-  interface sends you there too. Passkeys can be added as an extra way to sign in.
+  "remember me" keeps it for 30 days, otherwise it expires after 12 h idle). Passkeys can be
+  added as an extra way to sign in.
 - **No password on the local network** (optional, only while a password is set): devices that
   connect *directly* from a private/loopback address to a local host name (IP, `localhost`,
   `nas`, `*.local`…) get in without it. Anything that arrives through a reverse proxy always
@@ -260,8 +244,6 @@ You can use this PWA to connect it to your TelegramFileManager server
 
 ## Mentions
 
-- [Syncfusion](https://www.syncfusion.com/blazor-components)
-- [Blazor Bootstrap](https://demos.blazorbootstrap.com/)
 - [WTelegramClient](https://github.com/wiz0u/WTelegramClient)
 
 <!---

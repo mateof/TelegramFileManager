@@ -88,7 +88,7 @@ filters the current folder; with it, it searches the sub-tree (debounced).
 
 ## Custom actions (actions registry)
 
-The equivalent of the `Can*` flags + events of the Blazor `MobileFileManager`:
+What each host page can do with the entries (the actions shown in menus and toolbars):
 
 ```tsx
 const actions: FileAction[] = [

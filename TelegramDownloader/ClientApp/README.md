@@ -1,7 +1,7 @@
 # TFM web app (ClientApp)
 
-The new React interface of Telegram File Manager, served by the .NET server at **`/app`**
-(the classic Blazor UI keeps working at `/`). This folder is an **npm workspaces** monorepo:
+The React interface of Telegram File Manager, served by the .NET server at **`/app`**
+(the server root `/` redirects there). This folder is an **npm workspaces** monorepo:
 
 | Workspace | Package | What it is |
 | --- | --- | --- |
@@ -62,8 +62,8 @@ Share → Add to Home Screen). The build emits `manifest.webmanifest`, the servi
   Navigations inside `/app/` go to the network first and fall back to the cached `index.html` when
   the server cannot be reached (offline shell: the app opens and shows its "cannot reach the
   server" state).
-- **What is never cached or intercepted**: the API (`/api/**`), SignalR (`/hubs/**`), the classic
-  UI (`/`, `/_blazor/**`, `/api-docs`), user files and media (`/local/**`, `/img/**`, streams,
+- **What is never cached or intercepted**: the API (`/api/**`), SignalR (`/hubs/**`), the server
+  root (`/`), Swagger (`/api-docs`), user files and media (`/local/**`, `/img/**`, streams,
   Range requests, thumbnails, avatars), WebDAV and any non-GET request. No route of the worker
   matches them, so they behave as if there were no service worker: a 401 still reaches the app
   (login screen), and signing out leaves no private data in the caches. The worker is hand-written

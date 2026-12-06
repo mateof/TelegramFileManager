@@ -239,26 +239,26 @@ Next: [channels.md](channels.md).
 
 ## Web session
 
-The web UI (the Blazor UI at `/` and the web app at `/app`) can be protected
-with a **password**. It is optional and off by default.
+The web app (`/app`) can be protected with a **password**. It is optional and off by default.
 
 ### Who gets in
 
 | | No password (default) | Password set |
 |---|---|---|
-| Blazor UI (`/`, `/_blazor`) | open | cookie, or LAN bypass. A browser navigation without a session is redirected to `/app/login?returnUrl=…` |
+| `/` and the page URLs of the former Blazor UI (`/config`, `/fm/{id}`…) | public (they only redirect to `/app/…`) | public (the web app shows its login page) |
 | `/api/v1/**`, `/api/mobile/**`, `/hubs/**` | API key when one is configured, otherwise open. A web session cookie also works | cookie, API key or LAN bypass |
-| Legacy media/file endpoints (`/api/file/*`, `/api/temp/*`, `/api/video/*`, `/api/localvideo/*`, `/api/channel/image/*`, `/api/Log/Download`, `/api/app/*`), `/local/**`, `/img/telegram/**` | open | cookie, API key or LAN bypass |
+| Media/file endpoints outside v1 (`/api/file/*`, `/api/video/*`, `/api/localvideo/*`, `/api/channel/image/*`, `/api/Log/Download`, `/api/app/*`), `/local/**`, `/img/telegram/**` | open | cookie, API key or LAN bypass |
 | Swagger (`/api-docs`, `/swagger`) | open | cookie, API key or LAN bypass |
 | `/api/v1/web-auth/**` | always reachable | always reachable (the endpoint checks what it needs) |
 | `/api/v1/system/ping` | like the rest of `/api/v1` | reachable without credentials; a **wrong** API key still gets `401` |
 | `/webdav/**` | its own HTTP Basic auth (unchanged) | its own HTTP Basic auth (unchanged) |
-| `/app/**`, `wwwroot` assets (`/css`, `/js`, `/_framework`, …) | public | public |
+| `/app/**`, `wwwroot` assets (`/favicon.ico`) | public | public |
+| Any other path | open | cookie, API key or LAN bypass |
 
 "API key" means the same key as always, sent as `X-Api-Key`, `?apiKey=`,
 `?access_token=` or `Authorization: Bearer`. While a password is set, the API
 key is the **only** way for the apps in; if no key is configured, apps cannot
-connect until you set one (Config → API & WebDAV Access).
+connect until you set one (`/app` → Settings → Apps & API).
 
 Media elements, `<img>` and downloads of the web app send the cookie
 automatically (same origin). Apps keep appending `?apiKey=` to stream/download
@@ -306,10 +306,6 @@ cookie never travels on cross-site requests, and a page cannot add a custom
 header to a cross-origin request without a CORS preflight. The SignalR JS
 client must pass the header too:
 `new HubConnectionBuilder().withUrl("/hubs/events", { headers: { "X-Requested-With": "tfm" } })`.
-
-`/api/file/*` and `/api/temp/*` are exempt from the header (the Blazor UI posts
-to them with plain forms and Dropzone); they rely on SameSite=Strict and the
-LAN rule above.
 
 ### The cookie
 
