@@ -161,6 +161,7 @@ Returns the full `AppConfigDto`. Highlights:
 | `parallelTransfers` (1–16) | Chunks requested in parallel per transfer; raises throughput. |
 | `enableMultiConnectionDownloads`, `downloadConnections` (2–8) | Multi-connection downloads for large files (also resumed downloads and the read-ahead of streaming). |
 | `enableMultiConnectionUploads`, `uploadConnections` (2–8) | Multi-connection uploads for large files; `parallelTransfers` parts in flight per connection. |
+| `playbackDiskCache` | Keep a disk copy of the audio and video played in the web player (default on). Off: streamed from Telegram through memory, and FFmpeg reads videos that need transcoding through a pipe; nothing is written to disk. |
 | `enableMemorySplitUpload`, `memorySplitSizeGB` | Split large uploads in memory instead of on disk. |
 | `favouriteChannels` | Ids of favourite channels. |
 | `hiddenChannels` | Ids of channels hidden from the channel lists (read-only here; change via `POST/DELETE /api/v1/channels/{id}/hidden`). |

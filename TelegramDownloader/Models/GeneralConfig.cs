@@ -279,6 +279,15 @@ namespace TelegramDownloader.Models
         /// </summary>
         public int UploadConnections { get; set; } = 4;
 
+        /// <summary>
+        /// Keep a copy on disk of the audio and video played in the web player
+        /// (the progressive cache, and the full copy FFmpeg reads to transcode).
+        /// Off: they are streamed from Telegram through memory and nothing is
+        /// written to disk; every play downloads them again. Files already
+        /// complete in the cache are still served from it. Default: on.
+        /// </summary>
+        public bool PlaybackDiskCache { get; set; } = true;
+
         // Media library (movies / series identified from the channel indexes)
         /// <summary>Master switch of the media library. Off: no scans, library endpoints answer 503.</summary>
         public bool LibraryEnabled { get; set; } = false;

@@ -88,6 +88,23 @@ namespace TelegramDownloader.Controllers
                     return NotFound("File not found");
                 }
 
+                // Without the disk cache (PlaybackDiskCache off) FFmpeg reads the
+                // file straight from Telegram through a pipe, unless a complete
+                // copy is already in the cache.
+                string cachedPath = CachePathOf(idChannel, file, name);
+                bool cachedComplete = System.IO.File.Exists(cachedPath) && new FileInfo(cachedPath).Length >= file.Size;
+                if (!(GeneralConfigStatic.config?.PlaybackDiskCache ?? true) && !cachedComplete)
+                {
+                    var messageIds = ProgressiveDownloadService.GetMessageIds(file);
+                    if (messageIds == null || messageIds.Count == 0)
+                        return NotFound("File not found");
+                    SetTranscodeHeaders();
+                    _logger.LogInformation("Starting FFmpeg transcoding for {FileName} from Telegram (no disk cache)", name);
+                    await TranscodeAndStream("pipe:0", Response.Body, HttpContext.RequestAborted,
+                        (input, ct) => FeedFromTelegram(idChannel, messageIds, input, ct));
+                    return new EmptyResult();
+                }
+
                 // Get the source file path (download first if needed)
                 string sourcePath = await EnsureFileDownloaded(idChannel, file, name);
                 if (string.IsNullOrEmpty(sourcePath))
@@ -95,15 +112,11 @@ namespace TelegramDownloader.Controllers
                     return StatusCode(500, "Failed to prepare source file");
                 }
 
-                // Set response headers for streaming
-                Response.ContentType = "video/mp4";
-                Response.Headers["Accept-Ranges"] = "none"; // Transcoded streams don't support range requests well
-                Response.Headers["Cache-Control"] = "no-cache";
-
+                SetTranscodeHeaders();
                 _logger.LogInformation("Starting FFmpeg transcoding for {FileName}", name);
 
                 // Start FFmpeg transcoding process
-                await TranscodeAndStream(sourcePath, Response.Body, HttpContext.RequestAborted);
+                await TranscodeAndStream($"\"{sourcePath}\"", Response.Body, HttpContext.RequestAborted);
 
                 return new EmptyResult();
             }
@@ -182,10 +195,50 @@ namespace TelegramDownloader.Controllers
             }
         }
 
-        private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)
+        private void SetTranscodeHeaders()
+        {
+            Response.ContentType = "video/mp4";
+            Response.Headers["Accept-Ranges"] = "none"; // Transcoded streams don't support range requests well
+            Response.Headers["Cache-Control"] = "no-cache";
+        }
+
+        private static string CachePathOf(string idChannel, BsonFileManagerModel file, string name)
         {
             string tempFileName = $"{idChannel}-{(file.MessageId != null ? file.MessageId.ToString() : file.Id)}-{name}";
-            string tempPath = Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
+            return Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
+        }
+
+        /// <summary>
+        /// Writes the file, message after message (split files), from Telegram
+        /// into FFmpeg's input, then closes it. Nothing is written to disk.
+        /// </summary>
+        private async Task FeedFromTelegram(string idChannel, List<int> messageIds, Stream input, CancellationToken ct)
+        {
+            try
+            {
+                foreach (int id in messageIds)
+                {
+                    var message = await _ts.getMessageFile(idChannel, id);
+                    long size = ProgressiveDownloadService.GetDocumentSize(message);
+                    if (message == null || size <= 0)
+                        throw new InvalidOperationException($"Message {id} of the file was not found");
+                    await foreach (var chunk in _ts.DownloadFileStreamChunks(message, 0, size, ct))
+                        await input.WriteAsync(chunk, ct);
+                }
+            }
+            catch (IOException)
+            {
+                // FFmpeg closed its input (it stopped or the client left).
+            }
+            finally
+            {
+                try { input.Close(); } catch { }
+            }
+        }
+
+        private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)
+        {
+            string tempPath = CachePathOf(idChannel, file, name);
 
             // Check if file already exists and is complete
             if (System.IO.File.Exists(tempPath))
@@ -234,7 +287,9 @@ namespace TelegramDownloader.Controllers
             }
         }
 
-        private async Task TranscodeAndStream(string sourcePath, Stream outputStream, CancellationToken cancellationToken)
+        /// <param name="input">FFmpeg input: a quoted path, or <c>pipe:0</c> with <paramref name="feed"/>.</param>
+        /// <param name="feed">Writes the source into FFmpeg's standard input (pipe mode).</param>
+        private async Task TranscodeAndStream(string input, Stream outputStream, CancellationToken cancellationToken, Func<Stream, CancellationToken, Task> feed = null)
         {
             // FFmpeg arguments for transcoding to browser-compatible MP4
             // -i: input file
@@ -247,7 +302,7 @@ namespace TelegramDownloader.Controllers
             // -f mp4: output format
             // pipe:1: output to stdout
 
-            var ffmpegArgs = $"-i \"{sourcePath}\" " +
+            var ffmpegArgs = $"-i {input} " +
                             "-c:v libx264 -preset ultrafast -crf 23 " +
                             "-c:a aac -b:a 128k " +
                             "-movflags frag_keyframe+empty_moov+faststart " +
@@ -263,12 +318,14 @@ namespace TelegramDownloader.Controllers
                     Arguments = ffmpegArgs,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    RedirectStandardInput = feed != null,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 }
             };
 
             process.Start();
+            Task feeding = feed == null ? Task.CompletedTask : Task.Run(() => feed(process.StandardInput.BaseStream, cancellationToken), cancellationToken);
 
             // Log FFmpeg stderr for debugging (async)
             _ = Task.Run(async () =>
@@ -304,6 +361,8 @@ namespace TelegramDownloader.Controllers
                     }
                     catch { }
                 }
+                // The feeder ends once FFmpeg's input is closed; its errors are not news.
+                _ = feeding.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
         }
     }

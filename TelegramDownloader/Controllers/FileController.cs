@@ -35,6 +35,8 @@ namespace TelegramDownloader.Controllers
         // If the requested range starts within this distance of the background download
         // position, wait for the download instead of opening a duplicate Telegram fetch
         private const long WAIT_PROXIMITY_BYTES = 8 * 1024 * 1024;
+        /// <summary>Longest answer to an open-ended range when playing without the disk cache.</summary>
+        private const long MEMORY_PLAYBACK_ANSWER_BYTES = 32L * 1024 * 1024;
 
         IDbService _db { get; set; }
         ITelegramService _ts { get; set; }
@@ -589,21 +591,30 @@ namespace TelegramDownloader.Controllers
                 to = Math.Min(6 * 1024 * 1024, totalLength - 1);
             }
 
+            // Without the disk cache (PlaybackDiskCache off) every range comes
+            // straight from Telegram through memory: longer answers, so the
+            // read-ahead of the stream has room to work between two requests.
+            bool diskCache = GeneralConfigStatic.config?.PlaybackDiskCache ?? true;
+            long maxAnswer = diskCache ? 4L * 1024 * 1024 : MEMORY_PLAYBACK_ANSWER_BYTES;
+
             // Open-ended or oversized ranges: cap the response so the player keeps asking
             long rangeEnd = (!to.HasValue || to.Value >= totalLength)
-                ? Math.Min(from + (4 * 1024 * 1024), totalLength - 1)
+                ? Math.Min(from + maxAnswer, totalLength - 1)
                 : to.Value;
 
             // Kick off (or attach to) the background download that fills the disk cache,
             // so the file is downloaded from Telegram only once
             ProgressiveDownloadInfo downloadInfo = null;
-            try
+            if (diskCache)
             {
-                downloadInfo = await _progressiveDownload.StartOrGetDownloadAsync(cacheFileName, idChannel, dbFile, filePath);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not start background cache download for {FileName}", fileName);
+                try
+                {
+                    downloadInfo = await _progressiveDownload.StartOrGetDownloadAsync(cacheFileName, idChannel, dbFile, filePath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not start background cache download for {FileName}", fileName);
+                }
             }
 
             long CachedBytes()
