@@ -19,10 +19,15 @@ namespace TelegramDownloader.Services.Playback
         /// <summary>
         /// Key of the buffer of a file for the viewer of <paramref name="http"/>
         /// (address and user agent), so the requests of one player share it.
+        /// What made the request (<c>Sec-Fetch-Dest</c>: the media element, or
+        /// a script download) is part of it: a page that plays a file while it
+        /// also downloads it (the TFM Audio PWA caching the song it plays) reads
+        /// it from two places at once, and one buffer for both would take each
+        /// read for a seek and cut the other request.
         /// </summary>
         public static string ViewerKey(HttpContext http, string channelId, string fileKey)
         {
-            string viewer = $"{http.Connection.RemoteIpAddress}|{http.Request.Headers.UserAgent}";
+            string viewer = $"{http.Connection.RemoteIpAddress}|{http.Request.Headers.UserAgent}|{http.Request.Headers["Sec-Fetch-Dest"]}";
             return $"{channelId}:{fileKey}:{viewer.GetHashCode():x8}";
         }
 
