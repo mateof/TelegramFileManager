@@ -1,6 +1,6 @@
 import ts from 'typescript';
-import { describe, expect, it } from 'vitest';
-import { __setLanguageForTests, getLocale, LANGUAGES, missingTranslations, t } from './index';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { __setLanguageForTests, getLocale, LANGUAGES, loadSpanishExtras, missingTranslations, t } from './index';
 
 // Every source file of the app, as text, to find the keys passed to t('...')
 const sources = import.meta.glob<string>(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts', '!../**/*.test.tsx', '!./**'], {
@@ -28,6 +28,8 @@ function usedKeys(): Map<string, string> {
 }
 
 describe('i18n', () => {
+  beforeAll(() => loadSpanishExtras());
+
   it('has a Spanish translation for every key used in the code', () => {
     const keys = usedKeys();
     const missing = missingTranslations([...keys.keys()], 'es').map((k) => `${k}  (${keys.get(k)})`);
