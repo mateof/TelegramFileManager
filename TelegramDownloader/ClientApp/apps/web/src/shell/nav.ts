@@ -3,6 +3,7 @@ import {
   ArrowDownUp,
   BookAudio,
   Clapperboard,
+  FolderClock,
   FolderTree,
   HardDrive,
   LayoutGrid,
@@ -45,6 +46,7 @@ export function navSections(): NavSection[] {
       label: t('Browse'),
       items: [
         { id: 'local', to: '/local', label: t('Local files'), icon: HardDrive, keywords: ['disk', 'server'] },
+        { id: 'temp', to: '/temp', label: t('Temporary folder'), icon: FolderClock, keywords: ['cache', 'temp', 'strm', 'transcoded'] },
         { id: 'shared', to: '/shared', label: t('Shared collections'), icon: Share2 },
         { id: 'search', to: '/search', label: t('Search'), icon: Search }
       ]
