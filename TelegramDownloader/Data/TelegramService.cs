@@ -196,15 +196,21 @@ namespace TelegramDownloader.Data
                 _ => null
             });
             ApplyConfiguredParallelTransfers(client);
-            if (GeneralConfigStatic.config.ShouldShowLogInTerminal)
+            // The WTelegram log goes to the terminal only when asked, but the
+            // waits Telegram imposes are always watched (see TelegramThrottleMonitor).
+            consoleWTelegramLog ??= WTelegram.Helpers.Log;
+            Action<int, string> terminal = GeneralConfigStatic.config.ShouldShowLogInTerminal ? consoleWTelegramLog : null;
+            TelegramThrottleMonitor.Logger = _logger;
+            WTelegram.Helpers.Log = (lvl, str) =>
             {
-                // WTelegram.Helpers.Log = (lvl, str) => Console.WriteLine($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{"TDIWE!"[lvl]}] {str}");
-            } else
-            {
-                WTelegram.Helpers.Log = (lvl, str) => { };
-            }
+                TelegramThrottleMonitor.Observe(lvl, str);
+                terminal?.Invoke(lvl, str);
+            };
 
         }
+
+        // WTelegram's own console logger, kept before it is replaced.
+        private static Action<int, string> consoleWTelegramLog;
 
         // WTelegramClient requests file parts through a per-client semaphore that
         // defaults to 2 parts in flight, capping transfers at ~1MB per round-trip.
@@ -486,7 +492,7 @@ namespace TelegramDownloader.Data
                 {
                     try
                     {
-                        connections.Add(await owner.GetClientForDC(dcId, true));
+                        connections.Add(await FileConnectionAsync(owner, dcId));
                     }
                     catch (Exception ex)
                     {
@@ -499,6 +505,28 @@ namespace TelegramDownloader.Data
                 _logger.LogWarning(ex, "Transfer pool unavailable for DC {Dc}", dcId);
             }
             return connections;
+        }
+
+        /// <summary>
+        /// A connection of <paramref name="owner"/> to the <b>media</b> endpoint of
+        /// DC <paramref name="dcId"/>, the one Telegram publishes for file
+        /// transfers and that WTelegram's own downloads and uploads use. The
+        /// pool used to ask for the regular endpoint (the account's main
+        /// connection when the file is on the home DC), which also carries the
+        /// updates of the account. Falls back to the regular endpoint when the
+        /// media one cannot be opened.
+        /// </summary>
+        private async Task<WTelegram.Client> FileConnectionAsync(WTelegram.Client owner, int dcId)
+        {
+            try
+            {
+                return await owner.GetClientForDC(-Math.Abs(dcId), true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Media endpoint of DC {Dc} not available, using the regular one: {Error}", dcId, ex.Message);
+                return await owner.GetClientForDC(Math.Abs(dcId), true);
+            }
         }
 
         /// <summary>
@@ -680,18 +708,23 @@ namespace TelegramDownloader.Data
             // cannot desynchronize offsets.
             int partSize = GetConfiguredPartSize();
             int blockSize = GetConfiguredBlockSize(partSize);
+            // Requests kept in flight on each connection (block ÷ part).
+            int lanesPerConnection = Math.Max(1, blockSize / partSize);
             // A request must not cross a 1 MB boundary: start at a part boundary
             // (the few bytes before the resume point are written again, the same).
             long first = startOffset / partSize * partSize;
+            long partCount = (size - first + partSize - 1) / partSize;
+            long waitsBefore = TelegramThrottleMonitor.Waits;
+            long waitSecondsBefore = TelegramThrottleMonitor.WaitSeconds;
 
-            _logger.LogInformation("Multi-connection download - FileName: {Name}, Size: {SizeMB:F2}MB, From: {FromMB:F2}MB, Connections: {Connections}, Part: {PartKB}KB, Block: {BlockMB}MB, Premium: {Premium}",
-                model.name, size / (1024.0 * 1024.0), first / (1024.0 * 1024.0), transfers.Count, partSize / 1024, blockSize / (1024.0 * 1024.0), IsPremiumAccount());
+            _logger.LogInformation("Multi-connection download - FileName: {Name}, Size: {SizeMB:F2}MB, From: {FromMB:F2}MB, Connections: {Connections}, Part: {PartKB}KB, Requests in flight per connection: {InFlight}, File DC: {Dc}, Premium: {Premium}",
+                model.name, size / (1024.0 * 1024.0), first / (1024.0 * 1024.0), transfers.Count, partSize / 1024, lanesPerConnection, document.dc_id, IsPremiumAccount());
 
-            long blockCount = (size - first + blockSize - 1) / blockSize;
-            bool[] blockDone = new bool[blockCount];
-            long confirmedBlocks = 0;
-            long nextBlock = -1;
+            bool[] partDone = new bool[partCount];
+            long confirmedParts = 0;
+            long nextPart = -1;
             long[] perConnection = new long[transfers.Count];
+            long retries = 0, slowParts = 0;
             object progressLock = new object();
             using CancellationTokenSource cts = new CancellationTokenSource();
             // Parts of a split file share one destination: this part starts
@@ -705,97 +738,111 @@ namespace TelegramDownloader.Data
             long Confirmed()
             {
                 lock (progressLock)
-                    return Math.Min(size, first + confirmedBlocks * (long)blockSize);
+                    return Math.Min(size, first + confirmedParts * (long)partSize);
             }
 
-            void ReportBytes(int received)
+            void PartReceived(long part, int bytes)
             {
-                // Throws when the task gets canceled or paused, stopping the workers.
-                model.ReportParallelProgress(Math.Max(startOffset, Confirmed()), received, size);
-            }
-
-            void ReportBlockDone(long block)
-            {
+                long confirmed;
                 lock (progressLock)
                 {
-                    blockDone[block] = true;
-                    while (confirmedBlocks < blockCount && blockDone[confirmedBlocks])
-                        confirmedBlocks++;
+                    partDone[part] = true;
+                    while (confirmedParts < partCount && partDone[confirmedParts])
+                        confirmedParts++;
+                    confirmed = Math.Min(size, first + confirmedParts * (long)partSize);
                 }
-                model.ReportParallelProgress(Math.Max(startOffset, Confirmed()), 0, size);
+                // Throws when the task gets canceled or paused, stopping the lanes.
+                model.ReportParallelProgress(Math.Max(startOffset, confirmed), bytes, size);
             }
 
-            async Task DownloadPart(WTelegram.Client pc, int lane, long offset)
+            async Task DownloadPart(WTelegram.Client pc, int connection, long part)
             {
+                long offset = first + part * partSize;
                 int expected = (int)Math.Min(partSize, size - offset);
                 for (int attempt = 1; ; attempt++)
                 {
                     cts.Token.ThrowIfCancellationRequested();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     try
                     {
                         Upload_FileBase resp = await pc.Upload_GetFile(location, offset, limit: partSize);
-                        if (resp is not Upload_File part)
+                        if (resp is not Upload_File chunk)
                             throw new InvalidOperationException($"Unexpected {resp?.GetType().Name} from Upload_GetFile (CDN-served files are not supported)");
-                        if (part.bytes.Length < expected)
-                            throw new InvalidOperationException($"Short chunk at offset {offset}: {part.bytes.Length} < {expected}");
-                        RandomAccess.Write(handle, part.bytes.AsSpan(0, expected), baseOffset + offset);
-                        Interlocked.Add(ref perConnection[lane], expected);
-                        ReportBytes(expected);
+                        if (chunk.bytes.Length < expected)
+                            throw new InvalidOperationException($"Short chunk at offset {offset}: {chunk.bytes.Length} < {expected}");
+                        if (watch.Elapsed > SlowPartThreshold)
+                        {
+                            Interlocked.Increment(ref slowParts);
+                            _logger.LogDebug("Slow part of {Name}: {OffsetMB:F0}MB took {Seconds:F1}s on connection {Connection}", model.name, offset / (1024.0 * 1024.0), watch.Elapsed.TotalSeconds, connection + 1);
+                        }
+                        RandomAccess.Write(handle, chunk.bytes.AsSpan(0, expected), baseOffset + offset);
+                        Interlocked.Add(ref perConnection[connection], expected);
+                        PartReceived(part, expected);
                         return;
                     }
                     catch (Exception ex) when (ex is not TransferStoppedException && attempt < 3 && !cts.IsCancellationRequested)
                     {
+                        Interlocked.Increment(ref retries);
+                        _logger.LogDebug("Part of {Name} at {OffsetMB:F0}MB failed on connection {Connection} (attempt {Attempt}): {Error}", model.name, offset / (1024.0 * 1024.0), connection + 1, attempt, ex.Message);
                         await Task.Delay(1000 * attempt);
                     }
                 }
             }
 
-            async Task Worker(WTelegram.Client pc, int lane)
+            // Each lane keeps one request in flight and takes the next part as
+            // soon as its own arrives: a slow part (or a wait Telegram imposes on
+            // it) holds only that lane, not the whole connection. The previous
+            // design waited for every part of a block before asking for more,
+            // which drained the connection each time and made it crawl.
+            async Task Lane(WTelegram.Client pc, int connection)
             {
-                while (!cts.IsCancellationRequested)
+                try
                 {
-                    long block = Interlocked.Increment(ref nextBlock);
-                    if (block >= blockCount)
-                        return;
-                    long blockStart = first + block * (long)blockSize;
-                    long blockEnd = Math.Min(size, blockStart + blockSize);
-                    // Request every part of the block concurrently on this
-                    // connection: sequential parts pay a full round-trip of dead
-                    // time each, capping a connection well below its server-side
-                    // allowance. Pipelining keeps the connection's pipe full.
-                    List<Task> parts = new List<Task>();
-                    for (long offset = blockStart; offset < blockEnd; offset += partSize)
-                        parts.Add(DownloadPart(pc, lane, offset));
-                    await Task.WhenAll(parts);
-                    ReportBlockDone(block);
+                    while (!cts.IsCancellationRequested)
+                    {
+                        long part = Interlocked.Increment(ref nextPart);
+                        if (part >= partCount)
+                            return;
+                        await DownloadPart(pc, connection, part);
+                    }
+                }
+                catch
+                {
+                    cts.Cancel();
+                    throw;
                 }
             }
 
-            async Task GuardedWorker(WTelegram.Client pc, int lane)
-            {
-                try { await Worker(pc, lane); }
-                catch { cts.Cancel(); throw; }
-            }
+            var lanes = new List<Task>();
+            for (int c = 0; c < transfers.Count; c++)
+                for (int l = 0; l < lanesPerConnection; l++)
+                {
+                    WTelegram.Client pc = transfers[c];
+                    int connection = c;
+                    lanes.Add(Task.Run(() => Lane(pc, connection)));
+                }
 
             try
             {
-                await Task.WhenAll(transfers.Select((pc, lane) => Task.Run(() => GuardedWorker(pc, lane))));
+                await Task.WhenAll(lanes);
                 await dest.FlushAsync();
                 double seconds = Math.Max(0.001, (DateTime.Now - started).TotalSeconds);
                 double mb = (size - first) / (1024.0 * 1024.0);
-                _logger.LogInformation("Multi-connection download completed - FileName: {Name}, {SizeMB:F1}MB in {Seconds:F1}s = {Speed:F1} MB/s over {Connections} connections (MB per connection: {PerConnection})",
-                    model.name, mb, seconds, mb / seconds, transfers.Count, string.Join(", ", perConnection.Select(b => (b / (1024.0 * 1024.0)).ToString("F0"))));
+                _logger.LogInformation("Multi-connection download completed - FileName: {Name}, {SizeMB:F1}MB in {Seconds:F1}s = {Speed:F1} MB/s over {Connections} connections (MB per connection: {PerConnection}). Telegram waits: {Waits} ({WaitSeconds} s), retried parts: {Retries}, parts slower than {Slow} s: {SlowParts}",
+                    model.name, mb, seconds, mb / seconds, transfers.Count, string.Join(", ", perConnection.Select(b => (b / (1024.0 * 1024.0)).ToString("F0"))),
+                    TelegramThrottleMonitor.Waits - waitsBefore, TelegramThrottleMonitor.WaitSeconds - waitSecondsBefore, Interlocked.Read(ref retries), SlowPartThreshold.TotalSeconds, Interlocked.Read(ref slowParts));
                 return null;
             }
             catch (Exception ex)
             {
                 // Paused or canceled: it is not a failure to fall back from. The
-                // exception may be the cancellation of another worker.
+                // exception may be the cancellation of another lane.
                 model.throwIfStopped();
                 // Keep what is confirmed (contiguous from the start) and go on
                 // from there with one connection.
                 long keep = Math.Max(startOffset, Confirmed());
-                _logger.LogWarning(ex, "Multi-connection download failed, going on with one connection from {OffsetMB:F1}MB - FileName: {Name}", keep / (1024.0 * 1024.0), model.name);
+                Exception cause = lanes.Where(t => t.IsFaulted).Select(t => t.Exception.GetBaseException()).FirstOrDefault(e => e is not OperationCanceledException) ?? ex;
+                _logger.LogWarning(cause, "Multi-connection download failed, going on with one connection from {OffsetMB:F1}MB - FileName: {Name}", keep / (1024.0 * 1024.0), model.name);
                 dest.SetLength(baseOffset + keep);
                 dest.Position = baseOffset + keep;
                 model._transmitted = keep;
@@ -803,6 +850,9 @@ namespace TelegramDownloader.Data
                 return keep;
             }
         }
+
+        /// <summary>A part slower than this is counted (and logged at debug level).</summary>
+        private static readonly TimeSpan SlowPartThreshold = TimeSpan.FromSeconds(10);
 
         /// <summary>
         /// Sends a file to Telegram (the parts only; the message is sent by the

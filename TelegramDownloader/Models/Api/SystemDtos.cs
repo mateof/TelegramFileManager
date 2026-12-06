@@ -146,6 +146,8 @@ namespace TelegramDownloader.Models.Api
         public int MultiConnectionMinFileSizeMB { get; set; }
         public bool EnableMultiConnectionUploads { get; set; }
         public int UploadConnections { get; set; }
+        /// <summary>Keep a disk copy of the audio and video played (off: streamed through memory only).</summary>
+        public bool PlaybackDiskCache { get; set; }
 
         /// <summary>Always use the touch file manager in the web UI, also on desktop.</summary>
         public bool UseMobileFileManagerAlways { get; set; }
@@ -244,6 +246,7 @@ namespace TelegramDownloader.Models.Api
             MultiConnectionMinFileSizeMB = c.MultiConnectionMinFileSizeMB,
             EnableMultiConnectionUploads = c.EnableMultiConnectionUploads,
             UploadConnections = c.UploadConnections,
+            PlaybackDiskCache = c.PlaybackDiskCache,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
             HasFileManagerVirtualScroll = c.hasFileManagerVirtualScroll,
             DefaultWebUi = WebUiMode.Normalize(c.DefaultWebUi),
@@ -297,6 +300,7 @@ namespace TelegramDownloader.Models.Api
         public int? MultiConnectionMinFileSizeMB { get; set; }
         public bool? EnableMultiConnectionUploads { get; set; }
         public int? UploadConnections { get; set; }
+        public bool? PlaybackDiskCache { get; set; }
 
         public bool? UseMobileFileManagerAlways { get; set; }
         public bool? HasFileManagerVirtualScroll { get; set; }

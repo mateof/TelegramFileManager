@@ -68,6 +68,8 @@ export interface AppConfigDto {
   multiConnectionMinFileSizeMB: number;
   enableMultiConnectionUploads: boolean;
   uploadConnections: number;
+  /** Keep a disk copy of the audio and video played; off: streamed through memory only. Absent on older servers. */
+  playbackDiskCache?: boolean;
   /** Always use the touch file manager in the web UI, also on desktop. */
   useMobileFileManagerAlways: boolean;
   /** Virtual scrolling in the web UI file manager. */
@@ -138,6 +140,7 @@ export interface UpdateConfigRequest {
   multiConnectionMinFileSizeMB?: number | null;
   enableMultiConnectionUploads?: boolean | null;
   uploadConnections?: number | null;
+  playbackDiskCache?: boolean | null;
   useMobileFileManagerAlways?: boolean | null;
   hasFileManagerVirtualScroll?: boolean | null;
   /** New API key for apps (8+ characters). Omit to keep, `""` to remove (config.json applies). */

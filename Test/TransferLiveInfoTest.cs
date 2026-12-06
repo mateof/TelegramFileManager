@@ -184,5 +184,26 @@ namespace Test
             Assert.That(dto.BytesPerSecond, Is.GreaterThan(0));
             Assert.That(dto.SecondsLeft, Is.Not.Null);
         }
+
+        [Test]
+        public void ReadsTheWaitsTelegramImposesFromTheWTelegramLog()
+        {
+            Assert.That(TelegramThrottleMonitor.Parse("             → RpcError 420 FLOOD_PREMIUM_WAIT_5       #1A2B"), Is.EqualTo(("FLOOD_PREMIUM_WAIT_5", 5)));
+            Assert.That(TelegramThrottleMonitor.Parse("             → RpcError 420 FLOOD_WAIT_12              #0001"), Is.EqualTo(("FLOOD_WAIT_12", 12)));
+            Assert.That(TelegramThrottleMonitor.Parse("             → RpcError 400 FILE_REFERENCE_EXPIRED     #0002"), Is.Null);
+            Assert.That(TelegramThrottleMonitor.Parse("Connected to DC4"), Is.Null);
+        }
+
+        [Test]
+        public void CountsEveryWait()
+        {
+            long waits = TelegramThrottleMonitor.Waits;
+            long seconds = TelegramThrottleMonitor.WaitSeconds;
+            TelegramThrottleMonitor.Observe(4, "→ RpcError 420 FLOOD_PREMIUM_WAIT_3 #1");
+            TelegramThrottleMonitor.Observe(4, "→ RpcError 420 FLOOD_PREMIUM_WAIT_2 #2");
+            TelegramThrottleMonitor.Observe(4, "→ RpcError 400 BAD #3");
+            Assert.That(TelegramThrottleMonitor.Waits - waits, Is.EqualTo(2));
+            Assert.That(TelegramThrottleMonitor.WaitSeconds - seconds, Is.EqualTo(5));
+        }
     }
 }
