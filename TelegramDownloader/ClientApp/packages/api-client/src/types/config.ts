@@ -86,8 +86,6 @@ export interface AppConfigDto {
   mobileApiKey: string | null;
   /** An API key is configured (here or in config.json). */
   mobileApiKeySet: boolean;
-  /** UI served at `/`: `classic` (Blazor) or `app` (redirects to `/app/`). */
-  defaultWebUi: 'classic' | 'app' | (string & {});
   /** WebDAV user name. */
   webDavUser: string | null;
   /** A WebDAV password is configured (the password itself is never returned). */
@@ -157,8 +155,6 @@ export interface UpdateConfigRequest {
   hasFileManagerVirtualScroll?: boolean | null;
   /** New API key for apps (8+ characters). Omit to keep, `""` to remove (config.json applies). */
   mobileApiKey?: string | null;
-  /** `classic` or `app` (400 for other values). */
-  defaultWebUi?: 'classic' | 'app' | null;
   /** WebDAV user. Omit to keep, `""` to clear. */
   webDavUser?: string | null;
   /** WebDAV password (write-only). Omit to keep, `""` to clear. */

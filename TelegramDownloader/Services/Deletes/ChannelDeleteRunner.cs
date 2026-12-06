@@ -41,8 +41,7 @@ namespace TelegramDownloader.Services.Deletes
 
     /// <summary>
     /// The one delete implementation of a channel index, shared by the
-    /// background delete operations, the synchronous v1 endpoint, WebDAV and
-    /// the Blazor file manager:
+    /// background delete operations, the synchronous v1 endpoint and WebDAV:
     /// <list type="number">
     /// <item>counting: the selection plus every descendant of the selected folders (one query);</item>
     /// <item>files in chunks of <see cref="TelegramBatchSize"/>: index entries removed first (bulk),

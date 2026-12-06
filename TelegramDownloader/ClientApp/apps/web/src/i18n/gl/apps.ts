@@ -27,8 +27,7 @@ const apps: Record<string, string> = {
   'Designed for the remote': 'Pensada para o mando',
   'Connect an app to this server': 'Conecta unha app a este servidor',
   'Use this address in the app. If the server has an API key, you will find it in Settings → Apps & API.':
-    'Usa este enderezo na app. Se o servidor ten API key, atoparala en Axustes → Apps e API.',
-  'Prefer the previous interface? The classic UI keeps working.': 'Prefires a interface anterior? A interface clásica segue funcionando.'
+    'Usa este enderezo na app. Se o servidor ten API key, atoparala en Axustes → Apps e API.'
 };
 
 export default apps;

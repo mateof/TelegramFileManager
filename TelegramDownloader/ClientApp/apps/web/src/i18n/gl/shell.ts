@@ -64,7 +64,6 @@ const shell: Record<string, string> = {
   'AMOLED black': 'Negro AMOLED',
   'More appearance options...': 'Máis opcións de aparencia...',
   'Language': 'Idioma',
-  'Classic UI': 'Interface clásica',
   'Sign out': 'Pechar sesión',
   Lists: 'Listas'
 };

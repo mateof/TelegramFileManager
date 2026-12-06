@@ -1,11 +1,9 @@
 # The web app (`/app`)
 
-Besides the classic interface at `/`, TelegramFileManager serves a new web interface at
-**`http://<server>:<port>/app/`**. It is a React app built on the [REST API v1](api/README.md),
-made for desktop and mobile, and it works over the same Telegram session and settings as the
-classic interface: switch between them with **Classic UI** in the top bar or the **New interface**
-button of the classic side menu. Setup, access and the default-interface option are described in
-the [README](../README.md#web-interface-app).
+TelegramFileManager's web interface is served at **`http://<server>:<port>/app/`** (the server
+root `/` redirects there). It is a React app built on the [REST API v1](api/README.md), made for
+desktop and mobile. Setup and access are described in the
+[README](../README.md#web-interface-app).
 
 What it includes:
 

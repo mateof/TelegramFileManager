@@ -12,12 +12,11 @@ describe('service worker routing', () => {
   });
 
   it('never answers anything else', () => {
-    expect(nav('/')).toBe(false); // classic Blazor UI
+    expect(nav('/')).toBe(false); // redirects to /app/ on the server
     expect(nav('/app')).toBe(false); // outside the /app/ scope
     expect(nav('/api-docs/index.html')).toBe(false);
     expect(nav('/api/v1/channels')).toBe(false);
     expect(nav('/hubs/events')).toBe(false);
-    expect(nav('/_blazor')).toBe(false);
     expect(nav('/local/file.mp3')).toBe(false);
     expect(nav('/webdav/x')).toBe(false);
     expect(nav('/app/', 'cors')).toBe(false); // fetch() / XHR

@@ -158,8 +158,7 @@ export type ActionPlacement = 'toolbar' | 'context' | 'details' | 'selection';
 /**
  * App-specific extra actions shown in the toolbar, context menu, details panel
  * and selection bar (in TFM: download to server, preload, STRM, media URL,
- * share, open in Telegram, add to playlist...). Equivalent to the `Can*` flags
- * + events of the Blazor MobileFileManager.
+ * share, open in Telegram, add to playlist...).
  */
 export interface FileAction {
   id: string;
