@@ -1,4 +1,4 @@
-import { StrmStreamingMode } from '@tfm/api-client';
+import { StrmStreamingMode, type PlaybackMode } from '@tfm/api-client';
 import { Badge, Button, confirm, RadioGroup, Select, Slider, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Cpu, MonitorSmartphone, Database, Film, RefreshCw, Timer, Trash2, TriangleAlert, Zap } from 'lucide-react';
@@ -87,6 +87,7 @@ const NATIVE_FORMATS = ['.mp4', '.webm', '.ogg', '.ogv'];
 const TRANSCODED_FORMATS = ['.mkv', '.avi', '.wmv', '.mov', '.flv', '.ts', '.m2ts', '.vob', '.3gp'];
 
 export function StreamingSection({ form, values: v }: FormSectionProps) {
+  const e = form.errors;
   const ffmpeg = useQuery({ queryKey: settingsKeys.ffmpeg, queryFn: ({ signal }) => api.system.ffmpeg(false, signal), staleTime: 5 * 60_000 });
   const qc = useQueryClient();
   const recheck = useMutation({
@@ -97,7 +98,35 @@ export function StreamingSection({ form, values: v }: FormSectionProps) {
   return (
     <>
       <SettingsGroup title={t('Web player')} icon={<Database />}>
-        <SwitchRow id="playbackDiskCache" checked={v.playbackDiskCache !== false} onChange={(b) => form.setField('playbackDiskCache', b)} />
+        <SettingRow id="playbackMode" stacked>
+          <RadioGroup
+            value={v.playbackMode ?? (v.playbackDiskCache === false ? 'direct' : 'disk')}
+            onValueChange={(mode) => form.setField('playbackMode', mode as PlaybackMode)}
+            options={[
+              {
+                value: 'disk',
+                label: t('Disk cache'),
+                description: t('A copy is saved in the server cache while it plays (videos that need transcoding are downloaded whole first). The next plays come from disk.')
+              },
+              {
+                value: 'direct',
+                label: t('Straight from Telegram'),
+                description: t('Nothing is written to disk: each request of the player is read from Telegram as it comes. Every play downloads again.')
+              },
+              {
+                value: 'buffer',
+                label: t('Memory buffer'),
+                description: t('Nothing is written to disk: each playback keeps some seconds downloaded ahead of the player and frees what was already played, within a memory cap. For machines with little disk or RAM.')
+              }
+            ]}
+          />
+        </SettingRow>
+        {v.playbackMode === 'buffer' && (
+          <>
+            <NumberRow id="playbackBufferSeconds" value={v.playbackBufferSeconds ?? 120} onChange={(n) => form.setField('playbackBufferSeconds', n)} min={10} max={900} unit="s" error={e.playbackBufferSeconds} />
+            <NumberRow id="playbackBufferMaxMB" value={v.playbackBufferMaxMB ?? 256} onChange={(n) => form.setField('playbackBufferMaxMB', n)} min={16} max={4096} unit="MB" error={e.playbackBufferMaxMB} />
+          </>
+        )}
       </SettingsGroup>
       <SettingsGroup title={t('STRM playback')} icon={<Film />}>
         <SettingRow id="strmStreamingMode" stacked>

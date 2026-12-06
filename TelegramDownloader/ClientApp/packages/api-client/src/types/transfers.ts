@@ -82,6 +82,10 @@ export interface TransferDto {
   pendingItems?: number | null;
   /** Batch tasks: bytes of those files. */
   pendingBytes?: number | null;
+  /** Memory buffer of a playback: bytes it holds ahead of the player. */
+  bufferAheadBytes?: number | null;
+  /** Memory buffer of a playback: seconds of media it holds ahead of the player. */
+  bufferAheadSeconds?: number | null;
 }
 
 /**

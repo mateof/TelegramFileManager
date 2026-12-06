@@ -109,6 +109,8 @@ const transfers: Record<string, string> = {
   'Speed now': 'Velocidade actual',
   'Time left': 'Tempo restante',
   'Folder upload': 'Subida de cartafol',
+  '{time} ahead': '{time} por diante',
+  'Memory buffer': 'Búfer en memoria',
 };
 
 export default transfers;

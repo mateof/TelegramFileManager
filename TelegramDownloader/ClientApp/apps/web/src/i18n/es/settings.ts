@@ -411,9 +411,20 @@ const settings: Record<string, string> = {
   'Number of parallel connections used per file upload (2-8).': 'Número de conexiones en paralelo por subida (2-8).',
   'App default: 4 · Recommended: 4-8': 'Por defecto en la app: 4 · Recomendado: 4-8',
   'Web player': 'Reproductor web',
-  'Keep a copy on disk when playing': 'Guardar una copia en disco al reproducir',
-  'Audio and video played in the web player are saved in the server cache while they play (and videos that need transcoding are downloaded whole first), so the next plays come from disk. Off: they are streamed from Telegram through memory and nothing is written to disk; every play downloads them again. Files already complete in the cache are still played from it.': 'El audio y el vídeo que se reproducen en el reproductor web se guardan en la caché del servidor mientras suenan (y los vídeos que hay que convertir se descargan enteros antes), así las siguientes reproducciones salen del disco. Desactivado: se transmiten desde Telegram a través de la memoria y no se escribe nada en disco; cada reproducción los descarga de nuevo. Los ficheros que ya estén completos en la caché se siguen reproduciendo desde ella.',
-  'Default: enabled': 'Por defecto: activado',
+  'When playing': 'Al reproducir',
+  'How the web player gets the audio and video it plays. Files already complete in the disk cache are always played from it.': 'Cómo obtiene el reproductor web el audio y el vídeo. Los ficheros que ya estén completos en la caché de disco se reproducen siempre desde ella.',
+  'Seconds ahead': 'Segundos por delante',
+  'How much of the media each playback keeps downloaded ahead of the player (10-900 s). Converted to MB from the duration and size of the file.': 'Cuánto del medio tiene cada reproducción descargado por delante del reproductor (10-900 s). Se pasa a MB con la duración y el tamaño del fichero.',
+  'Default: 120 s': 'Por defecto: 120 s',
+  'Memory for the buffers': 'Memoria para los búferes',
+  'Most memory all the playbacks may use together (16-4096 MB). With several playbacks at once it is shared between them.': 'Memoria máxima que pueden usar entre todas las reproducciones (16-4096 MB). Con varias a la vez se reparte entre ellas.',
+  'Default: 256 MB': 'Por defecto: 256 MB',
+  'Disk cache': 'Caché en disco',
+  'A copy is saved in the server cache while it plays (videos that need transcoding are downloaded whole first). The next plays come from disk.': 'Se guarda una copia en la caché del servidor mientras se reproduce (los vídeos que hay que convertir se descargan enteros antes). Las siguientes reproducciones salen del disco.',
+  'Straight from Telegram': 'Directo desde Telegram',
+  'Nothing is written to disk: each request of the player is read from Telegram as it comes. Every play downloads again.': 'No se escribe nada en disco: cada petición del reproductor se lee de Telegram en el momento. Cada reproducción descarga de nuevo.',
+  'Memory buffer': 'Búfer en memoria',
+  'Nothing is written to disk: each playback keeps some seconds downloaded ahead of the player and frees what was already played, within a memory cap. For machines with little disk or RAM.': 'No se escribe nada en disco: cada reproducción mantiene unos segundos descargados por delante del reproductor y libera lo ya reproducido, con un tope de memoria. Para equipos con poco disco o poca RAM.',
 };
 
 export default settings;

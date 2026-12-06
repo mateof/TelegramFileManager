@@ -178,6 +178,10 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
     range(e, 'multiConnectionBlockSizeMB', v.multiConnectionBlockSizeMB, 1, 16);
   }
   if (v.enableMultiConnectionUploads) range(e, 'uploadConnections', v.uploadConnections, 2, 8);
+  if (v.playbackMode === 'buffer') {
+    range(e, 'playbackBufferSeconds', v.playbackBufferSeconds ?? 120, 10, 900);
+    range(e, 'playbackBufferMaxMB', v.playbackBufferMaxMB ?? 256, 16, 4096);
+  }
   if (v.enableMultiConnectionDownloads || v.enableMultiConnectionUploads) {
     range(e, 'multiConnectionMinFileSizeMB', v.multiConnectionMinFileSizeMB, 1, 1024);
   }
