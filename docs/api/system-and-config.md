@@ -162,6 +162,7 @@ Returns the full `AppConfigDto`. Highlights:
 | `enableMultiConnectionDownloads`, `downloadConnections` (2–8) | Multi-connection downloads for large files (also resumed downloads and the read-ahead of streaming). |
 | `enableMultiConnectionUploads`, `uploadConnections` (2–8) | Multi-connection uploads for large files; `parallelTransfers` parts in flight per connection. |
 | `playbackMode` | How the web player gets audio and video: `disk` (copy in the disk cache, default), `direct` (each range straight from Telegram) or `buffer` (a memory buffer per playback, `playbackBufferSeconds` ahead of the player and freed as it plays, within `playbackBufferMaxMB` for all of them). Without disk, FFmpeg reads videos that need transcoding through a pipe. Complete cached files are always served from disk. |
+| `audioPlaybackMode` | Audio only (web, Android through v1, and TFM Audio through `/api/mobile/stream/tfm/...`): `same` (like `playbackMode`, default), `disk`, `direct` or `buffer`. |
 | `playbackBufferSeconds` (10–900), `playbackBufferMaxMB` (16–4096) | Seconds ahead and total memory of the `buffer` mode (defaults 120 s, 256 MB). |
 | `playbackDiskCache` | Older switch: `true` = `disk`, `false` = `direct`. Still accepted; follows `playbackMode`. |
 | `enableMemorySplitUpload`, `memorySplitSizeGB` | Split large uploads in memory instead of on disk. |

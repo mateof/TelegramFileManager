@@ -37,6 +37,7 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     uploadConnections: 4,
     playbackDiskCache: true,
     playbackMode: 'disk',
+    audioPlaybackMode: 'same',
     playbackBufferSeconds: 120,
     playbackBufferMaxMB: 256,
     useMobileFileManagerAlways: false,

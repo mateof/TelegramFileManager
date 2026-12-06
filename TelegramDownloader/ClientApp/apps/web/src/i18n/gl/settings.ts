@@ -411,8 +411,6 @@ const settings: Record<string, string> = {
   'Number of parallel connections used per file upload (2-8).': 'Número de conexións en paralelo por subida (2-8).',
   'App default: 4 · Recommended: 4-8': 'Por defecto na app: 4 · Recomendado: 4-8',
   'Web player': 'Reprodutor web',
-  'When playing': 'Ao reproducir',
-  'How the web player gets the audio and video it plays. Files already complete in the disk cache are always played from it.': 'Como obtén o reprodutor web o audio e o vídeo. Os ficheiros que xa estean completos na caché de disco reprodúcense sempre desde ela.',
   'Seconds ahead': 'Segundos por diante',
   'How much of the media each playback keeps downloaded ahead of the player (10-900 s). Converted to MB from the duration and size of the file.': 'Canto do medio ten cada reprodución descargado por diante do reprodutor (10-900 s). Pásase a MB coa duración e o tamaño do ficheiro.',
   'Default: 120 s': 'Por defecto: 120 s',
@@ -425,6 +423,12 @@ const settings: Record<string, string> = {
   'Nothing is written to disk: each request of the player is read from Telegram as it comes. Every play downloads again.': 'Non se escribe nada no disco: cada petición do reprodutor lese de Telegram no momento. Cada reprodución descarga de novo.',
   'Memory buffer': 'Búfer en memoria',
   'Nothing is written to disk: each playback keeps some seconds downloaded ahead of the player and frees what was already played, within a memory cap. For machines with little disk or RAM.': 'Non se escribe nada no disco: cada reprodución mantén uns segundos descargados por diante do reprodutor e libera o xa reproducido, cun tope de memoria. Para equipos con pouco disco ou pouca RAM.',
+  'When playing video': 'Ao reproducir vídeo',
+  'How the players get the video they play (and the audio, when it is set like the video). Files already complete in the disk cache are always played from it.': 'Como obteñen os reprodutores o vídeo (e o audio, se está igual que o vídeo). Os ficheiros que xa estean completos na caché de disco reprodúcense sempre desde ela.',
+  'When playing audio': 'Ao reproducir audio',
+  'Music, audiobooks and voice notes, in the web, Android and TFM Audio. Music is played again often and is small: the disk cache usually pays off for it. Formats browsers do not play (wma, aiff...) are transcoded while they play when the audio is not on the disk cache; that playback cannot seek.': 'Música, audiolibros e notas de voz, na web, Android e TFM Audio. A música repítese moito e ocupa pouco: para ela a caché en disco adoita compensar. Os formatos que o navegador non reproduce (wma, aiff…) convértense mentres soan cando o audio non usa a caché en disco; esa reprodución non permite saltar.',
+  'Like the video': 'Igual que o vídeo',
+  'The same choice as the video.': 'A mesma opción que o vídeo.',
 };
 
 export default settings;

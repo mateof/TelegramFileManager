@@ -102,9 +102,7 @@ namespace TelegramDownloader.Controllers
                         return NotFound("File not found");
                     SetTranscodeHeaders();
                     _logger.LogInformation("Starting FFmpeg transcoding for {FileName} from Telegram ({Mode})", name, playbackMode);
-                    Func<Stream, CancellationToken, Task> feed = playbackMode == PlaybackModes.Buffer
-                        ? (input, ct) => FeedFromBuffer(idChannel, messageIds, name, input, ct)
-                        : (input, ct) => FeedFromTelegram(idChannel, messageIds, input, ct);
+                    var feed = PlaybackResponder.Feed(HttpContext, playbackMode, idChannel, messageIds, name);
                     await TranscodeAndStream("pipe:0", Response.Body, HttpContext.RequestAborted, feed);
                     return new EmptyResult();
                 }
@@ -210,76 +208,6 @@ namespace TelegramDownloader.Controllers
         {
             string tempFileName = $"{idChannel}-{(file.MessageId != null ? file.MessageId.ToString() : file.Id)}-{name}";
             return Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
-        }
-
-        /// <summary>
-        /// Writes the file, message after message (split files), from Telegram
-        /// into FFmpeg's input, then closes it. Nothing is written to disk.
-        /// </summary>
-        private async Task FeedFromTelegram(string idChannel, List<int> messageIds, Stream input, CancellationToken ct)
-        {
-            try
-            {
-                foreach (int id in messageIds)
-                {
-                    var message = await _ts.getMessageFile(idChannel, id);
-                    long size = ProgressiveDownloadService.GetDocumentSize(message);
-                    if (message == null || size <= 0)
-                        throw new InvalidOperationException($"Message {id} of the file was not found");
-                    await foreach (var chunk in _ts.DownloadFileStreamChunks(message, 0, size, ct))
-                        await input.WriteAsync(chunk, ct);
-                }
-            }
-            catch (IOException)
-            {
-                // FFmpeg closed its input (it stopped or the client left).
-            }
-            finally
-            {
-                try { input.Close(); } catch { }
-            }
-        }
-
-        /// <summary>
-        /// Feeds FFmpeg from a memory buffer of its own: it downloads some
-        /// seconds ahead of what FFmpeg has read and frees the rest; FFmpeg
-        /// reads only as fast as the player takes the transcoded video.
-        /// </summary>
-        private async Task FeedFromBuffer(string idChannel, List<int> messageIds, string name, Stream input, CancellationToken ct)
-        {
-            var playback = HttpContext.RequestServices.GetRequiredService<PlaybackBufferService>();
-            string key = null;
-            byte[] chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(256 * 1024);
-            try
-            {
-                var buffer = await playback.OpenPrivateAsync(idChannel, messageIds, name, out key);
-                if (buffer == null)
-                    return;
-                int generation = buffer.BeginRead(0);
-                long position = 0;
-                while (true)
-                {
-                    int n = await buffer.ReadAsync(position, chunk.AsMemory(0, 256 * 1024), generation, ct);
-                    if (n == 0)
-                        break;
-                    await input.WriteAsync(chunk.AsMemory(0, n), ct);
-                    position += n;
-                }
-            }
-            catch (IOException)
-            {
-                // FFmpeg closed its input (it stopped or the client left).
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            finally
-            {
-                System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
-                if (key != null)
-                    playback.Close(key);
-                try { input.Close(); } catch { }
-            }
         }
 
         private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)

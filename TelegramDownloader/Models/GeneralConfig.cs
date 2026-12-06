@@ -297,6 +297,12 @@ namespace TelegramDownloader.Models
         /// </summary>
         public string PlaybackMode { get; set; }
 
+        /// <summary>
+        /// Same choices for audio: <c>disk</c>, <c>direct</c> or <c>buffer</c>;
+        /// <c>same</c> or null plays it like the video (PlaybackMode).
+        /// </summary>
+        public string AudioPlaybackMode { get; set; }
+
         /// <summary>Seconds of media the memory buffer keeps ahead of the player (10-900).</summary>
         public int PlaybackBufferSeconds { get; set; } = 120;
 

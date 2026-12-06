@@ -188,5 +188,39 @@ namespace Test
             config.PlaybackMode = PlaybackModes.Buffer;
             Assert.That(PlaybackModes.Effective(config), Is.EqualTo(PlaybackModes.Buffer));
         }
+
+        [Test]
+        public void AudioPlaysLikeTheVideoUnlessItHasItsOwnMode()
+        {
+            var config = new TelegramDownloader.Models.GeneralConfig { PlaybackMode = PlaybackModes.Buffer };
+            Assert.That(PlaybackModes.ForAudio(config), Is.EqualTo(PlaybackModes.Buffer));
+            config.AudioPlaybackMode = PlaybackModes.Disk;
+            Assert.That(PlaybackModes.ForAudio(config), Is.EqualTo(PlaybackModes.Disk));
+            Assert.That(PlaybackModes.For(config, isAudio: false), Is.EqualTo(PlaybackModes.Buffer));
+            config.AudioPlaybackMode = "same";
+            Assert.That(PlaybackModes.ForAudio(config), Is.EqualTo(PlaybackModes.Buffer));
+        }
+
+        [Test]
+        public void LiveTranscodeReadsAndWritesPipes()
+        {
+            var mp3 = TelegramDownloader.Services.Audio.AudioTranscodeOptions.LiveArguments("mp3", 192);
+            Assert.That(mp3, Does.Contain("-i pipe:0").And.Contain("-f mp3 pipe:1").And.Contain("-b:a 192k"));
+            var aac = TelegramDownloader.Services.Audio.AudioTranscodeOptions.LiveArguments("aac", 128);
+            Assert.That(aac, Does.Contain("-f adts pipe:1"), "an MP4 container needs a seekable output");
+            Assert.That(TelegramDownloader.Services.Audio.AudioTranscodeOptions.LiveMimeTypeFor("aac"), Is.EqualTo("audio/aac"));
+        }
+
+        [Test]
+        public void AudioBrowsersCannotPlayGetsALiveTranscodedPlaybackUrl()
+        {
+            var wma = new TelegramDownloader.Models.Api.ApiFileDto { Id = "f1", Name = "song.wma", IsFile = true, Category = "Audio" };
+            TelegramDownloader.Services.Api.MediaUrlBuilder.Apply(wma, "http://h", "123");
+            Assert.That(wma.PlaybackUrl, Is.EqualTo("http://h/api/v1/channels/123/files/f1/transcoded?format=mp3&bitrate=192&live=true"));
+
+            var mp3 = new TelegramDownloader.Models.Api.ApiFileDto { Id = "f2", Name = "song.mp3", IsFile = true, Category = "Audio" };
+            TelegramDownloader.Services.Api.MediaUrlBuilder.Apply(mp3, "http://h", "123");
+            Assert.That(mp3.PlaybackUrl, Is.EqualTo(mp3.ContentUrl));
+        }
     }
 }

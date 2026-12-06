@@ -8,6 +8,7 @@ using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Api;
 using TelegramDownloader.Services.Audio;
+using TelegramDownloader.Services.Playback;
 using TL;
 
 namespace TelegramDownloader.Controllers.Api.V1
@@ -173,7 +174,8 @@ namespace TelegramDownloader.Controllers.Api.V1
             string fileId,
             [FromQuery] string? format = null,
             [FromQuery] int? bitrate = null,
-            [FromQuery] string? collectionId = null)
+            [FromQuery] string? collectionId = null,
+            [FromQuery] bool live = false)
         {
             if (!AudioTranscodeOptions.TryNormalize(format, bitrate, out var fmt, out var kbps, out var formatError))
                 return BadRequestResult(formatError!);
@@ -188,6 +190,22 @@ namespace TelegramDownloader.Controllers.Api.V1
                     return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
                 if (!entry.MessageId.HasValue || entry.isSplit)
                     return NotFoundResult("This file has no single Telegram message to transcode", ApiErrorCodes.FileNotFound);
+
+                // Live and the audio is not played from the disk cache: transcode
+                // while it plays, from Telegram, without writing to disk (no
+                // seeking), unless the transcode is already on disk.
+                string mode = PlaybackModes.ForAudio(GeneralConfigStatic.config);
+                if (live && collectionId == null && mode != PlaybackModes.Disk && transcoder.CachedChannelFile(channelId, entry, fmt, kbps, null) == null)
+                {
+                    var ids = ProgressiveDownloadService.GetMessageIds(entry);
+                    if (ids == null || ids.Count == 0)
+                        return NotFoundResult("The file has no Telegram message", ApiErrorCodes.FileNotFound);
+                    Response.ContentType = AudioTranscodeOptions.LiveMimeTypeFor(fmt);
+                    Response.Headers["Accept-Ranges"] = "none";
+                    Response.Headers["Cache-Control"] = "no-cache";
+                    await transcoder.StreamLiveAsync(PlaybackResponder.Feed(HttpContext, mode, channelId, ids, entry.Name ?? "audio"), Response.Body, fmt, kbps, HttpContext.RequestAborted);
+                    return new EmptyResult();
+                }
 
                 var result = await transcoder.TranscodeChannelFile(channelId, entry, fmt, kbps, null, HttpContext.RequestAborted);
                 return PhysicalFile(result.Path, result.MimeType, result.DownloadName, enableRangeProcessing: true);

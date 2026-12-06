@@ -1,5 +1,6 @@
 using TelegramDownloader.Data;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.Audio;
 
 namespace TelegramDownloader.Services.Api
 {
@@ -136,6 +137,10 @@ namespace TelegramDownloader.Services.Api
         public static string Stream(string baseUrl, string channelId, string fileId) =>
             $"{baseUrl}/api/v1/channels/{Uri.EscapeDataString(channelId)}/files/{Uri.EscapeDataString(fileId)}/stream";
 
+        /// <summary>An audio file transcoded to MP3; <paramref name="live"/>: while it plays, without disk when the audio is not set to the disk cache.</summary>
+        public static string Transcoded(string baseUrl, string channelId, string fileId, bool live = false) =>
+            $"{baseUrl}/api/v1/channels/{Uri.EscapeDataString(channelId)}/files/{Uri.EscapeDataString(fileId)}/transcoded?format=mp3&bitrate=192" + (live ? "&live=true" : string.Empty);
+
         public static string Thumbnail(string baseUrl, string channelId, int messageId) =>
             $"{baseUrl}/api/v1/channels/{Uri.EscapeDataString(channelId)}/messages/{messageId}/thumbnail";
 
@@ -168,7 +173,12 @@ namespace TelegramDownloader.Services.Api
                     ? Stream(baseUrl, channelId, dto.Id)
                     : dto.ContentUrl;
             else if (dto.Category == "Audio")
-                dto.PlaybackUrl = dto.ContentUrl;
+                // Formats browsers do not play: transcoded to MP3 while they play
+                // (live: following the audio playback setting, without disk when
+                // it is not the disk cache).
+                dto.PlaybackUrl = string.IsNullOrEmpty(collectionId) && !dto.IsSplit && AudioTranscodeOptions.NeedsTranscoding(dto.Name)
+                    ? Transcoded(baseUrl, channelId, dto.Id, live: true)
+                    : dto.ContentUrl;
 
             if ((dto.Category == "Photo" || dto.Category == "Video") && dto.MessageId.HasValue && !dto.IsSplit)
                 dto.ThumbnailUrl = Thumbnail(baseUrl, channelId, dto.MessageId.Value);

@@ -146,9 +146,16 @@ export function settingDefs(): SettingDef[] {
     {
       id: 'playbackMode',
       section: 'streaming',
-      label: t('When playing'),
-      description: t('How the web player gets the audio and video it plays. Files already complete in the disk cache are always played from it.'),
+      label: t('When playing video'),
+      description: t('How the players get the video they play (and the audio, when it is set like the video). Files already complete in the disk cache are always played from it.'),
       keywords: 'cache memory disk ram space buffer'
+    },
+    {
+      id: 'audioPlaybackMode',
+      section: 'streaming',
+      label: t('When playing audio'),
+      description: t('Music, audiobooks and voice notes, in the web, Android and TFM Audio. Music is played again often and is small: the disk cache usually pays off for it. Formats browsers do not play (wma, aiff...) are transcoded while they play when the audio is not on the disk cache; that playback cannot seek.'),
+      keywords: 'cache memory disk ram music audiobook tfm audio'
     },
     {
       id: 'playbackBufferSeconds',

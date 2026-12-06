@@ -348,6 +348,14 @@ offline downloads of the audio app. The v1 twin of
 `/api/mobile/stream/tfm/{channelId}/{fileId}/transcoded` (same code, same cache).
 Advertised as `audio.transcode` in the `features` of `GET /api/mobile/capabilities`.
 
+`live=true` transcodes while it plays when `audioPlaybackMode` is not the disk
+cache (and the transcode is not on disk yet): FFmpeg reads the file from
+Telegram (through a memory buffer in `buffer` mode) and the result is streamed
+as it comes (`audio/mpeg`, or `audio/aac` as ADTS), with no `Content-Length`
+and no ranges, so it cannot seek. Nothing is written to disk. With the disk
+cache it is ignored. The `playbackUrl` of audio files browsers do not play
+(wma, aiff, ape...) points here with `live=true`.
+
 `transcode/info` says whether it can work (no Telegram session needed):
 
 ```ts

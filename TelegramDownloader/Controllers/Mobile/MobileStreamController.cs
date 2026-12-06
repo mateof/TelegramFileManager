@@ -5,6 +5,7 @@ using TelegramDownloader.Models;
 using TelegramDownloader.Models.Mobile;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Audio;
+using TelegramDownloader.Services.Playback;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Web;
@@ -290,6 +291,18 @@ namespace TelegramDownloader.Controllers.Mobile
                     return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
                 }
 
+                // The audio playback setting (Settings → Streaming) applies here too:
+                // a memory buffer, straight from Telegram, or the disk cache.
+                string playbackMode = PlaybackModes.ForAudio(GeneralConfigStatic.config);
+                if (playbackMode == PlaybackModes.Buffer)
+                {
+                    var messageIds = ProgressiveDownloadService.GetMessageIds(dbFile);
+                    if (messageIds == null || messageIds.Count == 0)
+                        return NotFound(ApiResponse<object>.Fail("File has no MessageId"));
+                    return await PlaybackResponder.ServeBufferAsync(HttpContext, _logger, channelId, dbFile.MessageId?.ToString() ?? dbFile.Id, name, messageIds, mimeType, from, to, hasRange);
+                }
+                bool diskCache = playbackMode == PlaybackModes.Disk;
+
                 // For initial request without Range, return first chunk as 206 with full size info
                 // LibVLC will use Content-Range to know the total duration
                 if (!hasRange)
@@ -298,15 +311,16 @@ namespace TelegramDownloader.Controllers.Mobile
                     to = Math.Min(2 * 1024 * 1024, totalLength - 1); // First 2MB
                 }
 
-                // Open-ended or oversized ranges: cap the response to ~2.5MB
+                // Open-ended or oversized ranges: cap the response to ~2.5MB (8 MB
+                // straight from Telegram, so the read-ahead has room)
                 long rangeEnd = (!to.HasValue || to.Value >= totalLength)
-                    ? Math.Min(from + (5 * 524288), totalLength - 1)
+                    ? Math.Min(from + (diskCache ? 5 * 524288 : 8L * 1024 * 1024), totalLength - 1)
                     : to.Value;
 
                 // Kick off (or attach to) the background download that fills the disk cache,
                 // so every streamed track ends up cached and is downloaded from Telegram once
                 ProgressiveDownloadInfo downloadInfo = null;
-                if (dbFile.MessageId.HasValue)
+                if (diskCache && dbFile.MessageId.HasValue)
                 {
                     try
                     {

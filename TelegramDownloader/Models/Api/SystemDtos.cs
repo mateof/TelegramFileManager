@@ -150,6 +150,8 @@ namespace TelegramDownloader.Models.Api
         public bool PlaybackDiskCache { get; set; }
         /// <summary><c>disk</c>, <c>direct</c> or <c>buffer</c> (memory buffer ahead of the player).</summary>
         public string PlaybackMode { get; set; } = "disk";
+        /// <summary>Audio: <c>same</c> (like the video), <c>disk</c>, <c>direct</c> or <c>buffer</c>.</summary>
+        public string AudioPlaybackMode { get; set; } = "same";
         public int PlaybackBufferSeconds { get; set; }
         public int PlaybackBufferMaxMB { get; set; }
 
@@ -252,6 +254,7 @@ namespace TelegramDownloader.Models.Api
             UploadConnections = c.UploadConnections,
             PlaybackDiskCache = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c) == TelegramDownloader.Services.Playback.PlaybackModes.Disk,
             PlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c),
+            AudioPlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.IsValid(c.AudioPlaybackMode) ? c.AudioPlaybackMode : TelegramDownloader.Services.Playback.PlaybackModes.SameAsVideo,
             PlaybackBufferSeconds = c.PlaybackBufferSeconds,
             PlaybackBufferMaxMB = c.PlaybackBufferMaxMB,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
@@ -309,6 +312,7 @@ namespace TelegramDownloader.Models.Api
         public int? UploadConnections { get; set; }
         public bool? PlaybackDiskCache { get; set; }
         public string? PlaybackMode { get; set; }
+        public string? AudioPlaybackMode { get; set; }
         public int? PlaybackBufferSeconds { get; set; }
         public int? PlaybackBufferMaxMB { get; set; }
 

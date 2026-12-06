@@ -66,6 +66,27 @@ namespace TelegramDownloader.Services.Audio
             return $"local-{hash}-{format}{bitrate}.{ExtensionFor(format)}";
         }
 
+        /// <summary>Audio formats browsers do not play: the web player gets them transcoded.</summary>
+        public static readonly IReadOnlySet<string> BrowserUnplayable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".wma", ".amr", ".ra", ".aiff", ".aif", ".alac", ".mp2", ".ape", ".wv", ".ac3", ".dts"
+        };
+
+        /// <summary>Whether the web player needs <paramref name="fileName"/> transcoded.</summary>
+        public static bool NeedsTranscoding(string? fileName) => BrowserUnplayable.Contains(Path.GetExtension(fileName ?? string.Empty));
+
+        /// <summary>
+        /// FFmpeg arguments of a live transcode: the source on standard input,
+        /// the result on standard output. AAC goes as ADTS, the only AAC
+        /// stream that needs no seekable output.
+        /// </summary>
+        public static string LiveArguments(string format, int bitrate) => format == "mp3"
+            ? $"-hide_banner -loglevel error -i pipe:0 -map 0:a:0 -vn -codec:a libmp3lame -b:a {bitrate}k -f mp3 pipe:1"
+            : $"-hide_banner -loglevel error -i pipe:0 -map 0:a:0 -vn -codec:a aac -b:a {bitrate}k -f adts pipe:1";
+
+        /// <summary>Content type of a live transcode.</summary>
+        public static string LiveMimeTypeFor(string format) => format == "mp3" ? "audio/mpeg" : "audio/aac";
+
         /// <summary>File name offered to the client: the original name with the new extension.</summary>
         public static string DownloadName(string originalName, string format) =>
             $"{Path.GetFileNameWithoutExtension(originalName)}.{ExtensionFor(format)}";
@@ -130,6 +151,66 @@ namespace TelegramDownloader.Services.Audio
             }, targetPath, ct);
 
             return result;
+        }
+
+        /// <summary>The transcode of a channel file already on disk, or null.</summary>
+        public AudioTranscodeResult? CachedChannelFile(string channelId, BsonFileManagerModel dbFile, string format, int bitrate, string? fileName)
+        {
+            var name = fileName ?? dbFile.Name;
+            var cacheFileName = $"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}";
+            var targetPath = Path.Combine(TranscodedDir, AudioTranscodeOptions.ChannelTargetName(cacheFileName, format, bitrate));
+            return File.Exists(targetPath)
+                ? new AudioTranscodeResult(targetPath, AudioTranscodeOptions.MimeTypeFor(format), AudioTranscodeOptions.DownloadName(name, format))
+                : null;
+        }
+
+        /// <summary>
+        /// Transcodes while it plays, nothing on disk: <paramref name="feed"/>
+        /// writes the source into FFmpeg, and the result is copied to
+        /// <paramref name="output"/> as it comes. FFmpeg only goes as fast as
+        /// the client reads. No seeking: it is one stream from the start.
+        /// </summary>
+        public async Task StreamLiveAsync(Func<Stream, CancellationToken, Task> feed, Stream output, string format, int bitrate, CancellationToken ct)
+        {
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = AudioTranscodeOptions.LiveArguments(format, bitrate),
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+            };
+            process.Start();
+            var stderr = process.StandardError.ReadToEndAsync(ct);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var feeding = Task.Run(() => feed(process.StandardInput.BaseStream, stop.Token), stop.Token);
+            try
+            {
+                await process.StandardOutput.BaseStream.CopyToAsync(output, 64 * 1024, ct);
+                await output.FlushAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                stop.Cancel();
+                if (!process.HasExited)
+                {
+                    try { process.Kill(entireProcessTree: true); } catch { /* already exited */ }
+                }
+                _ = feeding.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
+            if (process.HasExited && process.ExitCode != 0 && !ct.IsCancellationRequested)
+            {
+                string error = await stderr;
+                _logger.LogWarning("Live transcode ended with code {Code}: {Error}", process.ExitCode, error.Length > 500 ? error[..500] : error);
+            }
         }
 
         /// <summary>Transcodes a local file (already resolved and checked to exist).</summary>
