@@ -105,6 +105,12 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Batch tasks: bytes of the files still waiting.</summary>
         public long? PendingBytes { get; set; }
 
+        /// <summary>Memory buffer of a playback: bytes it holds ahead of the player.</summary>
+        public long? BufferAheadBytes { get; set; }
+
+        /// <summary>Memory buffer of a playback: seconds of media it holds ahead of the player.</summary>
+        public double? BufferAheadSeconds { get; set; }
+
         private static long? SecondsAt(long size, long transmitted, long speed) =>
             speed > 0 && size > transmitted ? (long)Math.Ceiling((size - transmitted) / (double)speed) : null;
 
@@ -129,7 +135,19 @@ namespace TelegramDownloader.Models.Api
             CreatedAt = m.creationDate,
             StartedAt = m.startDate == default ? null : m.startDate,
             EndedAt = m.endnDate == default ? null : m.endnDate
-        }.WithLive(m.state == StateTask.Working && !isQueued, m.Rate.BytesPerSecond, m.Connections);
+        }.WithLive(m.state == StateTask.Working && !isQueued, m.Rate.BytesPerSecond, m.Connections).WithBuffer(m.PlaybackBuffer);
+
+        private TransferDto WithBuffer(Func<PlaybackBufferStatus>? status)
+        {
+            if (status == null)
+                return this;
+            var s = status();
+            BufferAheadBytes = s.AheadBytes;
+            BufferAheadSeconds = Math.Round(s.AheadSeconds, 1);
+            // A buffer has no "time left": it follows the player.
+            SecondsLeft = null;
+            return this;
+        }
 
         /// <summary>Speed, time left and connections of a running transfer.</summary>
         private TransferDto WithLive(bool running, long speed, TransferConnectionInfo? connections)

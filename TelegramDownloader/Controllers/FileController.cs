@@ -14,6 +14,7 @@ using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.FileSystem;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Playback;
 using TL;
 
 // For more information on enabling Web API for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
@@ -591,10 +592,14 @@ namespace TelegramDownloader.Controllers
                 to = Math.Min(6 * 1024 * 1024, totalLength - 1);
             }
 
-            // Without the disk cache (PlaybackDiskCache off) every range comes
-            // straight from Telegram through memory: longer answers, so the
-            // read-ahead of the stream has room to work between two requests.
-            bool diskCache = GeneralConfigStatic.config?.PlaybackDiskCache ?? true;
+            string playbackMode = PlaybackModes.Effective(GeneralConfigStatic.config);
+            if (playbackMode == PlaybackModes.Buffer)
+                return await ServeFromPlaybackBuffer(idChannel, dbFile, messageIds, mimeType, from, to, hasRange, totalLength);
+
+            // Without the disk cache (direct mode) every range comes straight
+            // from Telegram through memory: longer answers, so the read-ahead
+            // of the stream has room to work between two requests.
+            bool diskCache = playbackMode == PlaybackModes.Disk;
             long maxAnswer = diskCache ? 4L * 1024 * 1024 : MEMORY_PLAYBACK_ANSWER_BYTES;
 
             // Open-ended or oversized ranges: cap the response so the player keeps asking
@@ -761,6 +766,76 @@ namespace TelegramDownloader.Controllers
                 _logger.LogDebug("Client closed connection during cached stream - File: {FileName}", fileName);
                 return new EmptyResult();
             }
+        }
+
+        /// <summary>
+        /// Serves a range from the memory buffer of this playback (one per file
+        /// and viewer): it downloads some seconds ahead of the player and frees
+        /// what was already sent, so nothing is written to disk and the memory
+        /// stays bounded. Open-ended ranges are answered to the end of the file:
+        /// the player reads as it needs and the buffer follows it.
+        /// </summary>
+        private async Task<IActionResult> ServeFromPlaybackBuffer(string idChannel, BsonFileManagerModel dbFile, List<int> messageIds, string mimeType, long from, long? to, bool hasRange, long totalLength)
+        {
+            var playback = HttpContext.RequestServices.GetRequiredService<PlaybackBufferService>();
+            string viewer = $"{HttpContext.Connection.RemoteIpAddress}|{Request.Headers.UserAgent}";
+            string key = $"{idChannel}:{dbFile.MessageId?.ToString() ?? dbFile.Id}:{viewer.GetHashCode():x8}";
+            PlaybackBuffer buffer;
+            try
+            {
+                buffer = await playback.GetOrCreateAsync(key, idChannel, messageIds, dbFile.Name);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not open the playback buffer of {FileName}", dbFile.Name);
+                return StatusCode(StatusCodes.Status502BadGateway);
+            }
+            if (buffer == null)
+                return NotFound();
+
+            totalLength = buffer.Length;
+            if (from >= totalLength)
+            {
+                Response.Headers["Content-Range"] = $"bytes */{totalLength}";
+                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+            }
+            long end = hasRange && to.HasValue && to.Value < totalLength ? to.Value : totalLength - 1;
+            long length = end - from + 1;
+
+            int generation = buffer.BeginRead(from);
+            Response.StatusCode = StatusCodes.Status206PartialContent;
+            Response.ContentType = mimeType;
+            Response.ContentLength = length;
+            Response.Headers["Content-Range"] = $"bytes {from}-{end}/{totalLength}";
+            Response.Headers["Accept-Ranges"] = "bytes";
+            Response.Headers["Content-Disposition"] = $"inline; filename=\"{HttpUtility.UrlEncode(dbFile.Name)}\"";
+
+            byte[] chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(256 * 1024);
+            try
+            {
+                long position = from;
+                while (position <= end)
+                {
+                    int want = (int)Math.Min(256 * 1024, end - position + 1);
+                    int n = await buffer.ReadAsync(position, chunk.AsMemory(0, want), generation, HttpContext.RequestAborted);
+                    if (n == 0)
+                        break; // a newer request of the player took the buffer over
+                    await Response.Body.WriteAsync(chunk.AsMemory(0, n), HttpContext.RequestAborted);
+                    position += n;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (IOException ex) when (!HttpContext.RequestAborted.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Playback buffer of {FileName} stopped", dbFile.Name);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
+            }
+            return new EmptyResult();
         }
 
         /// <summary>

@@ -373,6 +373,9 @@ namespace TelegramDownloader.Models
         }
     }
 
+    /// <summary>What a playback buffer holds ahead of the player.</summary>
+    public sealed record PlaybackBufferStatus(long AheadBytes, double AheadSeconds, long HeldBytes);
+
     /// <summary>A file a folder upload is going to send.</summary>
     /// <param name="LocalPath">Path relative to the local root, as the upload walks it.</param>
     /// <param name="TargetPath">Path the file gets in the channel.</param>
@@ -449,6 +452,29 @@ namespace TelegramDownloader.Models
         /// <summary>Current speed of this download.</summary>
         [BsonIgnore]
         public TransferRateMeter Rate { get; } = new TransferRateMeter();
+
+        /// <summary>Set on the memory buffer of a playback: what it holds ahead of the player.</summary>
+        [BsonIgnore]
+        public Func<PlaybackBufferStatus> PlaybackBuffer { get; set; }
+
+        /// <summary>
+        /// Progress of a playback buffer: <paramref name="position"/> is the end
+        /// of what it downloaded (it moves back on a seek), <paramref name="bytes"/>
+        /// the chunk just received, for the speed.
+        /// </summary>
+        public void ReportStreamed(long position, int bytes, long totalSize)
+        {
+            tis?.addDownloadBytes(bytes);
+            Rate.Add(bytes);
+            lock (_sync)
+            {
+                _transmitted = position;
+                _sizeString = HelperService.SizeSuffix(totalSize);
+                _transmittedString = HelperService.SizeSuffix(position);
+                progress = totalSize > 0 ? (int)Math.Min(100, position * 100 / totalSize) : 0;
+            }
+            EventChanged?.Invoke(this, new DownloadEventArgs());
+        }
 
         /// <summary>True while a run started by <see cref="RetryCallback"/> is in progress.</summary>
         [BsonIgnore]

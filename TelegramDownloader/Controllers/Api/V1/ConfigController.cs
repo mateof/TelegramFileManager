@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.Playback;
 
 namespace TelegramDownloader.Controllers.Api.V1
 {
@@ -96,7 +97,22 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (request.MultiConnectionMinFileSizeMB.HasValue) c.MultiConnectionMinFileSizeMB = request.MultiConnectionMinFileSizeMB.Value;
                 if (request.EnableMultiConnectionUploads.HasValue) c.EnableMultiConnectionUploads = request.EnableMultiConnectionUploads.Value;
                 if (request.UploadConnections.HasValue) c.UploadConnections = Math.Clamp(request.UploadConnections.Value, 2, 8);
-                if (request.PlaybackDiskCache.HasValue) c.PlaybackDiskCache = request.PlaybackDiskCache.Value;
+                if (request.PlaybackDiskCache.HasValue)
+                {
+                    // Older clients only know the switch: disk or straight from Telegram.
+                    c.PlaybackDiskCache = request.PlaybackDiskCache.Value;
+                    c.PlaybackMode = c.PlaybackDiskCache ? PlaybackModes.Disk : PlaybackModes.Direct;
+                }
+                if (request.PlaybackMode != null)
+                {
+                    var mode = request.PlaybackMode.Trim().ToLowerInvariant();
+                    if (!PlaybackModes.IsValid(mode))
+                        return BadRequestResult("playbackMode must be disk, direct or buffer");
+                    c.PlaybackMode = mode;
+                    c.PlaybackDiskCache = mode == PlaybackModes.Disk;
+                }
+                if (request.PlaybackBufferSeconds.HasValue) c.PlaybackBufferSeconds = Math.Clamp(request.PlaybackBufferSeconds.Value, 10, 900);
+                if (request.PlaybackBufferMaxMB.HasValue) c.PlaybackBufferMaxMB = Math.Clamp(request.PlaybackBufferMaxMB.Value, 16, 4096);
 
                 if (request.UseMobileFileManagerAlways.HasValue) c.UseMobileFileManagerAlways = request.UseMobileFileManagerAlways.Value;
                 if (request.HasFileManagerVirtualScroll.HasValue) c.hasFileManagerVirtualScroll = request.HasFileManagerVirtualScroll.Value;

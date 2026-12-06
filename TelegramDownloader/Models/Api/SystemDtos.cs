@@ -148,6 +148,10 @@ namespace TelegramDownloader.Models.Api
         public int UploadConnections { get; set; }
         /// <summary>Keep a disk copy of the audio and video played (off: streamed through memory only).</summary>
         public bool PlaybackDiskCache { get; set; }
+        /// <summary><c>disk</c>, <c>direct</c> or <c>buffer</c> (memory buffer ahead of the player).</summary>
+        public string PlaybackMode { get; set; } = "disk";
+        public int PlaybackBufferSeconds { get; set; }
+        public int PlaybackBufferMaxMB { get; set; }
 
         /// <summary>Always use the touch file manager in the web UI, also on desktop.</summary>
         public bool UseMobileFileManagerAlways { get; set; }
@@ -246,7 +250,10 @@ namespace TelegramDownloader.Models.Api
             MultiConnectionMinFileSizeMB = c.MultiConnectionMinFileSizeMB,
             EnableMultiConnectionUploads = c.EnableMultiConnectionUploads,
             UploadConnections = c.UploadConnections,
-            PlaybackDiskCache = c.PlaybackDiskCache,
+            PlaybackDiskCache = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c) == TelegramDownloader.Services.Playback.PlaybackModes.Disk,
+            PlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c),
+            PlaybackBufferSeconds = c.PlaybackBufferSeconds,
+            PlaybackBufferMaxMB = c.PlaybackBufferMaxMB,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
             HasFileManagerVirtualScroll = c.hasFileManagerVirtualScroll,
             DefaultWebUi = WebUiMode.Normalize(c.DefaultWebUi),
@@ -301,6 +308,9 @@ namespace TelegramDownloader.Models.Api
         public bool? EnableMultiConnectionUploads { get; set; }
         public int? UploadConnections { get; set; }
         public bool? PlaybackDiskCache { get; set; }
+        public string? PlaybackMode { get; set; }
+        public int? PlaybackBufferSeconds { get; set; }
+        public int? PlaybackBufferMaxMB { get; set; }
 
         public bool? UseMobileFileManagerAlways { get; set; }
         public bool? HasFileManagerVirtualScroll { get; set; }

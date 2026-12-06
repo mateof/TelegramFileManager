@@ -55,7 +55,9 @@ Shared by REST and the hub:
   "connectionsReason": "multi", // multi | disabled | too-small | unavailable | fallback | not-supported
   "taskId": null,             // set on the files a folder upload is still going to send
   "pendingItems": null,       // batch tasks: files still waiting in this run
-  "pendingBytes": null
+  "pendingBytes": null,
+  "bufferAheadBytes": null,   // memory buffer of a playback: bytes held ahead of the player
+  "bufferAheadSeconds": null  // and the seconds of media they are
 }
 ```
 
