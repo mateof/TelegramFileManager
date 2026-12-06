@@ -1,5 +1,4 @@
 #nullable disable
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.StaticFiles;
 using MongoDB.Driver;
 using Newtonsoft.Json;
@@ -244,7 +243,7 @@ namespace TelegramDownloader.Data
         protected TransactionInfoService _tis { get; set; }
         protected ITaskPersistenceService _persistence { get; set; }
 
-        // User-facing messages: shown by the Blazor ToastNotify and forwarded on /hubs/events.
+        // User-facing messages: forwarded to the web app on /hubs/events.
         private static readonly NotificationModel notifier = new NotificationModel();
 
         // The refresh is fire-and-forget, so the outcome is kept here for the
@@ -342,7 +341,7 @@ namespace TelegramDownloader.Data
         /// Deletes channel index entries (folders recursively) and, in channels
         /// where the account may delete messages, the Telegram messages no other
         /// entry references, in batches. The one implementation behind every
-        /// delete path (Blazor, WebDAV, the v1 endpoints and the background
+        /// delete path (WebDAV, the v1 endpoints and the background
         /// delete operations): see <see cref="ChannelDeleteRunner"/>.
         /// </summary>
         /// <param name="dbName">Channel id (index database).</param>
@@ -1093,8 +1092,7 @@ namespace TelegramDownloader.Data
             idt.files = files;
 
             // Totals need a walk of every selected folder. Run it off the caller's
-            // thread (the Blazor modal fires this without awaiting, so the walk used
-            // to freeze the circuit) and read each tree once.
+            // thread and read each tree once.
             var (total, totalSize) = await Task.Run(() => CountUploadTotals(files));
             idt.total += total;
             idt.totalSize += totalSize;
@@ -1149,18 +1147,9 @@ namespace TelegramDownloader.Data
             await EnsureChannelIndexes(dbName);
 
             // Same index snapshot, local listing and path keys as UploadFileFromServer.
-            var source = new UploadPlanSource
-            {
-                LoadDestinationChildren = async (path, ct) => await _db.getDirectChildrenByFilePathPrefix(dbName, path),
-                ListLocalFolder = ListLocalFolderForUpload,
-                LocalFileLength = relative =>
-                {
-                    var info = new System.IO.FileInfo(LocalAbsolutePath(relative));
-                    return info.Exists ? info.Length : null;
-                }
-            };
+            var source = CreateUploadPlanSource(dbName);
             var toUpload = new List<UploadPreviewItem>();
-            // Off the caller's thread: the walk touches the disk (Blazor circuit).
+            // Off the caller's thread: the walk touches the disk.
             var result = await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, source, maxItems, toUpload, cancellationToken), cancellationToken);
 
             // The upload looks the destination up the same way; when it is missing
@@ -1390,10 +1379,46 @@ namespace TelegramDownloader.Data
         public async Task UploadFileFromServer(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel dm = null) // ItemsUploadedEventArgs<FsEntry> args)
         {
             await EnsureChannelIndexes(dbName);
+            if (dm != null)
+                await PlanFolderUpload(dbName, currentPath, files, dm);
             // Each run (first start or retry) gets a fresh view of the destination
             // index; it is shared by the recursive calls for the subfolders.
             await UploadFileFromServer(dbName, currentPath, files, dm, new UploadDestinationCache(), isRoot: true);
         }
+
+        /// <summary>
+        /// Works out the files this run will really send (the planner walks the
+        /// selection exactly like the upload, so the files the channel already
+        /// has are left out) and gives them to the task, which lists them as
+        /// waiting until each one starts. Never fails the upload.
+        /// </summary>
+        private async Task PlanFolderUpload(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel idt)
+        {
+            if (currentPath == null || files == null || files.Count == 0)
+                return;
+            try
+            {
+                var toUpload = new List<UploadPreviewItem>();
+                await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, CreateUploadPlanSource(dbName), maxItems: 0, toUpload));
+                idt.SetPlannedUploads(toUpload.Select(i => new PlannedUpload(i.LocalPath, i.TargetPath, System.IO.Path.GetFileName(i.TargetPath), i.Size)));
+                _logger.LogInformation("Folder upload {TaskId}: {Count} files to send", idt._internalId, toUpload.Count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not list the files of folder upload {TaskId}", idt._internalId);
+            }
+        }
+
+        private UploadPlanSource CreateUploadPlanSource(string dbName) => new UploadPlanSource
+        {
+            LoadDestinationChildren = async (path, ct) => await _db.getDirectChildrenByFilePathPrefix(dbName, path),
+            ListLocalFolder = ListLocalFolderForUpload,
+            LocalFileLength = relative =>
+            {
+                var info = new System.IO.FileInfo(LocalAbsolutePath(relative));
+                return info.Exists ? info.Length : null;
+            }
+        };
 
         /// <summary>The indexes the upload lookups rely on; never fails the caller.</summary>
         private async Task EnsureChannelIndexes(string dbName)
@@ -1440,6 +1465,8 @@ namespace TelegramDownloader.Data
                     BsonFileManagerModel model = new BsonFileManagerModel();
                     if (file.IsFile)
                     {
+                        // From here the file is being sent or skipped: no longer waiting.
+                        idt.TakePlannedUpload(FolderUploadPlanning.LocalRelativePath(file.FilterPath, file.Name, true));
                         if (idt.executed > idt.currentUpload)
                         {
                             idt.currentUpload++;
@@ -1995,104 +2022,6 @@ namespace TelegramDownloader.Data
             return lastRefreshResults.TryGetValue(channelId, out ChannelRefreshResult? result) ? result : null;
         }
 
-        public async Task UploadFile(string dbName, string currentPath, IBrowserFile file)
-        {
-            _logger.LogInformation("UploadFile started - DbName: {DbName}, CurrentPath: {CurrentPath}, FileName: {FileName}, FileSize: {FileSize} bytes ({FileSizeMB:F2} MB)",
-                dbName, currentPath, file.Name, file.Size, file.Size / 1024.0 / 1024.0);
-
-            try
-            {
-                string currentFilePath = System.IO.Path.Combine(TEMPDIR, dbName + currentPath);
-                _logger.LogDebug("Saving file to temp path: {TempPath}", currentFilePath);
-
-                await SaveToFile(file, currentFilePath);
-                _logger.LogDebug("File saved to temp successfully");
-
-                BsonFileManagerModel model = new BsonFileManagerModel();
-                model.Size = file.Size;
-                TL.Message m = null;
-
-                if (file.Size > MaxSize)
-                {
-                    _logger.LogInformation("File exceeds MaxSize ({MaxSizeMB:F2} MB), splitting file into chunks", MaxSize / 1024.0 / 1024.0);
-
-                    List<string> files = await splitFileStreamAsync(currentFilePath, file.Name, MaxSize);
-                    _logger.LogDebug("File split into {ChunkCount} chunks", files.Count);
-
-                    File.Delete(System.IO.Path.Combine(currentFilePath, file.Name));
-                    int i = 1;
-                    model.ListMessageId = new List<int>();
-                    model.isSplit = true;
-
-                    foreach (string s in files)
-                    {
-                        _logger.LogDebug("Uploading chunk {ChunkNumber} of {TotalChunks}: {ChunkPath}", i, files.Count, s);
-
-                        using (FileStream fs = new FileStream(s, FileMode.Open, FileAccess.Read, FileShare.Read))
-                            m = await _ts.uploadFile(dbName, fs, $"({i} of {files.Count}) - " + file.Name, caption: getCaption(currentPath));
-
-                        model.ListMessageId.Add(m.ID);
-                        _logger.LogDebug("Chunk {ChunkNumber} uploaded successfully, MessageId: {MessageId}", i, m.ID);
-
-                        File.Delete(s);
-                        i++;
-                    }
-
-                    _logger.LogInformation("All {ChunkCount} chunks uploaded successfully", files.Count);
-                }
-                else
-                {
-                    _logger.LogDebug("Uploading single file to Telegram");
-
-                    using (FileStream ms = new FileStream(System.IO.Path.Combine(currentFilePath, file.Name), FileMode.Open))
-                    {
-                        m = await _ts.uploadFile(dbName, ms, file.Name, caption: getCaption(currentPath));
-                    }
-                    model.MessageId = m.ID;
-
-                    _logger.LogDebug("File uploaded to Telegram, MessageId: {MessageId}", m.ID);
-                }
-
-                BsonFileManagerModel parent = await _db.getParentDirectoryByPath(dbName, currentPath);
-                if (parent == null)
-                {
-                    parent = await _db.getRootFolder(dbName);
-                }
-                _logger.LogDebug("Parent directory found - ParentId: {ParentId}, ParentName: {ParentName}", parent?.Id, parent?.Name);
-
-                model.Name = file.Name;
-                model.IsFile = true;
-                model.HasChild = false;
-                model.DateCreated = DateTime.Now;
-                model.DateModified = DateTime.Now;
-                model.FilterPath = parent.FilterPath == ""
-                    ? "/"
-                    : string.Concat(parent.FilterPath, parent.Name, "/");
-                model.FilterId = string.Concat(parent.FilterId, parent.Id.ToString(), "/");
-                model.ParentId = parent.Id;
-                model.FilePath = System.IO.Path.Combine(currentPath, file.Name);
-                model.Type = file.Name.Split(".").LastOrDefault() != null ? "." + file.Name.Split(".").LastOrDefault() : file.ContentType;
-
-                await _db.createEntry(dbName, model);
-                _logger.LogDebug("Database entry created for file");
-
-                await _db.addBytesToFolder(dbName, model.ParentId, model.Size, filterIdHint: model.FilterId);
-                _logger.LogDebug("Folder size updated");
-
-                GC.Collect();
-
-                _logger.LogInformation("UploadFile completed successfully - FileName: {FileName}, IsSplit: {IsSplit}, MessageId: {MessageId}",
-                    file.Name, model.isSplit, model.isSplit ? string.Join(",", model.ListMessageId) : model.MessageId.ToString());
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error on uploadFile - FileName: {FileName}, CurrentPath: {CurrentPath}, DbName: {DbName}, Message: {Message}",
-                    file.Name, currentPath, dbName, ex.Message);
-                NotificationModel nm = new NotificationModel();
-                nm.sendEvent(new Notification($"Error on UploadFile: {file.Name}", "Error", NotificationTypes.Error));
-                throw ex;
-            }
-        }
         public static List<FolderModel> getFolderNodes(string path)
         {
             List<FolderModel> node = new List<FolderModel>();
@@ -2377,13 +2306,6 @@ namespace TelegramDownloader.Data
             return ls;
         }
 
-        private async Task SaveToFile(IBrowserFile file, string path)
-        {
-            Directory.CreateDirectory(path);
-            using (FileStream fs = new FileStream(System.IO.Path.Combine(path, file.Name), FileMode.Create))
-                await file.OpenReadStream(long.MaxValue).CopyToAsync(fs);
-
-        }
 
         private async Task<List<string>> splitFileStreamAsync(string path, string name, int splitSize, UploadHashAccumulator? hasher = null)
         {

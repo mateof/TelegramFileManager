@@ -18,6 +18,8 @@ interface UiState {
   drawerCollapsedSections: string[];
   /** Mobile drawer: the channel list takes the whole drawer (navigation hidden). */
   drawerChannelsExpanded: boolean;
+  /** Desktop sidebar: height (px) the user dragged the navigation to; null = its natural height. */
+  sidebarNavHeight: number | null;
   toggleSidebar: () => void;
   setMobileNavOpen: (open: boolean) => void;
   setCommandOpen: (open: boolean) => void;
@@ -26,6 +28,7 @@ interface UiState {
   setSingleClickFolders: (on: boolean) => void;
   toggleDrawerSection: (id: string) => void;
   setDrawerChannelsExpanded: (on: boolean) => void;
+  setSidebarNavHeight: (height: number | null) => void;
 }
 
 export const useUi = create<UiState>()(
@@ -39,6 +42,7 @@ export const useUi = create<UiState>()(
       singleClickFolders: true,
       drawerCollapsedSections: [],
       drawerChannelsExpanded: false,
+      sidebarNavHeight: null,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
       setCommandOpen: (commandOpen) => set({ commandOpen }),
@@ -51,17 +55,20 @@ export const useUi = create<UiState>()(
             ? s.drawerCollapsedSections.filter((x) => x !== id)
             : [...s.drawerCollapsedSections, id]
         })),
-      setDrawerChannelsExpanded: (drawerChannelsExpanded) => set({ drawerChannelsExpanded })
+      setDrawerChannelsExpanded: (drawerChannelsExpanded) => set({ drawerChannelsExpanded }),
+      setSidebarNavHeight: (sidebarNavHeight) =>
+        set({ sidebarNavHeight: sidebarNavHeight === null ? null : Math.max(0, Math.round(sidebarNavHeight)) })
     }),
     {
       name: 'tfm.web.ui',
-      partialize: ({ sidebarCollapsed, channelTab, favouritesOnly, singleClickFolders, drawerCollapsedSections, drawerChannelsExpanded }) => ({
+      partialize: ({ sidebarCollapsed, channelTab, favouritesOnly, singleClickFolders, drawerCollapsedSections, drawerChannelsExpanded, sidebarNavHeight }) => ({
         sidebarCollapsed,
         channelTab,
         favouritesOnly,
         singleClickFolders,
         drawerCollapsedSections,
-        drawerChannelsExpanded
+        drawerChannelsExpanded,
+        sidebarNavHeight
       })
     }
   )

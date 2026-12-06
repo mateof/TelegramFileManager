@@ -256,3 +256,149 @@ describe('AudioEngine track changes', () => {
     expect(a.volume).toBeCloseTo(0.4);
   });
 });
+
+// ---- Clips (cue sheet tracks) ---------------------------------------------
+
+const clipTrack = (id: string, file: string, start: number, end?: number): AudioTrack => ({
+  id,
+  title: id,
+  url: `http://server/stream/${file}`,
+  clip: { start, end }
+});
+
+async function startClips(tracks: AudioTrack[], index = 0) {
+  await engine.playQueue(tracks, index);
+  const el = engine.audio;
+  st(el).duration = 100;
+  el.dispatchEvent(new Event('loadedmetadata'));
+  return el;
+}
+
+describe('AudioEngine clips', () => {
+  beforeEach(() => {
+    holdPlaying = false;
+    usePlayer.getState().clear();
+    usePlayer.setState({ shuffle: false, originalOrder: null, repeat: 'off', crossfadeSeconds: 0, volume: 1, muted: false, sleepAtEndOfTrack: false, sleepEndsAt: null });
+    engine = new AudioEngine();
+  });
+
+  afterEach(() => engine.dispose());
+
+  it('starts at the clip start and shows track-relative position and duration', async () => {
+    const el = await startClips([clipTrack('t2', 'album', 30, 60)]);
+    expect(el.currentTime).toBe(30);
+    expect(usePlayer.getState().duration).toBe(30);
+    tick(el, 40);
+    expect(usePlayer.getState().position).toBe(10);
+  });
+
+  it('knows the clip duration before the file loads', async () => {
+    await engine.playQueue([clipTrack('t2', 'album', 30, 75)], 0);
+    expect(usePlayer.getState().duration).toBe(45);
+  });
+
+  it('seeks relative to the clip and clamps to it', async () => {
+    const el = await startClips([clipTrack('t2', 'album', 30, 60)]);
+    engine.seek(5);
+    expect(el.currentTime).toBe(35);
+    expect(usePlayer.getState().position).toBe(5);
+    engine.seek(500);
+    expect(el.currentTime).toBe(60);
+    expect(usePlayer.getState().position).toBe(30);
+    engine.seekBy(-10);
+    expect(el.currentTime).toBe(50);
+  });
+
+  it('a clip without end plays to the end of the file', async () => {
+    const el = await startClips([clipTrack('t3', 'album', 60)]);
+    expect(usePlayer.getState().duration).toBe(40);
+    tick(el, 99);
+    expect(usePlayer.getState().position).toBe(39);
+  });
+
+  it('keeps playing the same source into the next contiguous track of the file', async () => {
+    const el = await startClips([clipTrack('t1', 'album', 0, 30), clipTrack('t2', 'album', 30, 60), clipTrack('t3', 'album', 60)]);
+    const standby = engine.elements.find((e) => e !== el)!;
+    tick(el, 29.95);
+    expect(currentId()).toBe('t1');
+    expect(standby.getAttribute('src')).toBeNull(); // nothing to prepare: same file
+    tick(el, 30.1);
+    expect(currentId()).toBe('t2');
+    expect(engine.audio).toBe(el);
+    expect(el.paused).toBe(false);
+    expect(el.currentTime).toBeCloseTo(30.1);
+    expect(usePlayer.getState().position).toBeCloseTo(0.1);
+    expect(usePlayer.getState().duration).toBe(30);
+    tick(el, 60.2);
+    expect(currentId()).toBe('t3');
+    expect(usePlayer.getState().duration).toBe(40);
+  });
+
+  it('advances to a track of another file at the clip end', async () => {
+    const el = await startClips([clipTrack('t1', 'album', 0, 30), track('b')]);
+    const standby = engine.elements.find((e) => e !== el)!;
+    tick(el, 10); // 20 s left of the clip: prepare the next one
+    expect(standby.getAttribute('src')).toBe('http://server/stream/b');
+    tick(el, 29.8);
+    await flush();
+    expect(currentId()).toBe('b');
+    expect(engine.audio).toBe(standby);
+  });
+
+  it('advances at the clip end even when the next track is not ready', async () => {
+    const el = await startClips([clipTrack('t1', 'album', 0, 30), track('b')]);
+    (engine as unknown as { preparingFor: string | null }).preparingFor = usePlayer.getState().queue[1].qid;
+    tick(el, 29.9);
+    expect(currentId()).toBe('t1');
+    tick(el, 30.05);
+    await flush();
+    expect(currentId()).toBe('b');
+  });
+
+  it('stops at the end of the last clip of the queue', async () => {
+    const el = await startClips([clipTrack('t2', 'album', 30, 60)]);
+    tick(el, 60.1);
+    await flush();
+    expect(el.paused).toBe(true);
+    expect(el.currentTime).toBe(30);
+    expect(usePlayer.getState().status).toBe('paused');
+    expect(usePlayer.getState().position).toBe(0);
+  });
+
+  it('jumping to another track of the same file seeks in place', async () => {
+    const el = await startClips([clipTrack('t1', 'album', 0, 30), clipTrack('t2', 'album', 30, 60), clipTrack('t3', 'album', 60)]);
+    tick(el, 12);
+    await engine.playAt(2);
+    expect(currentId()).toBe('t3');
+    expect(engine.audio).toBe(el);
+    expect(el.currentTime).toBe(60);
+    expect(usePlayer.getState().position).toBe(0);
+    expect(usePlayer.getState().duration).toBe(40);
+  });
+
+  it('previous restarts the clip after 3 seconds, otherwise goes back', async () => {
+    const el = await startClips([clipTrack('t1', 'album', 0, 30), clipTrack('t2', 'album', 30, 60)], 1);
+    tick(el, 45);
+    await engine.previous();
+    expect(currentId()).toBe('t2');
+    expect(el.currentTime).toBe(30);
+    await engine.previous();
+    expect(currentId()).toBe('t1');
+    expect(el.currentTime).toBe(0);
+  });
+
+  it('repeat-one goes back to the clip start', async () => {
+    usePlayer.setState({ repeat: 'one' });
+    const el = await startClips([clipTrack('t2', 'album', 30, 60), clipTrack('t3', 'album', 60)]);
+    tick(el, 59.9);
+    expect(currentId()).toBe('t2');
+    expect(el.currentTime).toBe(30);
+  });
+
+  it('saves the position in track time', async () => {
+    const el = await startClips([clipTrack('t2', 'album', 30, 60)]);
+    tick(el, 42);
+    engine.pause();
+    expect(usePlayer.getState().savedPosition).toBe(12);
+  });
+});

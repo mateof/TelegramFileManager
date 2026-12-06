@@ -6,7 +6,12 @@
  * This module is imported from many places, so it stays tiny: the playback
  * engine and the viewers are loaded with `import()` on first use.
  */
+import type { PlayableBook } from './book';
 import { useViewer } from './viewerStore';
+
+export type { BookChapter, PlayableBook } from './book';
+export { formatLength } from './book';
+export { codeLanguageOf, documentFormatOf, documentViewerKind, type DocumentFormat } from './documentFormats';
 
 /** A playable audio item. URLs must be playable by an <audio> element (same-origin cookie auth). */
 export interface AudioTrack {
@@ -25,14 +30,24 @@ export interface AudioTrack {
   /** Local path when it comes from the server's local files. */
   localPath?: string;
   size?: number;
+  /** Duration of the whole file, when the listing knows it (Telegram audio details). */
   durationSeconds?: number;
+  /**
+   * Play only this slice of the file (a cue sheet track), in seconds of the
+   * file. `end` undefined/null = to the end of the file. The player shows and
+   * seeks positions relative to `start`.
+   */
+  clip?: { start: number; end?: number | null };
+  /** A track of an audiobook: the book and where the track starts on its timeline (ms). */
+  book?: { id: string; startMs: number };
 }
 
-/** Something to show in the viewer (image gallery, video player, PDF, text). */
+/** Something to show in the viewer (image gallery, video player, PDF, text, Word and Excel documents). */
 export interface ViewerItem {
   id: string;
   name: string;
-  kind: 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
+  /** `text`: plain text, code, Markdown, CSV; `document`: Word (.docx) and Excel (.xlsx). */
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'document' | 'other';
   /** Inline URL (Range-capable for video). */
   url: string;
   /** Optional transcoding URL for video formats the browser can't play natively. */
@@ -53,6 +68,16 @@ const loadEngine = () => import('./engine').then((m) => m.getEngine());
 export function playAudio(tracks: AudioTrack[], startIndex = 0): void {
   if (tracks.length === 0) return;
   void loadEngine().then((engine) => engine.playQueue(tracks, startIndex));
+}
+
+/**
+ * Play an audiobook from `positionMs` (book timeline): its tracks become the
+ * queue (no shuffle, no repeat, at the book speed) and the chapters go to the
+ * player. Progress is reported to the server while it plays.
+ */
+export function playBook(book: PlayableBook, tracks: AudioTrack[], positionMs: number, speed?: number | null): void {
+  if (tracks.length === 0) return;
+  void loadEngine().then((engine) => engine.playBook(book, tracks, positionMs, speed));
 }
 
 /** Add tracks after the current one ("play next") or at the end. */

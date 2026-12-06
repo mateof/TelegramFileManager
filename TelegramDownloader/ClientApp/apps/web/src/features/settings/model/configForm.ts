@@ -22,7 +22,8 @@ type ReadOnlyKeys =
   | 'mobileApiKey'
   | 'mobileApiKeySet'
   | 'webDavPasswordSet'
-  | 'libraryProviders';
+  | 'libraryProviders'
+  | 'audiobookProviders';
 
 /** Every value of the settings form. */
 export type FormValues = Omit<AppConfigDto, ReadOnlyKeys> & {
@@ -56,6 +57,7 @@ export function toFormValues(config: AppConfigDto): FormValues {
     mobileApiKeySet: _ks,
     webDavPasswordSet: _w,
     libraryProviders,
+    audiobookProviders: _a,
     ...rest
   } = config;
   return {
@@ -103,7 +105,7 @@ export function buildPatch(base: FormValues, draft: Draft): UpdateConfigRequest 
         .map((p) => (p.apiKey === null ? { id: p.id, enabled: p.enabled, priority: p.priority } : { id: p.id, enabled: p.enabled, priority: p.priority, apiKey: p.apiKey.trim() }));
       continue;
     }
-    if (key === 'libraryLanguage' || key === 'webDavUser') {
+    if (key === 'libraryLanguage' || key === 'webDavUser' || key === 'audiobookLanguage') {
       patch[key] = String(draft[key] ?? '').trim();
       continue;
     }
@@ -174,6 +176,13 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
       e.multiConnectionPartSizeKB = t('Choose one of the listed sizes');
     }
     range(e, 'multiConnectionBlockSizeMB', v.multiConnectionBlockSizeMB, 1, 16);
+  }
+  if (v.enableMultiConnectionUploads) range(e, 'uploadConnections', v.uploadConnections, 2, 8);
+  if (v.playbackMode === 'buffer' || v.audioPlaybackMode === 'buffer') {
+    range(e, 'playbackBufferSeconds', v.playbackBufferSeconds ?? 120, 10, 900);
+    range(e, 'playbackBufferMaxMB', v.playbackBufferMaxMB ?? 256, 16, 4096);
+  }
+  if (v.enableMultiConnectionDownloads || v.enableMultiConnectionUploads) {
     range(e, 'multiConnectionMinFileSizeMB', v.multiConnectionMinFileSizeMB, 1, 1024);
   }
   range(e, 'maxPreloadFileSizeInMb', v.maxPreloadFileSizeInMb, 0, 10_000);

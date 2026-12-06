@@ -158,8 +158,7 @@ export type ActionPlacement = 'toolbar' | 'context' | 'details' | 'selection';
 /**
  * App-specific extra actions shown in the toolbar, context menu, details panel
  * and selection bar (in TFM: download to server, preload, STRM, media URL,
- * share, open in Telegram, add to playlist...). Equivalent to the `Can*` flags
- * + events of the Blazor MobileFileManager.
+ * share, open in Telegram, add to playlist...).
  */
 export interface FileAction {
   id: string;
@@ -199,3 +198,13 @@ export interface FileActionContext {
 }
 
 export type ViewMode = 'list' | 'grid' | 'details';
+
+/** Extra details the app shows for an entry of the listing (music tags, badges...). */
+export interface EntryDescription {
+  /** Secondary text (e.g. "Artist – Title"), shown before the size and the date. */
+  subtitle?: string;
+  /** Short facts shown right after the subtitle (e.g. a duration). */
+  meta?: string[];
+  /** Small badge next to the name (e.g. "CUE"). */
+  badge?: string;
+}

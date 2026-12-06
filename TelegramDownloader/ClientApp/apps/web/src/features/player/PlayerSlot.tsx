@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { CueSheetSlot } from '@/features/files/cue/CueSheetSlot';
 import { PlaylistPickerSlot } from '@/features/playlists/PlaylistPickerSlot';
 import { selectHasQueue, usePlayer } from './store';
 import { useViewer } from './viewerStore';
@@ -43,6 +44,7 @@ export function PlayerSlot() {
         </Suspense>
       )}
       <PlaylistPickerSlot />
+      <CueSheetSlot />
     </>
   );
 }

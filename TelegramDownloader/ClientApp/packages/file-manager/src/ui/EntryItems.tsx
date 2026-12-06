@@ -2,7 +2,7 @@ import { Checkbox, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, I
 import { MoreVertical } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { entryMediaKind } from '../core/media';
-import type { FileEntry } from '../types';
+import type { EntryDescription, FileEntry } from '../types';
 import { ActionMenuItems } from './ActionMenu';
 import { useFileManagerUi } from './context';
 import { EntryThumb } from './FileIcon';
@@ -33,6 +33,20 @@ function itemClasses(s: ReturnType<typeof useItemState>) {
   );
 }
 
+/**
+ * The menu is portalled out of the item in the DOM, but React still bubbles
+ * its events through the item: without this, the tap that picks an action
+ * also reached the item, which opened the file (a video started playing)
+ * on touch screens, or changed the selection with a mouse.
+ */
+const keepInMenu = {
+  onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onDoubleClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onPointerDown: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onPointerUp: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onContextMenu: (e: { stopPropagation(): void }) => e.stopPropagation()
+};
+
 /** "More" button of an item (always visible on touch, on hover with a mouse). */
 export function EntryMoreButton({ entry, className }: { entry: FileEntry; className?: string }) {
   const { fm, strings, isMobile } = useFileManagerUi();
@@ -51,7 +65,7 @@ export function EntryMoreButton({ entry, className }: { entry: FileEntry; classN
           <MoreVertical />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="end" className="min-w-52" onCloseAutoFocus={(e) => e.preventDefault()} {...keepInMenu}>
         <ActionMenuItems menu="dropdown" entries={targets} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -77,24 +91,36 @@ function SelectBox({ entry, visible }: { entry: FileEntry; visible: boolean }) {
   );
 }
 
-function EntryName({ entry, showLocation }: { entry: FileEntry; showLocation?: boolean }) {
+function EntryName({ entry, showLocation, badge }: { entry: FileEntry; showLocation?: boolean; badge?: string }) {
   const s = useItemState(entry);
   if (s.editing) return <RenameField entry={entry} />;
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate text-sm font-medium text-fg" title={entry.name}>
-        {entry.name}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-sm font-medium text-fg" title={entry.name}>
+          {entry.name}
+        </span>
+        {badge && (
+          <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] font-semibold uppercase leading-none tracking-wide text-fg-muted">
+            {badge}
+          </span>
+        )}
       </span>
       {showLocation && <span className="truncate text-xs text-fg-subtle">{entry.parentPath}</span>}
     </span>
   );
 }
 
-function metaLine(entry: FileEntry, strings: ReturnType<typeof useFileManagerUi>['strings'], locale?: string) {
+/** Subtitle and facts of an app description, as one line. */
+function descriptionLine(d: EntryDescription | undefined): string {
+  return d ? [d.subtitle, ...(d.meta ?? [])].filter(Boolean).join(' · ') : '';
+}
+
+function metaLine(entry: FileEntry, strings: ReturnType<typeof useFileManagerUi>['strings'], locale?: string, d?: EntryDescription) {
   if (entry.kind === 'folder') {
     return entry.childCount !== undefined ? (entry.childCount === 1 ? strings.items_one : fmt(strings.items, { count: entry.childCount })) : strings.folder;
   }
-  return [formatBytes(entry.size), formatDate(entry.modifiedAt, locale)].filter(Boolean).join(' · ');
+  return [descriptionLine(d), formatBytes(entry.size), formatDate(entry.modifiedAt, locale)].filter(Boolean).join(' · ');
 }
 
 export interface RowProps {
@@ -110,13 +136,16 @@ export function DetailsRow({ entry, style, showLocation }: RowProps) {
   const s = useItemState(entry);
   const props = useEntryInteractions(entry);
   const thumb = ui.thumbnails ? fm.provider.thumbnailUrl?.(entry) : undefined;
+  const d = ui.describe(entry);
+  const extra = showLocation ? '' : descriptionLine(d);
   return (
     <div {...props} style={style} className={cn(itemClasses(s), 'flex items-center gap-3 rounded-lg px-2.5')}>
       <SelectBox entry={entry} visible={isMobile ? fm.selection.selectionMode : fm.selection.entries.length > 1} />
       <EntryThumb entry={entry} url={thumb} size="sm" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <EntryName entry={entry} showLocation={showLocation} />
-        <span className="truncate text-xs text-fg-subtle md:hidden">{metaLine(entry, strings, locale)}</span>
+        <EntryName entry={entry} showLocation={showLocation} badge={d?.badge} />
+        <span className="truncate text-xs text-fg-subtle md:hidden">{metaLine(entry, strings, locale, d)}</span>
+        {extra && <span className="hidden truncate text-xs text-fg-subtle md:block">{extra}</span>}
       </div>
       <span className="hidden w-24 shrink-0 text-right text-xs tabular-nums text-fg-muted md:block">
         {entry.kind === 'file' ? formatBytes(entry.size) : ''}
@@ -137,13 +166,14 @@ export function ListRow({ entry, style, showLocation }: RowProps) {
   const s = useItemState(entry);
   const props = useEntryInteractions(entry);
   const thumb = ui.thumbnails ? fm.provider.thumbnailUrl?.(entry) : undefined;
+  const d = ui.describe(entry);
   return (
     <div {...props} style={style} className={cn(itemClasses(s), 'flex items-center gap-3 rounded-xl px-2.5')}>
       <SelectBox entry={entry} visible={isMobile ? fm.selection.selectionMode : fm.selection.entries.length > 1} />
       <EntryThumb entry={entry} url={thumb} size="md" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <EntryName entry={entry} showLocation={showLocation} />
-        <span className="truncate text-xs text-fg-subtle">{metaLine(entry, strings, locale)}</span>
+        <EntryName entry={entry} showLocation={showLocation} badge={d?.badge} />
+        <span className="truncate text-xs text-fg-subtle">{metaLine(entry, strings, locale, d)}</span>
       </div>
       <EntryMoreButton entry={entry} />
     </div>
@@ -158,6 +188,7 @@ export function GridCard({ entry, style }: RowProps) {
   const props = useEntryInteractions(entry);
   const thumb = fm.provider.thumbnailUrl?.(entry);
   const kind = entryMediaKind(entry);
+  const d = ui.describe(entry);
   return (
     <div
       {...props}
@@ -187,8 +218,8 @@ export function GridCard({ entry, style }: RowProps) {
         </span>
       </div>
       <div className="min-w-0 px-0.5">
-        <EntryName entry={entry} />
-        <span className="block truncate text-xs text-fg-subtle">{metaLine(entry, strings, locale)}</span>
+        <EntryName entry={entry} badge={d?.badge} />
+        <span className="block truncate text-xs text-fg-subtle">{metaLine(entry, strings, locale, d)}</span>
       </div>
     </div>
   );

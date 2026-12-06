@@ -9,8 +9,9 @@ import type {
   LocalRenameRequest,
   UploadFileOptions
 } from '../types/files';
-import type { DirectorySizeModel, LocalPathQuery, LocalSizeQuery } from '../types/local';
+import type { DirectorySizeModel, LocalPathQuery, LocalSizeQuery, TempFolderSummaryDto } from '../types/local';
 import type { TransferAcceptedDto } from '../types/transfers';
+import type { ApiCueSheetDto } from '../types/audio';
 import { browseFolder, uploadForm } from './files';
 
 const BASE = '/api/v1/local';
@@ -25,6 +26,8 @@ export function createLocalApi(http: HttpClient) {
     /** GET /api/v1/local/size?path=: size and per extension breakdown of a folder tree (can be slow). */
     size: (query: LocalSizeQuery = {}, signal?: AbortSignal) =>
       http.get<DirectorySizeModel>(`${BASE}/size`, { query: { ...query }, signal }),
+    /** GET /api/v1/local/cue?path=: a local `.cue` sheet with its tracks matched to the audio files next to it (capability `files.cue`). */
+    cue: (query: LocalPathQuery, signal?: AbortSignal) => http.get<ApiCueSheetDto>(`${BASE}/cue`, { query: { ...query }, signal }),
     /** POST /api/v1/local/folders (201) */
     createFolder: (body: LocalCreateFolderRequest) => http.post<ApiFileDto>(`${BASE}/folders`, body),
     /** POST /api/v1/local/rename */
@@ -42,6 +45,8 @@ export function createLocalApi(http: HttpClient) {
     move: (body: LocalCopyMoveRequest) => http.post<TransferAcceptedDto>(`${BASE}/move`, body),
     /** GET /api/v1/local/download?path=&disposition=inline: URL to view a local file in the browser. */
     inlineUrl: (path: string) => http.url(`${BASE}/download`, { path, disposition: 'inline' }),
+    /** GET /api/v1/local/temp/summary: what the temporary folder holds, by section. */
+    tempSummary: (signal?: AbortSignal) => http.get<TempFolderSummaryDto>(`${BASE}/temp/summary`, { signal }),
     /** POST /api/v1/local/cache/clear: empties the streaming/temporary cache. */
     clearCache: () => http.post<void>(`${BASE}/cache/clear`)
   };

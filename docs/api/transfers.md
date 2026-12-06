@@ -48,9 +48,33 @@ Shared by REST and the hub:
   "executedItems": null,
   "isUpload": null,
   "fromPath": null,
-  "toPath": null
+  "toPath": null,
+  "bytesPerSecond": 2097152,  // current speed (last ~5 s), not the average since the start
+  "secondsLeft": 2,           // at the current speed; null when it is not moving
+  "connections": 4,           // connections it uses now (null until it starts)
+  "connectionsReason": "multi", // multi | disabled | too-small | unavailable | fallback | not-supported
+  "taskId": null,             // set on the files a folder upload is still going to send
+  "pendingItems": null,       // batch tasks: files still waiting in this run
+  "pendingBytes": null,
+  "bufferAheadBytes": null,   // memory buffer of a playback: bytes held ahead of the player
+  "bufferAheadSeconds": null  // and the seconds of media they are
 }
 ```
+
+- `connectionsReason` tells why a transfer uses one connection: the
+  multi-connection mode is off (`disabled`), the file is below
+  `multiConnectionMinFileSizeMB` (`too-small`), the extra connections could not
+  be opened (`unavailable`), it failed with several and went on with one
+  (`fallback`), or it cannot be split (`not-supported`: a photo, a target that
+  is not a file).
+- A running folder upload lists the files it is still going to send in
+  `queuedUploads` (at most 200 per snapshot, in order), with `taskId` set and
+  `state: "Pending"`. Files the channel already has are not listed. They are not
+  transfers yet: no action applies to them (cancel the task instead). The task
+  itself carries the full count in `pendingItems` / `pendingBytes`, and
+  `summary.queuedUploads` counts them.
+- For a running task, `transmitted` includes what the files being sent already
+  sent, and `bytesPerSecond` / `secondsLeft` are the ones of those files.
 
 ## Reading state (no session required)
 

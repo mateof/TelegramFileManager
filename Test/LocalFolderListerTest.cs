@@ -1,15 +1,10 @@
-using Ej2 = Syncfusion.EJ2.FileManager.Base;
-using Syncfusion.EJ2.FileManager.PhysicalFileProvider;
-using TelegramDownloader.Models.FileSystem;
 using TelegramDownloader.Services.Upload;
 
 namespace Test
 {
     /// <summary>
-    /// <see cref="LocalFolderLister"/> replaces the EJ2 PhysicalFileProvider the
-    /// folder upload used to list local folders with. On a real folder tree it
-    /// must give exactly what the old code gave: the provider's listing, minus
-    /// the <c>@eaDir</c> folders, projected the way the service projected it.
+    /// <see cref="LocalFolderLister"/> lists the local folders of the folder
+    /// upload: folders first, hidden items and <c>@eaDir</c> folders skipped.
     /// </summary>
     public class LocalFolderListerTest
     {
@@ -50,59 +45,6 @@ namespace Test
         public void TearDown()
         {
             try { Directory.Delete(Path.GetDirectoryName(_root)!, true); } catch { /* best effort */ }
-        }
-
-        /// <summary>What FileService.ListLocalFolderForUpload returned before the change.</summary>
-        private List<FsEntry> Legacy(string path)
-        {
-            var operation = new PhysicalFileProvider();
-            operation.RootFolder(_root);
-            var files = operation.GetFiles(path, false);
-            var result = new List<FsEntry>();
-            foreach (Ej2.FileManagerDirectoryContent f in files.Files)
-            {
-                if (!f.IsFile && f.Name == "@eaDir") continue;
-                // The projection of the former converToFMD (Type was not copied).
-                result.Add(new FsEntry
-                {
-                    Name = f.Name,
-                    Path = f.Path,
-                    FilterPath = f.FilterPath,
-                    HasChild = f.HasChild,
-                    CaseSensitive = f.CaseSensitive,
-                    DateCreated = f.DateCreated,
-                    DateModified = f.DateModified,
-                    FilterId = f.FilterId,
-                    IsFile = f.IsFile,
-                    ParentId = f.ParentId,
-                    PreviousName = f.PreviousName,
-                    ShowHiddenItems = f.ShowHiddenItems,
-                    Size = f.Size
-                });
-            }
-            return result;
-        }
-
-        private static object Key(FsEntry e) => new
-        {
-            e.Name, e.Path, e.FilterPath, e.HasChild, e.CaseSensitive, Created = e.DateCreated.Ticks, Modified = e.DateModified.Ticks,
-            e.FilterId, e.IsFile, e.ParentId, e.PreviousName, e.ShowHiddenItems, e.Size, e.Type, e.Id
-        };
-
-        [TestCase("/")]
-        [TestCase("/music/")]
-        [TestCase("/music/rock/")]
-        [TestCase("/empty/")]
-        public void ListsLikeThePhysicalFileProvider(string path)
-        {
-            // Warm-up: NTFS refreshes the folder timestamps cached in the parent's
-            // index once a child folder has been opened, so the very first
-            // listing after the fixture is written can see slightly older times.
-            Legacy(path);
-            var expected = Legacy(path);
-            var actual = LocalFolderLister.ListForUpload(_root, path);
-
-            Assert.That(actual.Select(Key), Is.EqualTo(expected.Select(Key)));
         }
 
         [Test]

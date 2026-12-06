@@ -1,16 +1,21 @@
 import { cn, IconButton, Sheet, SheetContent } from '@tfm/ui';
-import { ChevronUp, ListMusic, Maximize2, SkipForward } from 'lucide-react';
+import { ChevronUp, ListMusic, Maximize2, RotateCw, SkipForward } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { t } from '@/i18n';
 import '../player.css';
-import { getEngine } from '../engine';
+import { BOOK_SKIP_FORWARD_SECONDS, getEngine } from '../engine';
 import { formatTime } from '../format';
 import { usePlayer } from '../store';
 import { Artwork } from './Artwork';
+import { BookmarkButton, BookSeek, BookTransport, SpeedMenu } from './BookControls';
+import { useBookNow } from './useBookNow';
 import { PlayerMoreMenu, PlayPauseButton, SleepTimerMenu, Transport, VolumeControl } from './Controls';
+import { FavoriteButton } from './FavoriteButton';
 import { QueuePanel } from './QueuePanel';
 import { SeekBar } from './SeekBar';
 import { useNowPlaying, useSyncMediaSession } from './useNowPlaying';
+import { useBookSync } from './useBookSync';
+import { usePlayerSync } from './usePlayerSync';
 import { usePlayerShortcuts } from './usePlayerShortcuts';
 
 const ExpandedPlayer = lazy(() => import('./ExpandedPlayer'));
@@ -47,7 +52,11 @@ function MiniProgress() {
 export default function PlayerBar() {
   usePlayerShortcuts();
   useSyncMediaSession();
-  const { track, title, subtitle, cover } = useNowPlaying();
+  const { track, title, subtitle, cover, meta } = useNowPlaying();
+  const tags = { title: meta?.title, artist: meta?.artist, album: meta?.album };
+  usePlayerSync({ ...tags, qid: track?.qid });
+  useBookSync();
+  const book = useBookNow();
   const expanded = usePlayer((s) => s.expanded);
   const queueOpen = usePlayer((s) => s.queueOpen);
   const status = usePlayer((s) => s.status);
@@ -76,14 +85,34 @@ export default function PlayerBar() {
               </button>
               <p className="truncate text-xs text-fg-muted">{sub}</p>
             </div>
+            <FavoriteButton track={track} tags={tags} size="sm" className="shrink-0" />
           </div>
           <div className="flex min-w-0 flex-col items-center gap-1">
-            <Transport />
-            <Times />
+            {book ? (
+              <>
+                <BookTransport />
+                <div className="w-full">
+                  <BookSeek now={book} size="sm" />
+                </div>
+              </>
+            ) : (
+              <>
+                <Transport />
+                <Times />
+              </>
+            )}
           </div>
           <div className="flex min-w-0 items-center justify-end gap-1">
-            <SleepTimerMenu />
-            <IconButton label={t('Queue')} size="sm" aria-pressed={queueOpen} onClick={() => setQueueOpen(!queueOpen)} className={cn(queueOpen && 'text-accent-400')}>
+            {book && <SpeedMenu />}
+            {book && <BookmarkButton size="sm" />}
+            <SleepTimerMenu book={!!book} />
+            <IconButton
+              label={book ? t('Chapters') : t('Queue')}
+              size="sm"
+              aria-pressed={queueOpen}
+              onClick={() => (book ? expand() : setQueueOpen(!queueOpen))}
+              className={cn(queueOpen && 'text-accent-400')}
+            >
               <ListMusic />
             </IconButton>
             <VolumeControl className="hidden lg:flex" />
@@ -105,9 +134,15 @@ export default function PlayerBar() {
               </span>
             </button>
             <PlayPauseButton />
-            <IconButton label={t('Next')} onClick={() => void getEngine().next()}>
-              <SkipForward className="fill-current" />
-            </IconButton>
+            {book ? (
+              <IconButton label={t('Forward {count} seconds', { count: BOOK_SKIP_FORWARD_SECONDS })} onClick={() => getEngine().seekBy(BOOK_SKIP_FORWARD_SECONDS)}>
+                <RotateCw />
+              </IconButton>
+            ) : (
+              <IconButton label={t('Next')} onClick={() => void getEngine().next()}>
+                <SkipForward className="fill-current" />
+              </IconButton>
+            )}
             <MiniProgress />
           </div>
         </div>

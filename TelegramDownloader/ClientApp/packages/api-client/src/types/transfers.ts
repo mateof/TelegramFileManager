@@ -68,7 +68,33 @@ export interface TransferDto {
   isUpload: boolean | null;
   fromPath: string | null;
   toPath: string | null;
+  /** Current speed (bytes/s over the last seconds, not the average since the start). Absent on older servers. */
+  bytesPerSecond?: number | null;
+  /** Seconds left at the current speed, while it runs and moves. Absent on older servers. */
+  secondsLeft?: number | null;
+  /** Connections the transfer uses right now (null until it starts transferring). */
+  connections?: number | null;
+  /** Why it uses those connections. */
+  connectionsReason?: TransferConnectionsReason | (string & {}) | null;
+  /** On the files a folder upload is still going to send: the id of that task. No action applies to them. */
+  taskId?: string | null;
+  /** Batch tasks: files still waiting to be sent in this run. */
+  pendingItems?: number | null;
+  /** Batch tasks: bytes of those files. */
+  pendingBytes?: number | null;
+  /** Memory buffer of a playback: bytes it holds ahead of the player. */
+  bufferAheadBytes?: number | null;
+  /** Memory buffer of a playback: seconds of media it holds ahead of the player. */
+  bufferAheadSeconds?: number | null;
 }
+
+/**
+ * `multi`: several connections share it · `disabled`: the mode is off ·
+ * `too-small`: below the minimum size · `unavailable`: the extra connections
+ * could not be opened · `fallback`: it failed with several and went on with
+ * one · `not-supported`: this kind of transfer cannot be split.
+ */
+export type TransferConnectionsReason = 'multi' | 'disabled' | 'too-small' | 'unavailable' | 'fallback' | 'not-supported';
 
 /** Aggregate view of everything in flight. Payload of the `TransfersSnapshot` hub message and of `GET /api/v1/transfers`. */
 export interface TransfersSnapshotDto {
@@ -130,6 +156,12 @@ export interface StartDownloadRequest {
   targetPath?: string | null;
   /** Set when downloading from a shared collection instead of an owned channel. */
   sharedCollectionId?: string | null;
+  /** Extract the archives when their download finishes (capability `transfers.autoExtract`). */
+  extractArchives?: boolean;
+  /** With `extractArchives`: delete each archive (every volume) after a complete extraction. */
+  deleteArchivesAfterExtract?: boolean;
+  /** With `extractArchives`: password of protected archives (kept in memory by the server). */
+  archivePassword?: string | null;
 }
 
 /** Body of `POST /api/v1/transfers/uploads`. */
@@ -161,6 +193,12 @@ export interface DownloadMessagesRequest {
   messageIds: number[];
   /** Destination folder relative to the server local root. */
   targetPath?: string | null;
+  /** Extract the archives when their download finishes (capability `transfers.autoExtract`). */
+  extractArchives?: boolean;
+  /** With `extractArchives`: delete each archive (every volume) after a complete extraction. */
+  deleteArchivesAfterExtract?: boolean;
+  /** With `extractArchives`: password of protected archives (kept in memory by the server). */
+  archivePassword?: string | null;
 }
 
 /** Result returned when a transfer batch has been queued. */

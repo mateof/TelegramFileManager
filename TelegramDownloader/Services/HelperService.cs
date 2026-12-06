@@ -1,5 +1,4 @@
 ﻿using TelegramDownloader.Models;
-using TelegramDownloader.Pages;
 
 namespace TelegramDownloader.Services
 {
@@ -141,6 +140,7 @@ namespace TelegramDownloader.Services
             ".ogg",
             ".wma",
             ".m4a",
+            ".m4b",   // audiobook
             ".aiff",
             ".alac",
             ".pcm",

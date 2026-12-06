@@ -3,9 +3,12 @@ import { createAuthApi } from './modules/auth';
 import { createChannelsApi } from './modules/channels';
 import { createConfigApi } from './modules/config';
 import { createDeleteOperationsApi } from './modules/deleteOperations';
+import { createArchivesApi } from './modules/archives';
+import { createAudiobooksApi } from './modules/audiobooks';
 import { createFilesApi } from './modules/files';
 import { createLibraryApi } from './modules/library';
 import { createLocalApi } from './modules/local';
+import { createPlayerApi } from './modules/player';
 import { createPlaylistsApi } from './modules/playlists';
 import { createSearchApi } from './modules/search';
 import { createSharesApi } from './modules/shares';
@@ -32,7 +35,10 @@ export function createApiClient(options: HttpClientOptions = {}) {
     transfers: createTransfersApi(http),
     local: createLocalApi(http),
     deleteOperations: createDeleteOperationsApi(http),
+    archives: createArchivesApi(http),
+    audiobooks: createAudiobooksApi(http),
     playlists: createPlaylistsApi(http),
+    player: createPlayerApi(http),
     shares: createSharesApi(http),
     config: createConfigApi(http),
     system: createSystemApi(http),

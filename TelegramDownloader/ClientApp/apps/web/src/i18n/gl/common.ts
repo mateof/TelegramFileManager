@@ -24,11 +24,7 @@ const common: Record<string, string> = {
   'A new version is available': 'Hai unha versión nova',
   'Something went wrong': 'Algo foi mal',
   'Reload the page to get the latest version.': 'Recarga a páxina para obter a última versión.',
-  'Open the classic interface': 'Abrir a interface clásica',
-  'Cannot reach the server': 'Non se pode conectar co servidor',
-  'Coming soon': 'Proximamente',
-  'This section is being built': 'Esta sección está en construción',
-  'Use the classic interface meanwhile.': 'Mentres tanto, usa a interface clásica.'
+  'Cannot reach the server': 'Non se pode conectar co servidor'
 };
 
 export default common;

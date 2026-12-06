@@ -40,7 +40,10 @@ namespace TelegramDownloader.Services.Library
 
         private static readonly HashSet<string> AllowedHosts = new(StringComparer.OrdinalIgnoreCase)
         {
-            "image.tmdb.org", "m.media-amazon.com", "ia.media-imdb.com", "images-na.ssl-images-amazon.com", "artworks.thetvdb.com"
+            "image.tmdb.org", "m.media-amazon.com", "ia.media-imdb.com", "images-na.ssl-images-amazon.com", "artworks.thetvdb.com",
+            // Audiobook covers: iTunes, Google Books, Open Library (Audible uses m.media-amazon.com)
+            "is1-ssl.mzstatic.com", "is2-ssl.mzstatic.com", "is3-ssl.mzstatic.com", "is4-ssl.mzstatic.com", "is5-ssl.mzstatic.com",
+            "books.google.com", "books.googleusercontent.com", "covers.openlibrary.org"
         };
 
         /// <summary>Extensions an image may be stored with, the usual one first.</summary>

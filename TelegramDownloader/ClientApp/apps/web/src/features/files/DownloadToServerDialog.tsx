@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
+import { AutoExtractFields } from './archives/AutoExtractFields';
+import { autoExtractBody, NO_AUTO_EXTRACT } from './archives/autoExtractOptions';
 import { FolderBrowser } from './FolderBrowser';
 import { createLocalFolder, listLocalFolders, localRel } from './local';
 
@@ -22,6 +24,7 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
   const [mode, setMode] = useState<'structure' | 'folder'>('folder');
   const [path, setPath] = useState('/');
   const [busy, setBusy] = useState(false);
+  const [autoExtract, setAutoExtract] = useState(NO_AUTO_EXTRACT);
 
   const submit = async () => {
     if (!request) return;
@@ -31,12 +34,14 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
         channelId: request.channelId,
         fileIds: request.fileIds,
         targetPath: mode === 'structure' ? null : localRel(path),
-        sharedCollectionId: request.collectionId ?? null
+        sharedCollectionId: request.collectionId ?? null,
+        ...autoExtractBody(autoExtract)
       });
       toast.success(t('{count} downloads queued', { count: res.accepted }), {
         description: res.skipped.length ? t('{count} could not be resolved', { count: res.skipped.length }) : undefined,
         action: { label: t('Transfers'), onClick: () => navigate('/transfers') }
       });
+      setAutoExtract(NO_AUTO_EXTRACT);
       onClose();
     } catch (error) {
       toast.error(t('Could not start the download'), { description: errorMessage(error) });
@@ -87,6 +92,7 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
               {t('Destination')}: <span className="font-medium text-fg">/{localRel(path)}</span>
             </p>
           )}
+          <AutoExtractFields value={autoExtract} onChange={setAutoExtract} />
         </div>
       </DialogContent>
     </Dialog>

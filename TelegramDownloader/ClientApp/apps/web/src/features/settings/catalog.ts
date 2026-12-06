@@ -1,5 +1,6 @@
 import {
   ArrowDownUp,
+  BookAudio,
   Bell,
   Cable,
   Clapperboard,
@@ -36,6 +37,7 @@ export type SectionId =
   | 'apps'
   | 'webdav'
   | 'library'
+  | 'audiobooks'
   | 'appearance'
   | 'about';
 
@@ -49,7 +51,7 @@ export interface SectionDef {
 
 export function sections(): SectionDef[] {
   return [
-    { id: 'general', title: t('General & transfers'), description: t('Default interface, simultaneous downloads, parallel chunks and logging.'), icon: ArrowDownUp, group: 'server' },
+    { id: 'general', title: t('General & transfers'), description: t('Simultaneous downloads, parallel chunks and logging.'), icon: ArrowDownUp, group: 'server' },
     { id: 'connections', title: t('Multi-connection & preload'), description: t('Faster downloads of large files and preloading of small ones.'), icon: Cable, group: 'server' },
     { id: 'streaming', title: t('Streaming'), description: t('STRM playback mode and video transcoding.'), icon: Radio, group: 'server' },
     { id: 'uploads', title: t('Uploads'), description: t('Splitting of large files, captions and hash checks.'), icon: HardDriveUpload, group: 'server' },
@@ -58,6 +60,7 @@ export function sections(): SectionDef[] {
     { id: 'channels', title: t('Channels'), description: t('Refresh of own channels, images and hidden channels.'), icon: FolderTree, group: 'server' },
     { id: 'tasks', title: t('Tasks & auto-resume'), description: t('Keep transfers across restarts.'), icon: ListRestart, group: 'server' },
     { id: 'library', title: t('Media library'), description: t('Movies and series: providers, channels, folder rules and scans.'), icon: Clapperboard, group: 'server' },
+    { id: 'audiobooks', title: t('Audiobooks'), description: t('Audiobooks in your channels: sources, language and scans.'), icon: BookAudio, group: 'server' },
     { id: 'security', title: t('Web security'), description: t('Password of the web interface, passkeys and the local network rule.'), icon: ShieldCheck, group: 'access' },
     { id: 'apps', title: t('Apps & API'), description: t('API key for TFM Player, Android and Android TV.'), icon: Smartphone, group: 'access' },
     { id: 'webdav', title: t('WebDAV'), description: t('Credentials of the native WebDAV share.'), icon: Network, group: 'access' },
@@ -92,13 +95,6 @@ export interface SettingDef {
 export function settingDefs(): SettingDef[] {
   return [
     // general
-    {
-      id: 'defaultWebUi',
-      section: 'general',
-      label: t('Open the new interface by default'),
-      description: t('When on, the server address (/) redirects to this interface (/app/). Open /?ui=classic to keep the classic interface in that browser.'),
-      keywords: 'blazor classic ui redirect'
-    },
     { id: 'maxSimultaneousDownloads', section: 'general', label: t('Max. simultaneous downloads'), description: t('Number of files that can be downloaded at the same time (1-3).') },
     {
       id: 'parallelTransfers',
@@ -115,7 +111,7 @@ export function settingDefs(): SettingDef[] {
       id: 'enableMultiConnectionDownloads',
       section: 'connections',
       label: t('Multi-connection downloads'),
-      description: t('Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. The extra connections share your session authorization, so nothing new appears in your Telegram device list.'),
+      description: t('Download large files using several parallel connections, like Telegram Desktop does. Telegram limits the speed per connection (~5-6 MB/s), so this is the way to go faster. Also used when a download is resumed and to read ahead while streaming. The extra connections share your session authorization, so nothing new appears in your Telegram device list.'),
       hint: t('Default: disabled · Recommended: enabled for large files on fast lines')
     },
     { id: 'downloadConnections', section: 'connections', label: t('Download connections'), description: t('Number of parallel connections used per file download (2-8).'), hint: t('App default: 4 · Recommended: 4-8 (Telegram Desktop uses up to 8)') },
@@ -127,11 +123,49 @@ export function settingDefs(): SettingDef[] {
       description: t('Work unit assigned to each connection (1-16 MB). All the chunks of a block are requested in parallel on the same connection, so block ÷ chunk = requests in flight per connection.'),
       hint: t('App default: 4 MB (4 chunks of 1024 KB in flight) · Recommended: 4-8 MB')
     },
-    { id: 'multiConnectionMinFileSizeMB', section: 'connections', label: t('Min. file size'), description: t('Smaller files use the normal single-connection download (the setup is not worth it for small files).'), hint: t('App default and recommended: 32 MB') },
+    {
+      id: 'enableMultiConnectionUploads',
+      section: 'connections',
+      label: t('Multi-connection uploads'),
+      description: t('Send large files through several parallel connections (the same ones as the multi-connection downloads). Each connection keeps as many parts in flight as the parallel chunk transfers setting. If Telegram refuses a file sent this way, uploads go on with one connection until the next restart.'),
+      hint: t('Default: disabled')
+    },
+    { id: 'uploadConnections', section: 'connections', label: t('Upload connections'), description: t('Number of parallel connections used per file upload (2-8).'), hint: t('App default: 4 · Recommended: 4-8') },
+    { id: 'multiConnectionMinFileSizeMB', section: 'connections', label: t('Min. file size'), description: t('Smaller files use one connection (the setup is not worth it for small files). Applies to downloads and uploads.'), hint: t('App default and recommended: 32 MB') },
     { id: 'maxPreloadFileSizeInMb', section: 'connections', label: t('Max. preload file size'), description: t('Files smaller than this are downloaded entirely before playing. Improves playback of small files.') },
 
     // streaming
     { id: 'strmStreamingMode', section: 'streaming', label: t('Streaming mode (STRM / Emby / Kodi)'), description: t('How exported .strm files play media from Telegram. Applies to newly exported STRM files and to playback through the streaming endpoints. Files smaller than the max. preload size are always fully preloaded.'), keywords: 'emby kodi jellyfin strm cache' },
+    {
+      id: 'playbackMode',
+      section: 'streaming',
+      label: t('When playing video'),
+      description: t('How the players get the video they play (and the audio, when it is set like the video). Files already complete in the disk cache are always played from it.'),
+      keywords: 'cache memory disk ram space buffer'
+    },
+    {
+      id: 'audioPlaybackMode',
+      section: 'streaming',
+      label: t('When playing audio'),
+      description: t('Music, audiobooks and voice notes, in the web, Android and TFM Audio. Music is played again often and is small: the disk cache usually pays off for it. Formats browsers do not play (wma, aiff...) are transcoded while they play when the audio is not on the disk cache; that playback cannot seek.'),
+      keywords: 'cache memory disk ram music audiobook tfm audio'
+    },
+    {
+      id: 'playbackBufferSeconds',
+      section: 'streaming',
+      label: t('Seconds ahead'),
+      description: t('How much of the media each playback keeps downloaded ahead of the player (10-900 s). Converted to MB from the duration and size of the file.'),
+      hint: t('Default: 120 s'),
+      keywords: 'buffer memory'
+    },
+    {
+      id: 'playbackBufferMaxMB',
+      section: 'streaming',
+      label: t('Memory for the buffers'),
+      description: t('Most memory all the playbacks may use together (16-4096 MB). With several playbacks at once it is shared between them.'),
+      hint: t('Default: 256 MB'),
+      keywords: 'buffer memory ram'
+    },
     { id: 'enableVideoTranscoding', section: 'streaming', label: t('Video transcoding'), description: t('Real-time transcoding to play video formats the browser cannot play (mkv, avi, wmv...) in the web player. Needs FFmpeg.'), keywords: 'ffmpeg mkv avi' },
 
     // uploads
@@ -191,6 +225,19 @@ export function settingDefs(): SettingDef[] {
     { id: 'libraryChannels', section: 'library', label: t('Channels to scan'), description: t('Which indexed channels the library looks at: every channel with an index, or only the ones you pick.'), keywords: 'include exclude' },
     { id: 'libraryFolderRules', section: 'library', label: t('Folder rules'), description: t('Tell the scan what a folder holds when a channel mixes content: series, movies or ignore (extras, trailers). A rule covers every subfolder; the most specific path wins and / is the whole channel. Folders simply named Series, Películas, Cine, Movies… are recognised without a rule. Manual fixes are never undone by a rule.') },
     { id: 'libraryScan', section: 'library', label: t('Library scan'), keywords: 'rescan identify' },
+
+    // audiobooks
+    {
+      id: 'audiobooksEnabled',
+      section: 'audiobooks',
+      label: t('Enable audiobooks'),
+      description: t('Find audiobooks among the audio files of the library channels: folders under an Audiolibros / Audiobooks folder (or a folder rule of kind Audiobooks) and every .m4b file. They are identified with the book sources below and their listening progress is kept for every device.')
+    },
+    { id: 'audiobookAutoScan', section: 'audiobooks', label: t('Scan after a channel refresh'), description: t('When a channel index is refreshed, look for new audiobooks right away.') },
+    { id: 'audiobookLanguage', section: 'audiobooks', label: t('Language of the books'), description: t('Two-letter code (es, en, fr...): picks the Apple Books store and filters Google Books.') },
+    { id: 'audibleRegion', section: 'audiobooks', label: t('Audible store'), description: t('The Audible catalogue asked for narrators, series and chapters.') },
+    { id: 'audiobookProviders', section: 'audiobooks', label: t('Book sources'), description: t('Every enabled source is asked; the best match sets the book and the others fill what it lacks. Changes are saved at once.'), keywords: 'itunes google open library audible audnexus' },
+    { id: 'audiobookScan', section: 'audiobooks', label: t('Audiobook scan'), keywords: 'rescan identify' },
 
     // appearance
     { id: 'theme', section: 'appearance', label: t('Theme'), keywords: 'dark light background amoled' },

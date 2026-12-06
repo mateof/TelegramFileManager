@@ -1,6 +1,7 @@
 import { cn, Spinner } from '@tfm/ui';
 import { Suspense } from 'react';
 import { Outlet, useNavigation } from 'react-router';
+import { ArchiveProgressHost } from '@/features/files/archives/ArchiveProgressHost';
 import { DeleteProgressHost } from '@/features/files/deletes/DeleteProgressHost';
 import { ChannelCommands } from '@/features/maintenance/ChannelCommands';
 import { PlayerSlot } from '@/features/player/PlayerSlot';
@@ -71,14 +72,17 @@ export function AppLayout() {
             loading ? 'scale-x-75 opacity-100' : 'scale-x-0 opacity-0'
           )}
         />
-        {/* The wrapper anchors the delete progress above the player and the bottom nav */}
+        {/* The wrapper anchors the delete and archive progress above the player and the bottom nav */}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <main id="tfm-main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
             <Suspense fallback={<RouteFallback />}>
               <Outlet />
             </Suspense>
           </main>
-          <DeleteProgressHost />
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex max-h-[70%] flex-col gap-2 overflow-y-auto sm:left-4 sm:right-auto sm:w-[22rem]">
+            <DeleteProgressHost />
+            <ArchiveProgressHost />
+          </div>
         </div>
         <PlayerSlot />
         <BottomNav />

@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
@@ -10,7 +8,6 @@ using MongoDB.Bson;
 using Serilog;
 using Serilog.Debugging;
 using Serilog.Events;
-using Syncfusion.Blazor;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
@@ -45,8 +42,6 @@ if (GeneralConfigStatic.tlconfig?.avoid_checking_certificate != null || Environm
 
 
 var builder = WebApplication.CreateBuilder(args);
-Syncfusion.Licensing.SyncfusionLicenseProvider.RegisterLicense("MzgzMTc5MUAzMjM5MmUzMDJlMzAzYjMyMzkzYmw1ZDhSMmlTeTVTMFl0Ky9YaHBpZlRhd0NZS2RuQlVvenpnRVduRHFtZkE9");
-builder.Services.AddSyncfusionBlazor();
 
 if (!Directory.Exists(FileService.IMGDIR))
 {
@@ -144,18 +139,6 @@ else
 
 
 // Add services to the container.
-builder.Services.AddRazorPages();
-builder.Services.AddServerSideBlazor(options =>
-{
-    options.DetailedErrors = true; // Enable detailed errors for debugging
-    // A phone that comes back after a few minutes should find its circuit
-    // still there instead of having to reload the page (default: 3 minutes)
-    options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(10);
-})
-.AddCircuitOptions(options =>
-{
-    options.DetailedErrors = true;
-});
 builder.Services.AddSingleton<ITelegramService, TelegramService>();
 builder.Services.AddSingleton<IDbService, DbService>();
 builder.Services.AddTransient<IFileService, FileServiceV2>();
@@ -164,7 +147,13 @@ builder.Services.AddSingleton<GHService>();
 
 // Progressive download service for streaming with background caching
 builder.Services.AddSingleton<IProgressiveDownloadService, ProgressiveDownloadService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Playback.PlaybackBufferService>();
 builder.Services.AddSingleton<TelegramDownloader.Services.WebDavLockManager>();
+
+// Audio transcoding (mobile + v1 transcoded endpoints) and the shared player data (favourites, history, resume)
+builder.Services.AddSingleton<TelegramDownloader.Services.Audio.AudioTranscodeService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Player.IPlayerDataStore, TelegramDownloader.Services.Player.MongoPlayerDataStore>();
+builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Player.PlayerDataService(sp.GetRequiredService<TelegramDownloader.Services.Player.IPlayerDataStore>()));
 
 // Task persistence services
 builder.Services.AddSingleton<ITaskPersistenceService, TaskPersistenceService>();
@@ -190,7 +179,6 @@ builder.Services.AddSingleton<ISetupService, SetupService>();
 #pragma warning disable ASP0000 // ServiceLocator pattern is intentional
 ServiceLocator.ServiceProvider = builder.Services.BuildServiceProvider();
 #pragma warning restore ASP0000
-builder.Services.AddBlazorBootstrap();
 
 // Add controllers for Mobile API and the modular v1 API
 builder.Services.AddControllers();
@@ -203,7 +191,6 @@ builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebAuthServic
         sp.GetRequiredService<ILogger<TelegramDownloader.Services.WebAuth.WebAuthService>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IPasskeyService, TelegramDownloader.Services.WebAuth.PasskeyService>();
 TelegramDownloader.Services.WebAuth.WebAuthSession.AddWebAuthentication(builder.Services);
-TelegramDownloader.Services.WebAuth.InternalHttpClient.AddInternalHttpClient(builder.Services);
 
 // Modular v1 API: SignalR transfer hub + its supporting services
 builder.Services.AddSignalR();
@@ -218,6 +205,11 @@ builder.Services.AddSingleton<TelegramDownloader.Hubs.EventsHubState>();
 builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Deletes.DeleteOperationRegistry(
     sp.GetRequiredService<ILogger<TelegramDownloader.Services.Deletes.DeleteOperationRegistry>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.Deletes.DeleteOperationService>();
+// Archives of the local files: extract / compress one at a time, and extract downloads when they finish
+builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Archives.ArchiveOperationRegistry(
+    sp.GetRequiredService<ILogger<TelegramDownloader.Services.Archives.ArchiveOperationRegistry>>()));
+builder.Services.AddSingleton<TelegramDownloader.Services.Archives.ArchiveOperationService>();
+builder.Services.AddHostedService<TelegramDownloader.Services.Archives.AutoExtractService>();
 builder.Services.AddHostedService<TelegramDownloader.Services.Api.EventsBroadcastService>();
 
 // Media library: identification through metadata providers, cached images, watch state
@@ -243,6 +235,24 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader
 // Posters of the items a scan touched go to the image cache in the background
 builder.Services.AddHostedService<TelegramDownloader.Services.Library.LibraryImagePrefetcher>();
 builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryService>();
+
+// Audiobooks: books found in the audio files of the library channels, book providers, listening progress
+builder.Services.AddHttpClient("books", c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(30);
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AutomaticDecompression = System.Net.DecompressionMethods.All,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+});
+builder.Services.AddHttpClient<TelegramDownloader.Services.Audiobooks.AudnexusClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<TelegramDownloader.Data.db.IAudiobookDbService, TelegramDownloader.Data.db.AudiobookDbService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.BookProviderRegistry>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.IBookProviderSource>(sp => sp.GetRequiredService<TelegramDownloader.Services.Audiobooks.BookProviderRegistry>());
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.AudiobookScanService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Audiobooks.AudiobookScanService>());
+builder.Services.AddSingleton<TelegramDownloader.Services.Audiobooks.AudiobookService>();
 builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Mobile.ChannelSearchIndex(
     sp.GetRequiredService<IDbService>(),
     sp.GetRequiredService<ILogger<TelegramDownloader.Services.Mobile.ChannelSearchIndex>>()));
@@ -289,9 +299,9 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 
-    // Route each controller to its document. FileController and the other legacy
-    // controllers use Syncfusion types that break schema generation, so they are
-    // excluded from both documents.
+    // Route each controller to its document: api-v1 gets /api/v1/**, v1 the
+    // mobile controllers. The media controllers (FileController's streams,
+    // /api/video, /api/localvideo...) are not part of either document.
     c.DocInclusionPredicate((docName, apiDesc) =>
     {
         var route = apiDesc.RelativePath ?? string.Empty;
@@ -337,17 +347,6 @@ builder.Services.AddSwaggerGen(c =>
 
 
 
-
-//builder.Services.AddTransient<HttpClient>();
-////builder.Services.AddServerSideBlazor()
-////    .AddHubOptions(options => options.MaximumReceiveMessageSize = 1024 * 1024 * 1024);
-//builder.Services.AddServerSideBlazor().AddHubOptions(options =>
-//{
-//    //options.SupportedProtocols = new List<string>();
-//    //options.SupportedProtocols.Add("json");
-//    // options.MaximumParallelInvocationsPerClient = 10;
-//    options.MaximumReceiveMessageSize = 10 * 1024 * 1024;
-//});
 
 var app = builder.Build();
 
@@ -406,7 +405,13 @@ await app.Services.GetRequiredService<TelegramDownloader.Services.WebAuth.IWebAu
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Error");
+    // Unhandled exceptions: a plain 500 without details (the error is logged).
+    app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        return context.Response.WriteAsync("An unexpected error occurred.");
+    }));
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
@@ -429,9 +434,6 @@ app.UseCors("MobilePolicy");
 // too; wwwroot assets and the /app shell are classified as public.
 app.UseAuthentication();
 app.UseMiddleware<TelegramDownloader.Middleware.WebAccessMiddleware>();
-// "Default web interface" setting: a browser opening / goes to /app/ when it
-// is "app" (escape hatch /?ui=classic, remembered in the tfm_ui cookie).
-app.UseMiddleware<TelegramDownloader.Middleware.DefaultWebUiMiddleware>();
 
 // New web app (React SPA) at /app: hashed assets are cached for a year,
 // index.html and the service worker are always revalidated.
@@ -517,12 +519,11 @@ app.MapHub<TelegramDownloader.Hubs.TransferHub>("/hubs/transfers");
 // Application events (notifications, refresh/import progress, session state, metrics)
 app.MapHub<TelegramDownloader.Hubs.EventsHub>("/hubs/events");
 
-// Behind a proxy that does not forward WebSocket upgrades, SignalR falls back
-// to long polling; keep each poll below the usual 60 s proxy read timeout so
-// the fallback works instead of dropping the circuit every minute.
-app.MapBlazorHub(options => options.LongPolling.PollTimeout = TimeSpan.FromSeconds(45));
-// SPA deep links (dots included, e.g. /app/files/song.mp3) get index.html;
-// the literal "app" segment makes this fallback win over the Blazor one.
+// The server root and the page URLs of the retired classic interface redirect
+// to the web app (/ -> /app/, /fm/{id} -> /app/channels/{id}...).
+TelegramDownloader.Services.Api.LegacyUiRedirects.MapLegacyUiRedirects(app);
+
+// SPA deep links (dots included, e.g. /app/files/song.mp3) get index.html.
 // Missing build files (assets, sw.js, manifest, icons) were already answered
 // with a 404 right after the /app static files (SpaHosting.IsMissingAppFile).
 app.MapFallbackToFile("/app/{**path}", "index.html", new StaticFileOptions
@@ -530,7 +531,6 @@ app.MapFallbackToFile("/app/{**path}", "index.html", new StaticFileOptions
     FileProvider = new PhysicalFileProvider(spaRoot),
     OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = TelegramDownloader.Services.Api.SpaCachePolicy.NoCache
 });
-app.MapFallbackToPage("/_Host");
 
 try
 {

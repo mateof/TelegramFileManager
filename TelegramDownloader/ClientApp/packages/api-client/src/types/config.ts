@@ -1,5 +1,6 @@
 // Application configuration: /api/v1/config (mirrors the config classes of Models/Api/SystemDtos.cs
 // and Models.LibraryFolderRule)
+import type { ApiBookProviderDto } from './audiobooks';
 import type { ApiLibraryProviderDto, LibraryProviderConfigDto } from './library';
 
 /** `StreamingMode` names accepted/returned in `strmStreamingMode` (the server sends `ToString()` of the enum). */
@@ -11,8 +12,8 @@ export const StrmStreamingMode = {
 
 export type StrmStreamingMode = (typeof StrmStreamingMode)[keyof typeof StrmStreamingMode];
 
-/** What a channel folder holds for the media library: `movie`, `series` or `ignore`. */
-export type LibraryFolderRuleKind = 'movie' | 'series' | 'ignore';
+/** What a channel folder holds for the media library: `movie`, `series`, `audiobook` or `ignore`. */
+export type LibraryFolderRuleKind = 'movie' | 'series' | 'audiobook' | 'ignore';
 
 /** A folder of a channel index and the kind of content the library should expect there (mirrors `Models.LibraryFolderRule`). */
 export interface LibraryFolderRule {
@@ -65,6 +66,18 @@ export interface AppConfigDto {
   multiConnectionPartSizeKB: number;
   multiConnectionBlockSizeMB: number;
   multiConnectionMinFileSizeMB: number;
+  enableMultiConnectionUploads: boolean;
+  uploadConnections: number;
+  /** Keep a disk copy of the audio and video played; off: streamed through memory only. Absent on older servers. */
+  playbackDiskCache?: boolean;
+  /** How the web player gets audio and video: disk cache, straight from Telegram, or a memory buffer ahead of the player. Absent on older servers. */
+  playbackMode?: PlaybackMode;
+  /** Audio: `same` (like the video) or its own mode. Absent on older servers. */
+  audioPlaybackMode?: AudioPlaybackMode;
+  /** Seconds of media the memory buffer keeps ahead of the player (10-900). */
+  playbackBufferSeconds?: number;
+  /** MB all the memory buffers may use together (16-4096). */
+  playbackBufferMaxMB?: number;
   /** Always use the touch file manager in the web UI, also on desktop. */
   useMobileFileManagerAlways: boolean;
   /** Virtual scrolling in the web UI file manager. */
@@ -73,8 +86,6 @@ export interface AppConfigDto {
   mobileApiKey: string | null;
   /** An API key is configured (here or in config.json). */
   mobileApiKeySet: boolean;
-  /** UI served at `/`: `classic` (Blazor) or `app` (redirects to `/app/`). */
-  defaultWebUi: 'classic' | 'app' | (string & {});
   /** WebDAV user name. */
   webDavUser: string | null;
   /** A WebDAV password is configured (the password itself is never returned). */
@@ -88,8 +99,16 @@ export interface AppConfigDto {
   libraryWatchedThreshold: number;
   /** Metadata providers with masked keys. Update them with `libraryProviders` in the PATCH body. */
   libraryProviders: ApiLibraryProviderDto[];
-  /** What each channel folder holds: `movie`, `series` or `ignore`. Longest path wins. */
+  /** What each channel folder holds: `movie`, `series`, `audiobook` or `ignore`. Longest path wins. */
   libraryFolderRules: LibraryFolderRule[];
+  audiobooksEnabled?: boolean;
+  audiobookAutoScan?: boolean;
+  /** ISO 639-1 language of the books looked for (`es`). */
+  audiobookLanguage?: string;
+  /** Audible store: es, us, uk, de, fr, it, ca, au, jp, in. */
+  audibleRegion?: string;
+  /** Book providers (keys masked), in priority order. Update them with `audiobookProviders` in the PATCH body. */
+  audiobookProviders?: ApiBookProviderDto[];
 }
 
 /**
@@ -125,12 +144,17 @@ export interface UpdateConfigRequest {
   multiConnectionPartSizeKB?: number | null;
   multiConnectionBlockSizeMB?: number | null;
   multiConnectionMinFileSizeMB?: number | null;
+  enableMultiConnectionUploads?: boolean | null;
+  uploadConnections?: number | null;
+  playbackDiskCache?: boolean | null;
+  playbackMode?: PlaybackMode | null;
+  audioPlaybackMode?: AudioPlaybackMode | null;
+  playbackBufferSeconds?: number | null;
+  playbackBufferMaxMB?: number | null;
   useMobileFileManagerAlways?: boolean | null;
   hasFileManagerVirtualScroll?: boolean | null;
   /** New API key for apps (8+ characters). Omit to keep, `""` to remove (config.json applies). */
   mobileApiKey?: string | null;
-  /** `classic` or `app` (400 for other values). */
-  defaultWebUi?: 'classic' | 'app' | null;
   /** WebDAV user. Omit to keep, `""` to clear. */
   webDavUser?: string | null;
   /** WebDAV password (write-only). Omit to keep, `""` to clear. */
@@ -145,4 +169,16 @@ export interface UpdateConfigRequest {
   libraryProviders?: LibraryProviderConfigDto[] | null;
   /** Replaces the whole list of folder rules (`channelId`, `path`, `kind`). */
   libraryFolderRules?: LibraryFolderRule[] | null;
+  audiobooksEnabled?: boolean | null;
+  audiobookAutoScan?: boolean | null;
+  audiobookLanguage?: string | null;
+  audibleRegion?: string | null;
+  /** Per book provider (`itunes`, `google`, `openlibrary`, `audible`): `enabled`, `apiKey`, `priority`. */
+  audiobookProviders?: LibraryProviderConfigDto[] | null;
 }
+
+/** `disk`: copy in the disk cache · `direct`: straight from Telegram · `buffer`: memory buffer ahead of the player, freed as it plays. */
+export type PlaybackMode = 'disk' | 'direct' | 'buffer';
+
+/** Audio playback: `same` plays it like the video. */
+export type AudioPlaybackMode = 'same' | PlaybackMode;

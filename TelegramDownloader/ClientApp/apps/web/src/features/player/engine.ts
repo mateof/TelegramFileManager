@@ -1,5 +1,19 @@
 import { toast } from '@tfm/ui';
 import { t } from '@/i18n';
+import {
+  clipDuration,
+  clipEndIn,
+  clipOf,
+  continuesInSameFile,
+  hasClip,
+  knownDuration,
+  toFileTime,
+  toTrackRanges,
+  toTrackTime,
+  type ResolvedClip
+} from './clip';
+import { bookPosition, chapterIndexAt, locate, nextChapterStart, previousChapterStart, type PlayableBook } from './book';
+import { useBookSession } from './bookStore';
 import type { AudioTrack } from './public';
 import { currentTrack, displayTitle, nextIndex, previousIndex, type QueuedTrack } from './queue';
 import { usePlayer, type TimeRange } from './store';
@@ -15,6 +29,9 @@ const SLEEP_FADE_SECONDS = 10;
 // Never crossfade tracks shorter than this many times the fade length
 const MIN_CROSSFADE_TRACK_RATIO = 3;
 const PERSIST_EVERY_MS = 5000;
+// Audiobooks: how far back and forward the skip buttons jump
+export const BOOK_SKIP_BACK_SECONDS = 15;
+export const BOOK_SKIP_FORWARD_SECONDS = 30;
 const MEDIA_POSITION_EVERY_MS = 5000;
 
 export interface NowPlayingInfo {
@@ -45,6 +62,12 @@ export interface PlayOptions {
  * The page never goes silent between tracks, which gives gapless changes and
  * crossfades, and keeps mobile browsers from suspending a page with the screen
  * off (and dropping the lock-screen controls).
+ *
+ * A track can be a clip of its file (cue sheets): the elements work in file
+ * time, while the store, the UI and the media session see track time
+ * (0 … end - start). A clip that ends before its file stops (or advances) at
+ * its end; when the next track continues the same file right where this one
+ * ends, the source keeps playing and only the current track changes.
  */
 export class AudioEngine {
   readonly elements: [HTMLAudioElement, HTMLAudioElement];
@@ -53,6 +76,8 @@ export class AudioEngine {
   /** The previous element while it fades/overlaps into the new one. */
   outgoing: HTMLAudioElement | null = null;
   private outgoingWrapped = false;
+  /** Where the outgoing track ends in its file when it is a clip: it must not sound past it. */
+  private outgoingEnd: number | undefined;
   // startedAt stays 0 until the incoming track actually sounds
   private crossfade: { durationMs: number; startedAt: number } | null = null;
   /** qid of the track loaded in the standby element. */
@@ -96,9 +121,11 @@ export class AudioEngine {
     this.listenDocument();
     if (this.mediaSession) this.setupMediaSession();
     this.applyVolume();
-    // Volume/mute changes from the UI
+    this.applyRate();
+    // Volume/mute/speed changes from the UI
     this.unsubscribe = usePlayer.subscribe((s, prev) => {
       if (s.volume !== prev.volume || s.muted !== prev.muted) this.applyVolume();
+      if (s.rate !== prev.rate) this.applyRate();
     });
   }
 
@@ -108,6 +135,106 @@ export class AudioEngine {
 
   private get standby(): HTMLAudioElement {
     return this.audio === this.elements[0] ? this.elements[1] : this.elements[0];
+  }
+
+  // ---------------------------------------------------------------- clips
+
+  /** The queue entry loaded in the active element (the current one before anything loads). */
+  private loadedTrack(): QueuedTrack | null {
+    const s = this.store;
+    const current = currentTrack(s);
+    if (!this.loadedQid || current?.qid === this.loadedQid) return current;
+    return s.queue.find((t) => t.qid === this.loadedQid) ?? current;
+  }
+
+  private activeClip(): ResolvedClip {
+    return clipOf(this.loadedTrack());
+  }
+
+  /** Position of the active element in track time. */
+  private trackPosition(): number {
+    return toTrackTime(this.activeClip(), this.audio.currentTime, this.audio.duration);
+  }
+
+  /** Duration of the loaded track (NaN while unknown). */
+  private trackDuration(): number {
+    return clipDuration(this.activeClip(), this.audio.duration);
+  }
+
+  // ---------------------------------------------------------------- audiobooks
+
+  /** The book of the loaded track, or null when it is not an audiobook track. */
+  private loadedBook(): { book: PlayableBook; startMs: number } | null {
+    const track = this.loadedTrack();
+    const book = useBookSession.getState().book;
+    if (!track?.book || !book || book.id !== track.book.id) return null;
+    return { book, startMs: track.book.startMs };
+  }
+
+  /** Position on the book timeline (ms), or null when not playing a book. */
+  bookPosition(): number | null {
+    const b = this.loadedBook();
+    if (!b) return null;
+    const p = this.audio.getAttribute('src') ? this.trackPosition() : this.store.position;
+    return bookPosition(b.startMs, p);
+  }
+
+  /** Play an audiobook from a position of its timeline. */
+  async playBook(book: PlayableBook, tracks: AudioTrack[], positionMs: number, speed?: number | null): Promise<void> {
+    useBookSession.getState().setBook(book);
+    usePlayer.setState({ shuffle: false, originalOrder: null, repeat: 'off' });
+    this.store.setRate(speed && speed > 0 ? speed : 1);
+    const { index, offsetMs } = locate(book.trackStarts, positionMs);
+    this.store.replaceQueue(tracks, Math.min(index, tracks.length - 1));
+    const track = currentTrack(this.store);
+    if (track) await this.load(track, { startAt: offsetMs / 1000 });
+  }
+
+  /** Go to a position of the book timeline (another track when needed). */
+  async seekBook(positionMs: number): Promise<void> {
+    const book = useBookSession.getState().book;
+    const current = currentTrack(this.store);
+    if (!book || !current?.book || current.book.id !== book.id) return;
+    const { index, offsetMs } = locate(book.trackStarts, Math.max(0, Math.min(positionMs, book.durationMs || positionMs)));
+    if (index === this.store.index) {
+      this.seek(offsetMs / 1000);
+      return;
+    }
+    const wasPlaying = this.isPlaying || this.store.status === 'loading' || this.store.status === 'buffering';
+    await this.playAt(index, { startAt: offsetMs / 1000, paused: !wasPlaying });
+  }
+
+  async nextChapter(): Promise<void> {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return void this.next();
+    const target = nextChapterStart(b.book.chapters, at);
+    if (target !== null) await this.seekBook(target);
+  }
+
+  async previousChapter(): Promise<void> {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return void this.previous();
+    await this.seekBook(previousChapterStart(b.book.chapters, at));
+  }
+
+  /** Index and title of the chapter being played, or null. */
+  currentChapter(): { index: number; title: string; startMs: number; endMs: number } | null {
+    const b = this.loadedBook();
+    const at = this.bookPosition();
+    if (!b || at === null) return null;
+    const i = chapterIndexAt(b.book.chapters, at);
+    return i < 0 ? null : { index: i, ...b.book.chapters[i] };
+  }
+
+  private applyRate(): void {
+    const rate = this.store.rate || 1;
+    for (const el of this.elements) {
+      el.defaultPlaybackRate = rate;
+      el.playbackRate = rate;
+    }
+    this.updatePositionState();
   }
 
   // ---------------------------------------------------------------- volume
@@ -175,8 +302,9 @@ export class AudioEngine {
     });
     const onDuration = () => {
       if (!isActive()) return;
-      if (Number.isFinite(el.duration) && el.duration > 0) {
-        usePlayer.setState({ duration: el.duration });
+      const duration = this.trackDuration();
+      if (Number.isFinite(duration) && duration > 0) {
+        usePlayer.setState({ duration });
         this.updatePositionState();
       }
     };
@@ -222,7 +350,7 @@ export class AudioEngine {
       this.handleTransitionTiming();
       this.handleSleepTimer();
       this.updateCrossfade();
-      usePlayer.setState({ position: el.currentTime });
+      usePlayer.setState({ position: this.trackPosition() });
       this.updateBuffered();
       this.maybePrepareNext();
       this.persistPosition(false);
@@ -260,7 +388,7 @@ export class AudioEngine {
       }
       if (this.errorRetryCount < 2) {
         this.errorRetryCount++;
-        const position = el.currentTime;
+        const position = toTrackTime(clipOf(track), el.currentTime, el.duration);
         setTimeout(() => {
           if (this.playbackIntent && currentTrack(this.store)?.qid === track.qid) void this.load(track, { startAt: position });
         }, 1000);
@@ -286,11 +414,11 @@ export class AudioEngine {
       ['play', () => this.play()],
       ['pause', () => this.pause()],
       ['stop', () => this.pause()],
-      ['previoustrack', () => void this.previous()],
-      ['nexttrack', () => void this.next()],
+      ['previoustrack', () => void (this.loadedBook() ? this.previousChapter() : this.previous())],
+      ['nexttrack', () => void (this.loadedBook() ? this.nextChapter() : this.next())],
       ['seekto', (d) => d.seekTime !== undefined && this.seek(d.seekTime)],
-      ['seekbackward', (d) => this.seekBy(-(d.seekOffset || 10))],
-      ['seekforward', (d) => this.seekBy(d.seekOffset || 10)]
+      ['seekbackward', (d) => this.seekBy(-(d.seekOffset || (this.loadedBook() ? BOOK_SKIP_BACK_SECONDS : 10)))],
+      ['seekforward', (d) => this.seekBy(d.seekOffset || (this.loadedBook() ? BOOK_SKIP_FORWARD_SECONDS : 10))]
     ];
     for (const [action, handler] of handlers) {
       try {
@@ -330,14 +458,14 @@ export class AudioEngine {
 
   private updatePositionState(): void {
     if (!this.mediaSession) return;
-    const { duration, currentTime } = this.audio;
+    const duration = this.trackDuration();
     if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 * 2) return;
-    if (!Number.isFinite(currentTime) || currentTime < 0) return;
+    if (!Number.isFinite(this.audio.currentTime) || this.audio.currentTime < 0) return;
     try {
       navigator.mediaSession.setPositionState?.({
         duration,
         playbackRate: this.audio.playbackRate || 1,
-        position: Math.min(currentTime, duration)
+        position: Math.min(this.trackPosition(), duration)
       });
     } catch {
       // ignore
@@ -349,10 +477,11 @@ export class AudioEngine {
     if (!b) return;
     const ranges: TimeRange[] = [];
     for (let i = 0; i < b.length; i++) ranges.push({ start: b.start(i), end: b.end(i) });
-    const key = ranges.map((r) => `${r.start.toFixed(1)}-${r.end.toFixed(1)}`).join(',');
+    const shown = toTrackRanges(this.activeClip(), ranges, this.audio.duration);
+    const key = shown.map((r) => `${r.start.toFixed(1)}-${r.end.toFixed(1)}`).join(',');
     if (key === this.lastBufferedKey) return;
     this.lastBufferedKey = key;
-    usePlayer.setState({ buffered: ranges });
+    usePlayer.setState({ buffered: shown });
   }
 
   // ---------------------------------------------------------------- elements
@@ -360,6 +489,8 @@ export class AudioEngine {
   private assign(el: HTMLAudioElement, url: string): void {
     el.loop = false;
     el.src = url;
+    el.defaultPlaybackRate = this.store.rate || 1;
+    el.playbackRate = this.store.rate || 1;
   }
 
   /** Stop an element and let go of its source. */
@@ -377,6 +508,7 @@ export class AudioEngine {
     const el = this.outgoing;
     this.outgoing = null;
     this.outgoingWrapped = false;
+    this.outgoingEnd = undefined;
     this.crossfade = null;
     if (el && el !== this.audio) this.releaseElement(el);
     this.setLevel(this.audio, 1);
@@ -391,6 +523,11 @@ export class AudioEngine {
         return;
       }
       this.updateCrossfade();
+      return;
+    }
+    // A clip that ended while the next track loads keeps the audio session, silently
+    if (this.outgoingEnd !== undefined && el.currentTime >= this.outgoingEnd) {
+      this.setLevel(el, 0);
       return;
     }
     if (!this.outgoingWrapped && el.currentTime < 2) {
@@ -409,6 +546,8 @@ export class AudioEngine {
   }
 
   private crossfadeSecondsFor(duration: number): number {
+    // The parts of a book follow each other without a fade
+    if (this.loadedBook()) return 0;
     const seconds = this.store.crossfadeSeconds;
     if (seconds <= 0 || !Number.isFinite(duration)) return 0;
     return duration >= seconds * MIN_CROSSFADE_TRACK_RATIO ? seconds : 0;
@@ -424,18 +563,31 @@ export class AudioEngine {
   private maybePrepareNext(): void {
     const s = this.store;
     if (s.repeat === 'one' || this.transitioning || this.outgoing) return;
-    const duration = this.audio.duration;
-    if (!Number.isFinite(duration)) return;
-    const lead = Math.max(PREPARE_LEAD_SECONDS, this.crossfadeSecondsFor(duration) + 15);
-    if (duration - this.audio.currentTime > lead) return;
+    const end = clipEndIn(this.activeClip(), this.audio.duration);
+    if (!Number.isFinite(end)) return;
+    const lead = Math.max(PREPARE_LEAD_SECONDS, this.crossfadeSecondsFor(this.trackDuration()) + 15);
+    if (end - this.audio.currentTime > lead) return;
     const track = this.upcoming();
     if (!track || this.preparingFor === track.qid) return;
+    // A clip of the file already playing needs no second element: it continues or seeks
+    if (hasClip(track) && track.url === this.audio.getAttribute('src')) return;
     this.preparingFor = track.qid;
     const el = this.standby;
     this.releaseElement(el);
     this.assign(el, track.url);
     el.load();
     this.prepared = track.qid;
+    // Have a clip waiting at its start, so the changeover does not seek
+    const start = clipOf(track).start;
+    if (start > 0) {
+      el.addEventListener(
+        'loadedmetadata',
+        () => {
+          if (el !== this.audio && this.prepared === track.qid) el.currentTime = start;
+        },
+        { once: true }
+      );
+    }
   }
 
   // When the next track starts: early enough for the crossfade, or right at the
@@ -450,24 +602,49 @@ export class AudioEngine {
     if (!Number.isFinite(duration) || duration <= 0) return;
 
     const s = this.store;
+    const track = this.loadedTrack();
+    const clip = clipOf(track);
+    // The track stops before its file does (a cue track that is not the last one of the file)
+    const clippedEnd = clip.end !== undefined && clip.end < duration - GAPLESS_LEAD_SECONDS;
+    const remaining = clipEndIn(clip, duration) - pos;
     const hasFollowUp = !s.sleepAtEndOfTrack && nextIndex(s, true) >= 0;
-    // End-guard: while something follows, the element loops, so 'ended' (silence) never fires
-    if (el.loop !== hasFollowUp) el.loop = hasFollowUp;
-    if (s.repeat === 'one' || this.transitioning || this.outgoing) return;
+    // End-guard: while something follows, the element loops, so 'ended' (silence) never fires.
+    // Repeat-one of a clip that starts inside the file is done by seeking, not by looping.
+    const loop = hasFollowUp && !(s.repeat === 'one' && clip.start > 0);
+    if (el.loop !== loop) el.loop = loop;
+    if (this.transitioning || this.outgoing) return;
+    if (s.repeat === 'one' && !s.sleepAtEndOfTrack) {
+      // A whole file loops natively; a clip goes back to its start
+      if ((clippedEnd || clip.start > 0) && pos >= clip.start && remaining <= GAPLESS_LEAD_SECONDS) this.seek(0);
+      return;
+    }
 
-    if (s.sleepAtEndOfTrack && duration - pos <= GAPLESS_LEAD_SECONDS) {
+    if (s.sleepAtEndOfTrack && remaining <= GAPLESS_LEAD_SECONDS) {
       this.finishSleep();
       return;
     }
-    if (!hasFollowUp) return;
+    if (!hasFollowUp) {
+      // Last track of the queue: a clip still stops at its end
+      if (clippedEnd && remaining <= 0) void this.next({ auto: true });
+      return;
+    }
 
     const next = this.upcoming();
+    if (clippedEnd && continuesInSameFile(track, next)) {
+      if (remaining <= 0 && next) this.continueInto(next);
+      return;
+    }
     const nextReady = !!next && this.prepared === next.qid;
-    const fade = this.crossfadeSecondsFor(duration);
-    const remaining = duration - pos;
+    const fade = this.crossfadeSecondsFor(clipDuration(clip, duration));
     if (nextReady && remaining <= Math.max(fade, GAPLESS_LEAD_SECONDS)) {
       this.transitioning = true;
       void this.next({ auto: true, crossfadeSeconds: fade ? Math.max(remaining, 1) : 0 });
+      return;
+    }
+    if (clippedEnd && remaining <= 0) {
+      // The clip is over and the next track is not ready: change anyway (it seeks or loads)
+      this.transitioning = true;
+      void this.next({ auto: true });
       return;
     }
 
@@ -480,13 +657,91 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * The next track goes on in the same file right where this one ends: keep the
+   * source playing and only switch the current track (no reload, no gap).
+   */
+  private continueInto(track: QueuedTrack): void {
+    const s = this.store;
+    const index = s.queue.findIndex((t) => t.qid === track.qid);
+    if (index < 0) return;
+    s.setIndex(index);
+    this.loadedQid = track.qid;
+    this.lastBufferedKey = '';
+    this.consecutiveErrorSkips = 0;
+    const clip = clipOf(track);
+    const el = this.audio;
+    const duration = clipDuration(clip, el.duration);
+    usePlayer.setState({
+      position: toTrackTime(clip, el.currentTime, el.duration),
+      duration: Number.isFinite(duration) ? duration : 0,
+      error: null
+    });
+    this.updateBuffered();
+    this.updateMediaSession();
+  }
+
   // ---------------------------------------------------------------- playback
+
+  /**
+   * Another clip of the file in the active element: seek instead of loading it
+   * again. Returns false when the track has to be loaded.
+   */
+  private async loadInPlace(track: QueuedTrack, options: PlayOptions): Promise<boolean> {
+    const el = this.audio;
+    if (!hasClip(track) || this.outgoing || el.getAttribute('src') !== track.url || el.readyState < 1 || this.store.status === 'error') return false;
+    const clip = clipOf(track);
+    if (this.prepared) {
+      this.releaseElement(this.standby);
+      this.prepared = null;
+    }
+    this.preparingFor = null;
+    this.transitioning = false;
+    this.loadedQid = track.qid;
+    this.lastBufferedKey = '';
+    this.seekSuppressUntil = Date.now() + 2000;
+    const at = toFileTime(clip, options.startAt ?? 0, el.duration);
+    el.currentTime = at;
+    this.lastTimeupdatePos = at;
+    this.setLevel(el, 1);
+    const duration = clipDuration(clip, el.duration);
+    usePlayer.setState({
+      position: toTrackTime(clip, at, el.duration),
+      duration: Number.isFinite(duration) ? duration : (knownDuration(track) ?? 0),
+      buffered: [],
+      error: null
+    });
+    this.updateBuffered();
+    this.updateMediaSession();
+    if (options.paused) {
+      this.pendingAutoPlay = false;
+      this.playbackIntent = false;
+      el.pause();
+      usePlayer.setState({ status: 'paused' });
+      return true;
+    }
+    this.pendingAutoPlay = true;
+    this.playbackIntent = true;
+    this.startHealthMonitor();
+    if (el.paused) await el.play().catch(() => undefined);
+    else usePlayer.setState({ status: 'playing' });
+    return true;
+  }
 
   /** Load `track` (the store's current track) into an element and start it. */
   private async load(track: QueuedTrack, options: PlayOptions = {}): Promise<void> {
     const token = ++this.playToken;
+    if (await this.loadInPlace(track, options)) return;
     if (this.outgoing) this.releaseOutgoing();
-    usePlayer.setState({ status: options.paused ? 'paused' : 'loading', error: null, position: options.startAt ?? 0, buffered: [] });
+    // A new track shows what is known of its length (clip, listing); a reload or a restored session keeps it
+    const sameTrack = this.loadedQid === null || this.loadedQid === track.qid;
+    usePlayer.setState({
+      status: options.paused ? 'paused' : 'loading',
+      error: null,
+      position: options.startAt ?? 0,
+      duration: knownDuration(track) ?? (sameTrack ? this.store.duration : 0),
+      buffered: []
+    });
 
     const old = this.audio;
     const oldIsSounding = !!old.getAttribute('src') && !old.paused && !old.ended;
@@ -494,6 +749,7 @@ export class AudioEngine {
     // unattended (end of track, lock screen buttons, screen off)
     const overlap = !options.paused && oldIsSounding && (options.auto || (typeof document !== 'undefined' && document.hidden));
 
+    const oldEnd = this.activeClip().end;
     const target = this.standby;
     if (!(this.prepared === track.qid && target.getAttribute('src'))) {
       this.releaseElement(target);
@@ -513,6 +769,8 @@ export class AudioEngine {
     if (overlap) {
       this.outgoing = old;
       this.outgoingWrapped = false;
+      this.outgoingEnd = oldEnd;
+      if (oldEnd !== undefined && old.currentTime >= oldEnd) this.setLevel(old, 0);
       // Loop until released: if the new source is slow, the old one must not reach 'ended'
       old.loop = true;
       const fade = options.crossfadeSeconds ?? 0;
@@ -523,7 +781,12 @@ export class AudioEngine {
       if (old !== target) this.releaseElement(old);
     }
 
-    const startAt = options.startAt ?? 0;
+    // A prepared element already has its metadata: no loadedmetadata will come
+    const preparedDuration = clipDuration(clipOf(track), target.duration);
+    if (target.readyState >= 1 && Number.isFinite(preparedDuration) && preparedDuration > 0) usePlayer.setState({ duration: preparedDuration });
+
+    // Where to start, in file time (a clip starts inside its file)
+    const startAt = clipOf(track).start + Math.max(0, options.startAt ?? 0);
     if (startAt > 0) {
       const apply = () => {
         if (this.audio === target) target.currentTime = startAt;
@@ -564,6 +827,8 @@ export class AudioEngine {
 
   /** Replace the queue and start playing. */
   async playQueue(tracks: AudioTrack[], startIndex = 0): Promise<void> {
+    // Music plays at its speed; a book keeps its own (playBook)
+    if (!tracks[startIndex]?.book && this.store.rate !== 1) this.store.setRate(1);
     this.store.replaceQueue(tracks, startIndex);
     const track = currentTrack(this.store);
     if (track) await this.load(track);
@@ -602,7 +867,7 @@ export class AudioEngine {
       return;
     }
     if (this.store.status === 'error') {
-      void this.load(track, { startAt: this.audio.currentTime });
+      void this.load(track, { startAt: this.trackPosition() });
       return;
     }
     this.pendingAutoPlay = true;
@@ -634,11 +899,19 @@ export class AudioEngine {
     const s = this.store;
     if (s.queue.length === 0) return;
     const i = nextIndex(s, !!options.auto);
+    if (i < 0 && this.loadedBook()) {
+      // End of a book: stay at its end, so the progress says it is finished
+      this.transitioning = false;
+      this.pause();
+      const end = this.trackDuration();
+      usePlayer.setState({ position: Number.isFinite(end) ? end : this.store.position, status: 'paused' });
+      return;
+    }
     if (i < 0) {
       // End of the queue: stop on the last track, at its start
       this.transitioning = false;
       this.pause();
-      this.audio.currentTime = 0;
+      this.audio.currentTime = this.activeClip().start;
       usePlayer.setState({ position: 0, savedPosition: 0, status: 'paused' });
       return;
     }
@@ -654,7 +927,7 @@ export class AudioEngine {
   async previous(): Promise<void> {
     const s = this.store;
     if (s.queue.length === 0) return;
-    if (this.audio.currentTime > 3) {
+    if (this.trackPosition() > 3) {
       this.seek(0);
       return;
     }
@@ -663,6 +936,7 @@ export class AudioEngine {
     else await this.playAt(i);
   }
 
+  /** Seek to `position` seconds of the current track (track time). */
   seek(position: number): void {
     if (!Number.isFinite(position)) return;
     const duration = this.audio.duration;
@@ -674,14 +948,15 @@ export class AudioEngine {
     }
     this.seekSuppressUntil = Date.now() + 2000;
     if (this.outgoing) this.releaseOutgoing();
-    const p = Math.max(0, Math.min(position, duration));
-    this.audio.currentTime = p;
-    usePlayer.setState({ position: p });
+    const clip = this.activeClip();
+    const at = toFileTime(clip, position, duration);
+    this.audio.currentTime = at;
+    usePlayer.setState({ position: toTrackTime(clip, at, duration) });
     this.updatePositionState();
   }
 
   seekBy(delta: number): void {
-    const base = this.audio.getAttribute('src') ? this.audio.currentTime : this.store.position;
+    const base = this.audio.getAttribute('src') ? this.trackPosition() : this.store.position;
     this.seek(base + delta);
   }
 
@@ -761,8 +1036,12 @@ export class AudioEngine {
   // ---------------------------------------------------------------- sleep timer
 
   /** Pause after `minutes` (fading out), or at the end of the current track. */
-  setSleepTimer(minutes: number | 'track'): void {
-    if (minutes === 'track') this.store.setSleep(null, true);
+  setSleepTimer(minutes: number | 'track' | 'chapter'): void {
+    if (minutes === 'chapter') {
+      const chapter = this.currentChapter();
+      if (chapter) this.store.setSleep(null, false, chapter.endMs);
+      else this.store.setSleep(null, true);
+    } else if (minutes === 'track') this.store.setSleep(null, true);
     else this.store.setSleep(Date.now() + minutes * 60_000, false);
   }
 
@@ -772,7 +1051,12 @@ export class AudioEngine {
   }
 
   private handleSleepTimer(): void {
-    const { sleepEndsAt } = this.store;
+    const { sleepEndsAt, sleepAtBookMs } = this.store;
+    if (sleepAtBookMs !== null) {
+      const at = this.bookPosition();
+      if (at !== null && at >= sleepAtBookMs - 250) this.finishSleep();
+      return;
+    }
     if (!sleepEndsAt) return;
     const remaining = (sleepEndsAt - Date.now()) / 1000;
     if (remaining <= 0) this.finishSleep();
@@ -815,7 +1099,7 @@ export class AudioEngine {
     if (!force && now - this.lastPersistAt < PERSIST_EVERY_MS) return;
     this.lastPersistAt = now;
     if (!this.audio.getAttribute('src')) return;
-    const p = this.audio.currentTime;
+    const p = this.trackPosition();
     if (Number.isFinite(p)) usePlayer.setState({ savedPosition: p });
   }
 

@@ -144,6 +144,16 @@ namespace TelegramDownloader.Models.Api
         public int MultiConnectionPartSizeKB { get; set; }
         public int MultiConnectionBlockSizeMB { get; set; }
         public int MultiConnectionMinFileSizeMB { get; set; }
+        public bool EnableMultiConnectionUploads { get; set; }
+        public int UploadConnections { get; set; }
+        /// <summary>Keep a disk copy of the audio and video played (off: streamed through memory only).</summary>
+        public bool PlaybackDiskCache { get; set; }
+        /// <summary><c>disk</c>, <c>direct</c> or <c>buffer</c> (memory buffer ahead of the player).</summary>
+        public string PlaybackMode { get; set; } = "disk";
+        /// <summary>Audio: <c>same</c> (like the video), <c>disk</c>, <c>direct</c> or <c>buffer</c>.</summary>
+        public string AudioPlaybackMode { get; set; } = "same";
+        public int PlaybackBufferSeconds { get; set; }
+        public int PlaybackBufferMaxMB { get; set; }
 
         /// <summary>Always use the touch file manager in the web UI, also on desktop.</summary>
         public bool UseMobileFileManagerAlways { get; set; }
@@ -152,11 +162,10 @@ namespace TelegramDownloader.Models.Api
         public bool HasFileManagerVirtualScroll { get; set; }
 
         /// <summary>
-        /// Interface a browser gets at <c>/</c>: <c>classic</c> (Blazor UI) or
-        /// <c>app</c> (redirected to the web app at <c>/app/</c>). A browser can
-        /// still open the classic UI with <c>/?ui=classic</c>.
+        /// Always <c>app</c>: the server root redirects to the web app at
+        /// <c>/app/</c>. Kept for older clients; the classic interface was removed.
         /// </summary>
-        public string DefaultWebUi { get; set; } = WebUiMode.Classic;
+        public string DefaultWebUi { get; set; } = "app";
 
         /// <summary>
         /// API key for apps, masked (<c>****</c> plus the last 4 characters);
@@ -182,11 +191,25 @@ namespace TelegramDownloader.Models.Api
         public double LibraryWatchedThreshold { get; set; }
         /// <summary>Metadata providers with masked keys. Update them with <c>libraryProviders</c> in the PATCH body.</summary>
         public List<ApiLibraryProviderDto> LibraryProviders { get; set; } = new();
-        /// <summary>What each channel folder holds: <c>movie</c>, <c>series</c> or <c>ignore</c>. Longest path wins.</summary>
+        /// <summary>What each channel folder holds: <c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>. Longest path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new();
+
+        public bool AudiobooksEnabled { get; set; }
+        public bool AudiobookAutoScan { get; set; }
+        /// <summary>ISO 639-1 language of the books looked for (<c>es</c>).</summary>
+        public string AudiobookLanguage { get; set; } = "es";
+        /// <summary>Audible store: es, us, uk, de, fr, it, ca, au, jp, in.</summary>
+        public string AudibleRegion { get; set; } = "es";
+        /// <summary>Book providers with masked keys, in priority order. Update them with <c>audiobookProviders</c> in the PATCH body.</summary>
+        public List<ApiBookProviderDto> AudiobookProviders { get; set; } = new();
 
         public static AppConfigDto From(GeneralConfig c) => new()
         {
+            AudiobooksEnabled = c.AudiobooksEnabled,
+            AudiobookAutoScan = c.AudiobookAutoScan,
+            AudiobookLanguage = string.IsNullOrWhiteSpace(c.AudiobookLanguage) ? "es" : c.AudiobookLanguage,
+            AudibleRegion = Services.Audiobooks.AudibleProvider.NormalizeRegion(c.AudibleRegion),
+            AudiobookProviders = Services.Audiobooks.BookProviderRegistry.EffectiveConfigs(c).Select(Controllers.Api.V1.AudiobooksController.ProviderDto).ToList(),
             LibraryEnabled = c.LibraryEnabled,
             LibraryLanguage = c.LibraryLanguage ?? "es-ES",
             LibraryAutoScan = c.LibraryAutoScan,
@@ -226,9 +249,15 @@ namespace TelegramDownloader.Models.Api
             MultiConnectionPartSizeKB = c.MultiConnectionPartSizeKB,
             MultiConnectionBlockSizeMB = c.MultiConnectionBlockSizeMB,
             MultiConnectionMinFileSizeMB = c.MultiConnectionMinFileSizeMB,
+            EnableMultiConnectionUploads = c.EnableMultiConnectionUploads,
+            UploadConnections = c.UploadConnections,
+            PlaybackDiskCache = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c) == TelegramDownloader.Services.Playback.PlaybackModes.Disk,
+            PlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c),
+            AudioPlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.IsValid(c.AudioPlaybackMode) ? c.AudioPlaybackMode : TelegramDownloader.Services.Playback.PlaybackModes.SameAsVideo,
+            PlaybackBufferSeconds = c.PlaybackBufferSeconds,
+            PlaybackBufferMaxMB = c.PlaybackBufferMaxMB,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
             HasFileManagerVirtualScroll = c.hasFileManagerVirtualScroll,
-            DefaultWebUi = WebUiMode.Normalize(c.DefaultWebUi),
             MobileApiKey = MaskSecret(c.MobileApiKey),
             MobileApiKeySet = !string.IsNullOrEmpty(c.MobileApiKey) || !string.IsNullOrEmpty(GeneralConfigStatic.tlconfig?.mobile_api_key),
             WebDavUser = c.WebDavUser,
@@ -277,11 +306,18 @@ namespace TelegramDownloader.Models.Api
         public int? MultiConnectionPartSizeKB { get; set; }
         public int? MultiConnectionBlockSizeMB { get; set; }
         public int? MultiConnectionMinFileSizeMB { get; set; }
+        public bool? EnableMultiConnectionUploads { get; set; }
+        public int? UploadConnections { get; set; }
+        public bool? PlaybackDiskCache { get; set; }
+        public string? PlaybackMode { get; set; }
+        public string? AudioPlaybackMode { get; set; }
+        public int? PlaybackBufferSeconds { get; set; }
+        public int? PlaybackBufferMaxMB { get; set; }
 
         public bool? UseMobileFileManagerAlways { get; set; }
         public bool? HasFileManagerVirtualScroll { get; set; }
 
-        /// <summary>Interface a browser gets at <c>/</c>: <c>classic</c> or <c>app</c>.</summary>
+        /// <summary>Ignored (kept so older clients that still send it get no error).</summary>
         public string? DefaultWebUi { get; set; }
 
         /// <summary>New API key for apps. Omit to keep, empty string to remove (falls back to config.json).</summary>
@@ -303,6 +339,13 @@ namespace TelegramDownloader.Models.Api
         public List<LibraryProviderConfigDto>? LibraryProviders { get; set; }
         /// <summary>Replaces the whole list of folder rules (<c>channelId</c>, <c>path</c>, <c>kind</c>).</summary>
         public List<LibraryFolderRule>? LibraryFolderRules { get; set; }
+
+        public bool? AudiobooksEnabled { get; set; }
+        public bool? AudiobookAutoScan { get; set; }
+        public string? AudiobookLanguage { get; set; }
+        public string? AudibleRegion { get; set; }
+        /// <summary>Per book provider (<c>itunes</c>, <c>google</c>, <c>openlibrary</c>, <c>audible</c>): <c>enabled</c>, <c>apiKey</c> (omit to keep, empty to clear) and <c>priority</c>.</summary>
+        public List<LibraryProviderConfigDto>? AudiobookProviders { get; set; }
     }
 
     /// <summary>One application log record.</summary>

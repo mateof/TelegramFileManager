@@ -1,4 +1,5 @@
 import type { SpeedHistoryDto, SpeedPointDto, TransferDto, TransfersSnapshotDto } from '@tfm/api-client';
+import { t as tr } from '@/i18n';
 
 /**
  * Pure view-model of the transfers page: how the hub snapshot becomes tabs,
@@ -90,6 +91,8 @@ export function tabCounts(snapshot: TransfersSnapshotDto | null): Record<Transfe
  * downloads and tasks), remove (anything not running; a paused upload is cancelled instead).
  */
 export function availableActions(t: TransferDto): TransferAction[] {
+  // A file a folder upload is still going to send: not a transfer yet.
+  if (isPlanned(t)) return [];
   const g = stateGroup(t);
   const out: TransferAction[] = [];
   const retryable = t.canRetry ?? (t.kind === 'download' || t.kind === 'task');
@@ -108,6 +111,45 @@ export function availableActions(t: TransferDto): TransferAction[] {
   if ((g === 'failed' || g === 'canceled') && retryable) out.push('retry');
   out.push('remove');
   return out;
+}
+
+/** The memory buffer of a playback (it follows the player: no time left). */
+export function isPlaybackBuffer(t: Pick<TransferDto, 'bufferAheadBytes'>): boolean {
+  return t.bufferAheadBytes != null;
+}
+
+/** A file a folder upload task is still going to send (listed with the queued uploads). */
+export function isPlanned(t: Pick<TransferDto, 'taskId'>): boolean {
+  return !!t.taskId;
+}
+
+// ---------------------------------------------------------------- connections
+
+/** Why a transfer uses one connection, or that it uses several; '' when the server does not say. */
+export function connectionsReasonText(t: Pick<TransferDto, 'connectionsReason'>): string {
+  switch (t.connectionsReason) {
+    case 'multi':
+      return tr('Multi-connection');
+    case 'disabled':
+      return tr('Multi-connection mode off');
+    case 'too-small':
+      return tr('Below the multi-connection minimum size');
+    case 'unavailable':
+      return tr('The extra connections could not be opened');
+    case 'fallback':
+      return tr('Failed with several connections, going on with one');
+    case 'not-supported':
+      return tr('This transfer cannot be split');
+    default:
+      return '';
+  }
+}
+
+/** "4 connections", "1 connection"; '' while unknown. */
+export function connectionsText(t: Pick<TransferDto, 'connections'>): string {
+  const n = t.connections;
+  if (!n) return '';
+  return n === 1 ? tr('1 connection') : tr('{count} connections', { count: n });
 }
 
 // ---------------------------------------------------------------- speed / ETA
@@ -155,10 +197,24 @@ export class SpeedTracker {
     return this.samples.get(id)?.speed ?? 0;
   }
 
-  /** Seconds left, or null when unknown. */
+  /**
+   * Current speed of an item: the one the server measures over the last
+   * seconds when it sends it, else the one estimated from the snapshots.
+   */
+  speedOf(item: TransferDto): number {
+    if (item.bytesPerSecond != null) return stateGroup(item) === 'active' ? Math.max(0, item.bytesPerSecond) : 0;
+    return this.speed(item.id);
+  }
+
+  /** Seconds left at the current speed, or null when unknown. */
   eta(item: TransferDto): number | null {
+    if (stateGroup(item) !== 'active' || item.size <= 0) return null;
+    if (item.bytesPerSecond != null) {
+      if (item.secondsLeft != null) return Math.max(0, item.secondsLeft);
+      return item.bytesPerSecond > 0 ? Math.max(0, (item.size - item.transmitted) / item.bytesPerSecond) : null;
+    }
     const speed = this.speed(item.id);
-    if (stateGroup(item) !== 'active' || speed <= 0 || item.size <= 0) return null;
+    if (speed <= 0) return null;
     return Math.max(0, (item.size - item.transmitted) / speed);
   }
 }

@@ -4,11 +4,9 @@ namespace TelegramDownloader.Models.FileSystem
     /// <summary>
     /// One file or folder as the service layer exchanges it: an entry of a
     /// channel index (<see cref="BsonFileManagerModel"/>) or of the local
-    /// folder. It replaces the UI component library's
-    /// <c>FileManagerDirectoryContent</c> in <c>IFileService</c>/<c>IDbService</c>,
-    /// so the services do not depend on it. The property names are the ones that
-    /// type uses, which keeps the conversion in the Blazor adapter
-    /// (<c>SfFileManagerMapper</c>) one to one.
+    /// folder, used by <c>IFileService</c>/<c>IDbService</c>. The property names
+    /// come from the file manager component the former Blazor UI used (its
+    /// <c>FileManagerDirectoryContent</c>), so stored data keeps the same shape.
     /// </summary>
     public class FsEntry
     {

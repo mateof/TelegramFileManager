@@ -1,5 +1,5 @@
 import type { ApiFileDto } from '@tfm/api-client';
-import type { AudioTrack, ViewerItem } from '@/features/player/public';
+import { documentViewerKind, type AudioTrack, type ViewerItem } from '@/features/player/public';
 import type { PlaylistCandidate } from '@/features/playlists/public';
 
 /**
@@ -21,10 +21,9 @@ export type MediaFileDto = ApiFileDto & {
 export type MediaKind = ViewerItem['kind'];
 
 const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif', '.svg', '.heic']);
-const TEXT = new Set(['.txt', '.md', '.log', '.json', '.xml', '.csv', '.srt', '.vtt', '.ini', '.yml', '.yaml', '.nfo']);
 
 /** What the viewer would do with this file. */
-export function mediaKind(file: Pick<ApiFileDto, 'category' | 'type'>): MediaKind {
+export function mediaKind(file: Pick<ApiFileDto, 'category' | 'type'> & { name?: string }): MediaKind {
   const ext = (file.type ?? '').toLowerCase();
   switch (file.category) {
     case 'Audio':
@@ -35,9 +34,7 @@ export function mediaKind(file: Pick<ApiFileDto, 'category' | 'type'>): MediaKin
       return 'image';
   }
   if (IMAGE.has(ext)) return 'image';
-  if (ext === '.pdf') return 'pdf';
-  if (TEXT.has(ext)) return 'text';
-  return 'other';
+  return documentViewerKind(file.name ?? `file${ext}`) ?? 'other';
 }
 
 /** Title without the extension ("01 - Song.mp3" → "01 - Song"). */

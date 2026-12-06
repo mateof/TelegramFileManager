@@ -3,6 +3,7 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Api;
+using TelegramDownloader.Services.Audio;
 using TelegramDownloader.Services.Deletes;
 
 namespace TelegramDownloader.Controllers.Api.V1
@@ -115,6 +116,47 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return OkResult(ApiFileDto.FromLocalDirectory(new DirectoryInfo(absolute), relative));
 
             return NotFoundResult("Path not found");
+        }
+
+        /// <summary>Reads a local cue sheet and matches its tracks with the audio files next to it.</summary>
+        /// <remarks>
+        /// Same answer as <c>GET /api/v1/channels/{id}/files/{fileId}/cue</c>:
+        /// each track carries the local audio file that holds it and where it
+        /// starts and ends in that file, in seconds.
+        /// </remarks>
+        /// <param name="path">Relative path of the <c>.cue</c> file.</param>
+        [HttpGet("cue")]
+        [ProducesResponseType(typeof(ApiResult<ApiCueSheetDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Cue([FromQuery] string path)
+        {
+            if (!TryResolve(path, out var absolute, out var relative, out var error))
+                return BadRequestResult(error!);
+            if (!System.IO.File.Exists(absolute))
+                return NotFoundResult("Path not found");
+            if (!AudioDetailsController.IsCue(absolute))
+                return BadRequestResult("The file is not a cue sheet");
+            var info = new FileInfo(absolute);
+            if (info.Length > Services.Audio.CueSheet.MaxBytes)
+                return BadRequestResult("The file is too big for a cue sheet");
+
+            try
+            {
+                var sheet = Services.Audio.CueSheet.Parse(await System.IO.File.ReadAllBytesAsync(absolute));
+                var siblings = info.Directory!.GetFiles().ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
+                var relativeFolder = Path.GetDirectoryName(relative.Replace('\\', '/'))?.Replace('\\', '/') ?? string.Empty;
+                string RelativeOf(string name) => string.IsNullOrEmpty(relativeFolder) ? name : $"{relativeFolder.TrimEnd('/')}/{name}";
+
+                var dto = AudioDetailsController.BuildCueDto(relative, info.Name, sheet, siblings.Keys,
+                    name => ApiFileDto.FromLocalFile(siblings[name], RelativeOf(siblings[name].Name), BaseUrl));
+                return OkResult(dto);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error reading local cue sheet {Path}", path);
+                return ErrorResult("Could not read the cue sheet", ex);
+            }
         }
 
         /// <summary>Recursive size and file-type breakdown of a local directory.</summary>
@@ -288,6 +330,61 @@ namespace TelegramDownloader.Controllers.Api.V1
             return File(stream, mime, Path.GetFileName(absolute), enableRangeProcessing: true);
         }
 
+        /// <summary>A local audio file transcoded to MP3 or AAC (offline downloads of the audio app).</summary>
+        /// <remarks>
+        /// Same behaviour as <c>/api/mobile/stream/local/transcoded</c>. FFmpeg
+        /// runs on the first request (which can take a while); the result is
+        /// kept on disk keyed by path, size and modification time, so editing
+        /// the file transcodes it again. Answers <c>200</c>, <c>206</c> (one
+        /// <c>Range</c>) or <c>416</c>; <c>400</c> for a missing or escaping
+        /// <c>path</c> or an unknown <c>format</c>; <c>404</c> when the file does
+        /// not exist; <c>501</c> when FFmpeg is missing.
+        /// </remarks>
+        /// <param name="transcoder">Injected.</param>
+        /// <param name="path">File path relative to the local root.</param>
+        /// <param name="format"><c>mp3</c> (default) or <c>aac</c> (served as <c>.m4a</c>).</param>
+        /// <param name="bitrate">kbps, 64-320 (out of range values are clamped). Default 192.</param>
+        [HttpGet("transcoded")]
+        [Produces("audio/mpeg", "audio/mp4", "application/json")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status206PartialContent)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status416RangeNotSatisfiable)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status501NotImplemented)]
+        public async Task<IActionResult> Transcoded(
+            [FromServices] AudioTranscodeService transcoder,
+            [FromQuery] string? path,
+            [FromQuery] string? format = null,
+            [FromQuery] int? bitrate = null)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return BadRequestResult("A path is required");
+            if (!AudioTranscodeOptions.TryNormalize(format, bitrate, out var fmt, out var kbps, out var formatError))
+                return BadRequestResult(formatError!);
+            if (!transcoder.IsAvailable)
+                return AudioController.FfmpegUnavailable();
+            if (!TryResolve(path, out var absolute, out _, out var error))
+                return BadRequestResult(error!);
+            if (!System.IO.File.Exists(absolute))
+                return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
+
+            try
+            {
+                var result = await transcoder.TranscodeLocalFile(absolute, fmt, kbps, HttpContext.RequestAborted);
+                return PhysicalFile(result.Path, result.MimeType, result.DownloadName, enableRangeProcessing: true);
+            }
+            catch (OperationCanceledException)
+            {
+                return new EmptyResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error transcoding local audio at path {Path}", path);
+                return ErrorResult("Error transcoding audio", ex);
+            }
+        }
+
         /// <summary>Copies local files and folders into another local folder.</summary>
         /// <remarks>
         /// Every path (sources and <c>targetPath</c>) must stay inside the local
@@ -443,6 +540,30 @@ namespace TelegramDownloader.Controllers.Api.V1
             {
                 _logger.LogError(ex, "Error storing an upload under {Path}", path);
                 return ErrorResult("Could not store the file", ex);
+            }
+        }
+
+        /// <summary>What the server temporary folder holds, by section.</summary>
+        /// <remarks>
+        /// The temporary folder is <c>temp</c> under the local root (browse it
+        /// with <c>GET /api/v1/local?path=temp</c>). Sections: <c>cache</c>
+        /// (playback and preload cache, <c>temp/_temp</c>), <c>transcoded</c>
+        /// (audio converted with FFmpeg), <c>strm</c> (exported STRM files) and
+        /// <c>other</c>. <c>POST cache/clear</c> empties cache and transcoded.
+        /// </remarks>
+        [HttpGet("temp/summary")]
+        [ProducesResponseType(typeof(ApiResult<TelegramDownloader.Services.Storage.TempFolderSummaryDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> TempSummary(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var summary = await Task.Run(() => TelegramDownloader.Services.Storage.TempFolderSummary.Compute(FileService.TEMPDIR), cancellationToken);
+                return OkResult(summary);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error reading the temporary folder");
+                return ErrorResult("Could not read the temporary folder", ex);
             }
         }
 

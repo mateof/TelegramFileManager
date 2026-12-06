@@ -5,8 +5,8 @@ namespace TelegramDownloader.Data
 {
     /// <summary>
     /// The messages <see cref="FileService"/> shows to the user. They go through
-    /// <see cref="NotificationModel"/>, so the Blazor <c>ToastNotify</c> shows them
-    /// and <c>/hubs/events</c> forwards them to the web app as <c>Notification</c>.
+    /// <see cref="NotificationModel"/>, and <c>/hubs/events</c> forwards them to
+    /// the web app as <c>Notification</c>.
     /// All are forced: they answer an action of the user, so they are shown even
     /// when the general notifications setting is off (as the old toasts were).
     /// </summary>

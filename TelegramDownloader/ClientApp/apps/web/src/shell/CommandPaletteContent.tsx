@@ -1,5 +1,5 @@
 import { Avatar, CommandPalette, Kbd, useAppearance, type CommandGroup } from '@tfm/ui';
-import { FolderTree, LayoutGrid, PanelLeft, Search, SunMoon, Undo2 } from 'lucide-react';
+import { FolderTree, LayoutGrid, PanelLeft, Search, SunMoon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { t } from '@/i18n';
@@ -62,8 +62,7 @@ export default function CommandPaletteContent() {
           : []),
         { id: 'theme', label: t('Toggle light / dark theme'), icon: <SunMoon />, onSelect: toggleLight },
         { id: 'sidebar', label: t('Toggle sidebar'), icon: <PanelLeft />, onSelect: toggleSidebar },
-        { id: 'apps', label: t('Get the mobile and TV apps'), icon: <LayoutGrid />, onSelect: () => navigate('/apps') },
-        { id: 'classic', label: t('Open the classic interface'), icon: <Undo2 />, onSelect: () => window.location.assign('/?ui=classic') }
+        { id: 'apps', label: t('Get the mobile and TV apps'), icon: <LayoutGrid />, onSelect: () => navigate('/apps') }
       ]
     };
     return [actions, pages, ...Object.values(extra), channelGroup];

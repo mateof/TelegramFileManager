@@ -41,6 +41,16 @@ function renderFm(actions: FileAction[] = [], view: Partial<FileManagerViewProps
 }
 
 describe('<FileManager>', () => {
+  it('shows the app description of an entry (subtitle, facts, badge)', async () => {
+    renderFm([], {
+      describeEntry: (entry, entries) =>
+        entry.name === 'song.mp3' ? { subtitle: `Band – Song (${entries.length})`, meta: ['3:45'], badge: 'CUE' } : undefined
+    });
+    await screen.findByText('song.mp3');
+    expect(screen.getAllByText(/Band – Song \(2\) · 3:45/).length).toBeGreaterThan(0);
+    expect(screen.getByText('CUE')).toBeTruthy();
+  });
+
   it('renders the listing, selects files on click and opens folders on a single click', async () => {
     const run = vi.fn();
     renderFm([{ id: 'share', label: 'Share', selection: 'single', placement: ['selection'], run }]);
@@ -67,6 +77,35 @@ describe('<FileManager>', () => {
     fireEvent.click(screen.getByText('song.mp3'), { shiftKey: true });
     expect(await screen.findByText('2 selected')).toBeTruthy();
     expect(screen.queryByText('a.pdf')).toBeNull();
+  });
+
+  it('runs an action of the item menu without opening the item (touch)', async () => {
+    const onOpen = vi.fn();
+    const run = vi.fn();
+    const provider = createMemoryProvider({ files: [{ path: '/movie.mp4', size: 1 }] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <FileManager
+            provider={provider}
+            clipboard={createClipboardStore()}
+            onOpen={onOpen}
+            actions={[{ id: 'server', label: 'Download to the server', selection: 'any', placement: ['context'], run }]}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByText('movie.mp4');
+    const more = screen.getAllByRole('button', { name: 'Actions' })[0];
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const item = await screen.findByRole('menuitem', { name: 'Download to the server' });
+    // A tap on the action: the events bubble through React to the item
+    fireEvent.pointerDown(item, { pointerType: 'touch' });
+    fireEvent.pointerUp(item, { pointerType: 'touch' });
+    fireEvent.click(item);
+    expect(run).toHaveBeenCalledWith([expect.objectContaining({ name: 'movie.mp4' })], expect.anything());
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('swallows the rest of a double click on a folder', async () => {

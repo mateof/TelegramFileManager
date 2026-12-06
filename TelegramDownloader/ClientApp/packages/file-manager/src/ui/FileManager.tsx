@@ -2,7 +2,7 @@ import { Button, cn, Dialog, DialogContent, Input, Sheet, SheetContent, useMedia
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { isValidName } from '../core/paths';
 import { useFileManager, type FileManagerController, type UseFileManagerOptions } from '../hooks/useFileManager';
-import type { FileAction, FileEntry } from '../types';
+import type { EntryDescription, FileAction, FileEntry } from '../types';
 import { createBuiltinActions } from './builtinActions';
 import { FileManagerUiContext, useFileManagerUi, type FileManagerUi } from './context';
 import { DetailsPanel } from './DetailsPanel';
@@ -37,6 +37,11 @@ export interface FileManagerViewProps {
   toolbarExtra?: ReactNode;
   /** Extra content of the details panel for the selection. */
   renderDetails?(entries: FileEntry[]): ReactNode;
+  /**
+   * Extra details of an entry shown in the listing (subtitle, facts, badge).
+   * `entries` is the current listing. Called on every render of a row: keep it cheap.
+   */
+  describeEntry?(entry: FileEntry, entries: FileEntry[]): EntryDescription | undefined;
   className?: string;
 }
 
@@ -103,6 +108,7 @@ export function FileManagerView({
   header,
   toolbarExtra,
   renderDetails,
+  describeEntry,
   className
 }: FileManagerViewProps & { fm: FileManagerController }) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -142,6 +148,7 @@ export function FileManagerView({
     fm,
     strings,
     actions: allActions,
+    describe: (entry) => describeEntry?.(entry, fm.entries),
     locale,
     isMobile,
     thumbnails,

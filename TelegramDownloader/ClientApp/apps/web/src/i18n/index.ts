@@ -31,8 +31,26 @@ export const LANGUAGES: LanguageInfo[] = [
 
 const LANGUAGE_KEY = 'tfm.web.language';
 
-const esModules = import.meta.glob<{ default: Record<string, string> }>('./es/*.ts', { eager: true });
+// Spanish is bundled, except the areas listed here (big, and only needed
+// once the app runs): they are a chunk loaded with the language, before the
+// first render, so the initial bundle stays small.
+const esModules = import.meta.glob<{ default: Record<string, string> }>(['./es/*.ts', '!./es/settings.ts'], { eager: true });
 const es: Record<string, string> = Object.assign({}, ...Object.values(esModules).map((m) => m.default));
+const esLater = () => import('./es/settings');
+let esLaterLoaded: Promise<void> | null = null;
+
+/** Loads the Spanish areas that are not bundled (Spanish is also the fallback of the other languages). */
+export function loadSpanishExtras(): Promise<void> {
+  esLaterLoaded ??= esLater()
+    .then((m) => {
+      Object.assign(es, m.default);
+    })
+    .catch(() => {
+      // Offline or a failed chunk: those texts show in English until the next load
+      esLaterLoaded = null;
+    });
+  return esLaterLoaded;
+}
 
 const lazyDictionaries: Partial<Record<Language, () => Promise<{ default: Record<string, string> }>>> = {
   gl: () => import('./gl')
@@ -72,7 +90,7 @@ if (typeof document !== 'undefined') document.documentElement.lang = current;
 
 /** Loads the dictionary of the current language (before the first render). */
 export function loadLanguage(): Promise<void> {
-  return loadDictionary(current);
+  return Promise.all([loadDictionary(current), current === 'en' ? Promise.resolve() : loadSpanishExtras()]).then(() => undefined);
 }
 
 export function getLanguage(): Language {
@@ -109,7 +127,7 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 
 /** Test helper: switch language without reloading. */
 export async function __setLanguageForTests(lang: Language): Promise<void> {
-  await loadDictionary(lang);
+  await Promise.all([loadDictionary(lang), loadSpanishExtras()]);
   current = lang;
 }
 

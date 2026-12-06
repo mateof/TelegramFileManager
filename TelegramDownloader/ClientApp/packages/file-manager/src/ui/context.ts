@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { FileManagerController } from '../hooks/useFileManager';
-import type { FileAction, FileEntry } from '../types';
+import type { EntryDescription, FileAction, FileEntry } from '../types';
 import type { FileManagerStrings } from './strings';
 
 export interface FileManagerUi {
@@ -8,6 +8,8 @@ export interface FileManagerUi {
   strings: FileManagerStrings;
   /** Built-in + app actions. */
   actions: FileAction[];
+  /** Extra details of an entry from the app (see `describeEntry`). */
+  describe(entry: FileEntry): EntryDescription | undefined;
   locale?: string;
   isMobile: boolean;
   /** Show thumbnails (grid always tries; list/details show small ones when true). */

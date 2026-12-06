@@ -1,7 +1,9 @@
 import {
   Activity,
   ArrowDownUp,
+  BookAudio,
   Clapperboard,
+  FolderClock,
   FolderTree,
   HardDrive,
   LayoutGrid,
@@ -44,6 +46,7 @@ export function navSections(): NavSection[] {
       label: t('Browse'),
       items: [
         { id: 'local', to: '/local', label: t('Local files'), icon: HardDrive, keywords: ['disk', 'server'] },
+        { id: 'temp', to: '/temp', label: t('Temporary folder'), icon: FolderClock, keywords: ['cache', 'temp', 'strm', 'transcoded'] },
         { id: 'shared', to: '/shared', label: t('Shared collections'), icon: Share2 },
         { id: 'search', to: '/search', label: t('Search'), icon: Search }
       ]
@@ -53,7 +56,8 @@ export function navSections(): NavSection[] {
       label: t('Media'),
       items: [
         { id: 'playlists', to: '/playlists', label: t('Playlists'), icon: ListMusic, keywords: ['music', 'audio'] },
-        { id: 'library', to: '/library', label: t('Library'), icon: Clapperboard, keywords: ['movies', 'series', 'tv'] }
+        { id: 'library', to: '/library', label: t('Library'), icon: Clapperboard, keywords: ['movies', 'series', 'tv'] },
+        { id: 'audiobooks', to: '/audiobooks', label: t('Audiobooks'), icon: BookAudio, keywords: ['books', 'audible', 'listen'] }
       ]
     },
     {

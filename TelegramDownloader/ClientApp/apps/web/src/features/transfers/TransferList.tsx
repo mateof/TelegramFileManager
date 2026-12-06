@@ -19,7 +19,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getLanguage, t } from '@/i18n';
 import { formatBytes, formatRelative } from '@/lib/format';
 import { actionLabel, runAction, stateLabel } from './actions';
-import { availableActions, formatEta, stateGroup, type StateGroup, type TransferAction } from './model';
+import { availableActions, connectionsReasonText, connectionsText, formatEta, isPlanned, isPlaybackBuffer, stateGroup, type StateGroup, type TransferAction } from './model';
 import type { ItemMetrics } from './useTransfersLive';
 
 const TONES: Record<StateGroup, BadgeTone> = { active: 'accent', queued: 'neutral', paused: 'warning', done: 'success', failed: 'danger', canceled: 'neutral' };
@@ -47,11 +47,27 @@ function KindIcon({ item }: { item: TransferDto }) {
 
 function progressText(item: TransferDto, m?: ItemMetrics): string {
   const parts: string[] = [];
+  if (isPlanned(item)) {
+    parts.push(item.sizeText || formatBytes(item.size));
+    parts.push(t('Waiting in the folder upload'));
+    return parts.join(' · ');
+  }
+  const active = stateGroup(item) === 'active';
+  if (isPlaybackBuffer(item)) {
+    if (active) parts.push(t('{time} ahead', { time: formatEta(item.bufferAheadSeconds ?? 0) || '0 s' }), formatBytes(item.bufferAheadBytes ?? 0));
+    if (m && m.speed > 0 && active) parts.push(`${formatBytes(m.speed)}/s`);
+    return parts.join(' · ');
+  }
   if (item.kind === 'task' && item.totalItems) parts.push(t('{done} of {total} files', { done: item.executedItems ?? 0, total: item.totalItems }));
+  if (item.kind === 'task' && active && item.pendingItems) parts.push(t('{count} waiting', { count: item.pendingItems }));
   if (item.size > 0) parts.push(`${item.transmittedText || formatBytes(item.transmitted)} / ${item.sizeText || formatBytes(item.size)}`);
-  if (m && m.speed > 0 && stateGroup(item) === 'active') parts.push(`${formatBytes(m.speed)}/s`);
+  if (m && m.speed > 0 && active) parts.push(`${formatBytes(m.speed)}/s`);
   const eta = formatEta(m?.eta ?? null);
   if (eta) parts.push(t('{time} left', { time: eta }));
+  if (active && item.kind !== 'task') {
+    const connections = connectionsText(item);
+    if (connections) parts.push(connections);
+  }
   return parts.join(' · ');
 }
 
@@ -104,7 +120,11 @@ function Row({ item, metrics, onOpen }: { item: TransferDto; metrics?: ItemMetri
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium text-fg">{item.name}</span>
-          {item.action && item.action !== 'Download' && item.action !== 'Upload' && <Badge className="max-sm:hidden">{item.action}</Badge>}
+          {isPlaybackBuffer(item) ? (
+            <Badge className="max-sm:hidden">{t('Memory buffer')}</Badge>
+          ) : (
+            item.action && item.action !== 'Download' && item.action !== 'Upload' && <Badge className="max-sm:hidden">{item.action}</Badge>
+          )}
         </div>
         {showProgress && g !== 'queued' && <Progress value={percent(item)} size="xs" tone={PROGRESS_TONES[g]} aria-label={t('Progress')} />}
         <div className="flex min-w-0 items-center gap-2 text-xs text-fg-muted">
@@ -206,6 +226,23 @@ function TransferDetails({ item, metrics }: { item: TransferDto; metrics?: ItemM
         <Detail label={t('Size')} value={item.size ? `${item.sizeText || formatBytes(item.size)} (${item.size.toLocaleString(lang)} B)` : null} />
         <Detail label={t('Transferred')} value={item.transmitted ? item.transmittedText || formatBytes(item.transmitted) : null} />
         {item.kind === 'task' && <Detail label={t('Files')} value={item.totalItems ? t('{done} of {total} files', { done: item.executedItems ?? 0, total: item.totalItems }) : null} />}
+        {item.kind === 'task' && (
+          <Detail
+            label={t('Waiting to be sent')}
+            value={item.pendingItems != null ? `${t('{count} files', { count: item.pendingItems })}${item.pendingBytes ? ` · ${formatBytes(item.pendingBytes)}` : ''}` : null}
+          />
+        )}
+        <Detail
+          label={t('Connections')}
+          value={item.connections ? [connectionsText(item), connectionsReasonText(item)].filter(Boolean).join(' · ') : null}
+        />
+        <Detail
+          label={t('Memory buffer')}
+          value={isPlaybackBuffer(item) ? `${t('{time} ahead', { time: formatEta(item.bufferAheadSeconds ?? 0) || '0 s' })} · ${formatBytes(item.bufferAheadBytes ?? 0)}` : null}
+        />
+        <Detail label={t('Speed now')} value={metrics && metrics.speed > 0 && g === 'active' ? `${formatBytes(metrics.speed)}/s` : null} />
+        <Detail label={t('Time left')} value={formatEta(metrics?.eta ?? null) || null} />
+        <Detail label={t('Folder upload')} value={isPlanned(item) ? t('Waiting in the folder upload') : null} />
         <Detail label={t('Queued')} value={item.isQueued ? t('Yes') : null} />
         <Detail label={t('Created')} value={date(item.createdAt)} />
         <Detail label={t('Started')} value={date(item.startedAt)} />

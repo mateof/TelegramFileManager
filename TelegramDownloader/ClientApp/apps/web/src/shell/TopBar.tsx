@@ -41,11 +41,11 @@ import {
   Palette,
   Search,
   Settings,
-  Sun,
-  Undo2
+  Sun
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useTelegramStatus } from '@/auth/useTelegramStatus';
+import { ArchiveOperationsSummary } from '@/features/files/archives/ArchiveOperationsSummary';
 import { DeleteOperationsSummary } from '@/features/files/deletes/DeleteOperationsSummary';
 import { getLanguage, LANGUAGES, setLanguage, t, type Language } from '@/i18n';
 import { LanguageFlag } from './LanguageFlag';
@@ -140,6 +140,7 @@ function TransfersIndicator() {
           <p className="mt-3 text-xs text-fg-muted">{t('Connecting to the server...')}</p>
         )}
         <DeleteOperationsSummary />
+        <ArchiveOperationsSummary />
         <Button asChild variant="secondary" size="sm" className="mt-3 w-full">
           <Link to="/transfers">{t('Open transfers')}</Link>
         </Button>
@@ -296,9 +297,6 @@ function UserMenu() {
             {t('Install app')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem icon={<Undo2 />} onSelect={() => window.location.assign('/?ui=classic')}>
-          {t('Classic UI')}
-        </DropdownMenuItem>
         {canSignOut && (
           <>
             <DropdownMenuSeparator />
@@ -326,12 +324,6 @@ export function TopBar() {
         <TransfersIndicator />
         <NotificationsBell />
         <ThemeToggle />
-        <a
-          href="/?ui=classic"
-          className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg xl:flex"
-        >
-          {t('Classic UI')}
-        </a>
         <UserMenu />
       </div>
     </header>

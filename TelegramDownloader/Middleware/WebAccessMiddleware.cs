@@ -35,15 +35,14 @@ namespace TelegramDownloader.Middleware
     /// <summary>
     /// The access gate of the whole server (it replaces the former
     /// ApiKeyMiddleware). It asks <see cref="WebAccessPolicy"/> and, when the
-    /// request is not allowed, answers 401/403 or redirects a browser
-    /// navigation of the Blazor UI to the web app login page.
+    /// request is not allowed, answers 401/403 (the web app at <c>/app</c> is
+    /// public and shows its own login page).
     /// </summary>
     public class WebAccessMiddleware
     {
         public const string DecisionItemKey = "tfm.webAccess";
         public const string RequestItemKey = "tfm.webAccessRequest";
         public const string ApiKeyHeader = "X-Api-Key";
-        public const string LoginPath = "/app/login";
 
         private readonly RequestDelegate _next;
         private readonly ILogger<WebAccessMiddleware> _logger;
@@ -102,7 +101,6 @@ namespace TelegramDownloader.Middleware
                 LanBypassEnabled = auth.LanBypassEnabled,
                 ConfiguredApiKey = ConfiguredApiKey(),
                 ProvidedApiKey = ProvidedApiKey(req),
-                InternalTokenValid = auth.IsInternalToken(req.Headers[WebAuthService.InternalTokenHeader].ToString()),
                 CookieAuthenticated = WebAuthSession.IsSignedIn(context),
                 TcpRemoteAddress = original.RemoteAddress,
                 ProxyHeadersPresent = original.ProxyHeadersPresent,
@@ -128,11 +126,6 @@ namespace TelegramDownloader.Middleware
             var ip = context.Connection.RemoteIpAddress;
             switch (decision.Failure)
             {
-                case AccessFailure.RedirectToLogin:
-                    var returnUrl = context.Request.PathBase + context.Request.Path + context.Request.QueryString;
-                    context.Response.Redirect($"{LoginPath}?returnUrl={Uri.EscapeDataString(returnUrl)}");
-                    return;
-
                 case AccessFailure.CsrfHeaderMissing:
                     _logger.LogWarning("Rejected {Method} {Path} from {IP}: missing {Header} header",
                         context.Request.Method, context.Request.Path, ip, WebAccessPolicy.CsrfHeaderName);

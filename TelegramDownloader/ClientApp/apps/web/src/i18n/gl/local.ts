@@ -32,6 +32,15 @@ const local: Record<string, string> = {
   '{count} entries were skipped': 'Omitíronse {count} elementos',
   'Folders cannot be downloaded to the browser': 'Os cartafoles non se poden descargar no navegador',
   'Upload this folder to Telegram': 'Subir este cartafol a Telegram',
+  'Playback cache': 'Caché de reprodución',
+  'Transcoded audio': 'Audio convertido',
+  'STRM exports': 'Exportacións STRM',
+  '{size} in {count} files': '{size} en {count} ficheiros',
+  'Empty the playback cache?': 'Baleirar a caché de reprodución?',
+  'Deletes the files cached for playback and the transcoded audio. They are downloaded again when needed. STRM exports and other files stay.': 'Borra os ficheiros gardados para reproducir e o audio convertido. Volven descargarse cando fagan falta. As exportacións STRM e o resto de ficheiros mantéñense.',
+  'Empty': 'Baleirar',
+  'Empty the playback cache': 'Baleirar a caché de reprodución',
+  'What the server keeps for a while: the playback cache, the transcoded audio, the STRM exports and the uploads in progress.': 'O que o servidor garda temporalmente: a caché de reprodución, o audio convertido, as exportacións STRM e as subidas en curso.',
 };
 
 export default local;

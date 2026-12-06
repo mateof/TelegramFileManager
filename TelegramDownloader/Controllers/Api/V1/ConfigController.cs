@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.Playback;
 
 namespace TelegramDownloader.Controllers.Api.V1
 {
@@ -94,16 +95,36 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (request.MultiConnectionPartSizeKB.HasValue) c.MultiConnectionPartSizeKB = request.MultiConnectionPartSizeKB.Value;
                 if (request.MultiConnectionBlockSizeMB.HasValue) c.MultiConnectionBlockSizeMB = Math.Clamp(request.MultiConnectionBlockSizeMB.Value, 1, 16);
                 if (request.MultiConnectionMinFileSizeMB.HasValue) c.MultiConnectionMinFileSizeMB = request.MultiConnectionMinFileSizeMB.Value;
+                if (request.EnableMultiConnectionUploads.HasValue) c.EnableMultiConnectionUploads = request.EnableMultiConnectionUploads.Value;
+                if (request.UploadConnections.HasValue) c.UploadConnections = Math.Clamp(request.UploadConnections.Value, 2, 8);
+                if (request.PlaybackDiskCache.HasValue)
+                {
+                    // Older clients only know the switch: disk or straight from Telegram.
+                    c.PlaybackDiskCache = request.PlaybackDiskCache.Value;
+                    c.PlaybackMode = c.PlaybackDiskCache ? PlaybackModes.Disk : PlaybackModes.Direct;
+                }
+                if (request.PlaybackMode != null)
+                {
+                    var mode = request.PlaybackMode.Trim().ToLowerInvariant();
+                    if (!PlaybackModes.IsValid(mode))
+                        return BadRequestResult("playbackMode must be disk, direct or buffer");
+                    c.PlaybackMode = mode;
+                    c.PlaybackDiskCache = mode == PlaybackModes.Disk;
+                }
+                if (request.AudioPlaybackMode != null)
+                {
+                    var mode = request.AudioPlaybackMode.Trim().ToLowerInvariant();
+                    if (mode != PlaybackModes.SameAsVideo && !PlaybackModes.IsValid(mode))
+                        return BadRequestResult("audioPlaybackMode must be same, disk, direct or buffer");
+                    c.AudioPlaybackMode = mode == PlaybackModes.SameAsVideo ? null : mode;
+                }
+                if (request.PlaybackBufferSeconds.HasValue) c.PlaybackBufferSeconds = Math.Clamp(request.PlaybackBufferSeconds.Value, 10, 900);
+                if (request.PlaybackBufferMaxMB.HasValue) c.PlaybackBufferMaxMB = Math.Clamp(request.PlaybackBufferMaxMB.Value, 16, 4096);
 
                 if (request.UseMobileFileManagerAlways.HasValue) c.UseMobileFileManagerAlways = request.UseMobileFileManagerAlways.Value;
                 if (request.HasFileManagerVirtualScroll.HasValue) c.hasFileManagerVirtualScroll = request.HasFileManagerVirtualScroll.Value;
-                if (request.DefaultWebUi != null)
-                {
-                    var ui = request.DefaultWebUi.Trim();
-                    if (!WebUiMode.IsValid(ui))
-                        return BadRequestResult("defaultWebUi must be classic or app");
-                    c.DefaultWebUi = WebUiMode.Normalize(ui);
-                }
+                // request.DefaultWebUi is accepted and ignored (older clients): the
+                // classic interface was removed, / always goes to the web app.
                 if (request.MobileApiKey != null)
                 {
                     var key = request.MobileApiKey.Trim();
@@ -141,7 +162,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                     {
                         if (rule.ChannelId == 0) return BadRequestResult("Each folder rule needs a channelId");
                         if (!Services.Library.LibraryRuleKind.IsValid(rule.Kind))
-                            return BadRequestResult("Folder rule kind must be movie, series or ignore");
+                            return BadRequestResult("Folder rule kind must be movie, series, audiobook or ignore");
                         var path = Services.Library.LibraryFolderRules.Normalize(rule.Path);
                         // Without a title keeps the one it has, for clients that do not know about titles; an empty one clears it
                         var titled = rule.ProviderId == null ? Services.Library.LibraryFolderRules.Find(c.LibraryFolderRules, rule.ChannelId, path) : rule;
@@ -156,6 +177,36 @@ namespace TelegramDownloader.Controllers.Api.V1
                         rules = Services.Library.LibraryFolderRules.With(rules, rule.ChannelId, path, updated);
                     }
                     c.LibraryFolderRules = rules;
+                }
+
+                if (request.AudiobooksEnabled.HasValue) c.AudiobooksEnabled = request.AudiobooksEnabled.Value;
+                if (request.AudiobookAutoScan.HasValue) c.AudiobookAutoScan = request.AudiobookAutoScan.Value;
+                if (request.AudiobookLanguage != null)
+                {
+                    var language = request.AudiobookLanguage.Trim().Split('-', '_')[0].ToLowerInvariant();
+                    if (language.Length != 2 || !language.All(char.IsLetter))
+                        return BadRequestResult("audiobookLanguage must be a two-letter language code like es or en");
+                    c.AudiobookLanguage = language;
+                }
+                if (request.AudibleRegion != null)
+                {
+                    if (!Services.Audiobooks.AudibleProvider.Regions.ContainsKey(request.AudibleRegion.Trim()))
+                        return BadRequestResult("audibleRegion must be one of " + string.Join(", ", Services.Audiobooks.AudibleProvider.Regions.Keys));
+                    c.AudibleRegion = request.AudibleRegion.Trim().ToLowerInvariant();
+                }
+                if (request.AudiobookProviders != null)
+                {
+                    var providers = Services.Audiobooks.BookProviderRegistry.EffectiveConfigs(c);
+                    foreach (var update in request.AudiobookProviders)
+                    {
+                        var target = providers.FirstOrDefault(p => p.Id.Equals(update.Id, StringComparison.OrdinalIgnoreCase));
+                        if (target == null)
+                            return BadRequestResult($"Unknown book provider '{update.Id}'");
+                        if (update.Enabled.HasValue) target.Enabled = update.Enabled.Value;
+                        if (update.ApiKey != null) target.ApiKey = update.ApiKey.Trim();
+                        if (update.Priority.HasValue) target.Priority = update.Priority.Value;
+                    }
+                    c.AudiobookProviders = providers;
                 }
 
                 await GeneralConfigStatic.SaveChanges(_db, c);

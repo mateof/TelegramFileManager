@@ -86,6 +86,84 @@ namespace TelegramDownloader.Models
 
         private ILogger logger => tis?.Logger;
 
+        // Files of the current run that will be sent and have not started yet,
+        // in upload order. Files skipped because the channel already has them
+        // are never in it.
+        private readonly LinkedList<PlannedUpload> _planned = new LinkedList<PlannedUpload>();
+        private readonly Dictionary<string, LinkedListNode<PlannedUpload>> _plannedByPath = new Dictionary<string, LinkedListNode<PlannedUpload>>(StringComparer.Ordinal);
+
+        /// <summary>Replaces the files the run is going to send.</summary>
+        public void SetPlannedUploads(IEnumerable<PlannedUpload> files)
+        {
+            lock (_sync)
+            {
+                _planned.Clear();
+                _plannedByPath.Clear();
+                foreach (PlannedUpload f in files)
+                {
+                    if (_plannedByPath.ContainsKey(f.LocalPath))
+                        continue;
+                    _plannedByPath[f.LocalPath] = _planned.AddLast(f);
+                }
+            }
+            EventChanged?.Invoke(this, new InfoTaskEventArgs());
+        }
+
+        /// <summary>The file at <paramref name="localPath"/> starts (or was skipped): it is no longer waiting.</summary>
+        public void TakePlannedUpload(string localPath)
+        {
+            if (localPath == null)
+                return;
+            lock (_sync)
+            {
+                if (!_plannedByPath.Remove(localPath, out var node))
+                    return;
+                _planned.Remove(node);
+            }
+        }
+
+        /// <summary>Forgets the files waiting (the run ended).</summary>
+        public void ClearPlannedUploads()
+        {
+            lock (_sync)
+            {
+                _planned.Clear();
+                _plannedByPath.Clear();
+            }
+        }
+
+        /// <summary>How many files are waiting, their bytes, and the first <paramref name="max"/> of them.</summary>
+        public PlannedUploads GetPlannedUploads(int max)
+        {
+            lock (_sync)
+            {
+                long bytes = 0;
+                foreach (PlannedUpload f in _planned)
+                    bytes += f.Size;
+                return new PlannedUploads(_planned.Count, bytes, _planned.Take(Math.Max(0, max)).ToList());
+            }
+        }
+
+        /// <summary>
+        /// Bytes sent of the files being uploaded right now and their current
+        /// speed, so the task can tell its real progress and time left instead
+        /// of moving only when a whole file is done.
+        /// </summary>
+        public (long Transmitted, long BytesPerSecond) GetInFlight()
+        {
+            List<UploadModel> uploads;
+            lock (_sync)
+                uploads = _currentUploads.Where(u => u.state == StateTask.Working || u.state == StateTask.Paused).ToList();
+            long transmitted = 0, speed = 0;
+            foreach (UploadModel u in uploads)
+            {
+                transmitted += u._transmitted;
+                if (u.state == StateTask.Working)
+                    speed += u.Rate.BytesPerSecond;
+            }
+            return (transmitted, speed);
+        }
+
         public void AddOne(long size)
         {
             if (state == StateTask.Canceled)
@@ -210,6 +288,7 @@ namespace TelegramDownloader.Models
             }
             finally
             {
+                ClearPlannedUploads();
                 Interlocked.Exchange(ref _running, 0);
             }
             EventChanged?.Invoke(this, new InfoTaskEventArgs());
@@ -219,6 +298,7 @@ namespace TelegramDownloader.Models
         public void cancelTask()
         {
             state = StateTask.Canceled;
+            ClearPlannedUploads();
             foreach (DownloadModel dm in currentDownloads.Where(x => x.state == StateTask.Working || x.UserPaused))
             {
                 dm.Cancel();
@@ -293,6 +373,17 @@ namespace TelegramDownloader.Models
         }
     }
 
+    /// <summary>What a playback buffer holds ahead of the player.</summary>
+    public sealed record PlaybackBufferStatus(long AheadBytes, double AheadSeconds, long HeldBytes);
+
+    /// <summary>A file a folder upload is going to send.</summary>
+    /// <param name="LocalPath">Path relative to the local root, as the upload walks it.</param>
+    /// <param name="TargetPath">Path the file gets in the channel.</param>
+    public sealed record PlannedUpload(string LocalPath, string TargetPath, string Name, long Size);
+
+    /// <summary>The files still waiting in a folder upload.</summary>
+    public sealed record PlannedUploads(int Count, long Bytes, List<PlannedUpload> First);
+
     /// <summary>
     /// Thrown from a progress callback to stop a transfer the user canceled or
     /// paused. Not a failure: the run ends without marking the task as failed.
@@ -317,6 +408,8 @@ namespace TelegramDownloader.Models
         /// its file stream is closed (completed, failed, canceled or paused).
         /// </summary>
         public event EventHandler RunFinished;
+        /// <summary>"Extract when the download finishes" of the request that queued it (null: off).</summary>
+        public TelegramDownloader.Services.Archives.AutoExtractTag AutoExtract { get; set; }
         public string _internalId { get; set; } = Guid.NewGuid().ToString();
         public string id = Guid.NewGuid().ToString();
         public string action { get; set; } = "Download";
@@ -351,6 +444,37 @@ namespace TelegramDownloader.Models
         /// </summary>
         [BsonIgnore]
         public long PartStartOffset { get; set; }
+
+        /// <summary>Connections the current run uses and why (null until it starts transferring).</summary>
+        [BsonIgnore]
+        public TransferConnectionInfo Connections { get; set; }
+
+        /// <summary>Current speed of this download.</summary>
+        [BsonIgnore]
+        public TransferRateMeter Rate { get; } = new TransferRateMeter();
+
+        /// <summary>Set on the memory buffer of a playback: what it holds ahead of the player.</summary>
+        [BsonIgnore]
+        public Func<PlaybackBufferStatus> PlaybackBuffer { get; set; }
+
+        /// <summary>
+        /// Progress of a playback buffer: <paramref name="position"/> is the end
+        /// of what it downloaded (it moves back on a seek), <paramref name="bytes"/>
+        /// the chunk just received, for the speed.
+        /// </summary>
+        public void ReportStreamed(long position, int bytes, long totalSize)
+        {
+            tis?.addDownloadBytes(bytes);
+            Rate.Add(bytes);
+            lock (_sync)
+            {
+                _transmitted = position;
+                _sizeString = HelperService.SizeSuffix(totalSize);
+                _transmittedString = HelperService.SizeSuffix(position);
+                progress = totalSize > 0 ? (int)Math.Min(100, position * 100 / totalSize) : 0;
+            }
+            EventChanged?.Invoke(this, new DownloadEventArgs());
+        }
 
         /// <summary>True while a run started by <see cref="RetryCallback"/> is in progress.</summary>
         [BsonIgnore]
@@ -448,7 +572,9 @@ namespace TelegramDownloader.Models
         public void ProgressCallback(long transmitted, long totalSize)
         {
             throwIfStopped();
-            tis.addDownloadBytes(transmitted - _transmitted);
+            long delta = transmitted - _transmitted;
+            tis.addDownloadBytes(delta);
+            Rate.Add(delta);
             afterProgress(applyProgress(transmitted, totalSize));
         }
 
@@ -464,6 +590,7 @@ namespace TelegramDownloader.Models
         {
             throwIfStopped();
             tis.addDownloadBytes(chunkBytes);
+            Rate.Add(chunkBytes);
             afterProgress(applyProgress(confirmedPrefix, totalSize));
         }
 
@@ -508,6 +635,8 @@ namespace TelegramDownloader.Models
                 startDate = DateTime.Now;
                 LastError = null;
             }
+            Rate.Reset();
+            Connections = null;
             EventChanged?.Invoke(this, new DownloadEventArgs());
             Task run;
             try
@@ -619,6 +748,14 @@ namespace TelegramDownloader.Models
         public DateTime endnDate { get; set; }
         public TransactionInfoService tis { get; set; }
 
+        /// <summary>Connections the upload uses and why (null until it starts sending).</summary>
+        [BsonIgnore]
+        public TransferConnectionInfo Connections { get; set; }
+
+        /// <summary>Current speed of this upload.</summary>
+        [BsonIgnore]
+        public TransferRateMeter Rate { get; } = new TransferRateMeter();
+
         /// <summary>Set by the transfers that send a file to Telegram: their source stream waits while paused.</summary>
         [BsonIgnore]
         public bool CanPause { get; set; }
@@ -641,7 +778,9 @@ namespace TelegramDownloader.Models
         {
             if (state == StateTask.Canceled)
                 throw new TransferStoppedException($"Canceled {name}");
-            tis.addUploadBytes(transmitted - _transmitted);
+            long delta = transmitted - _transmitted;
+            tis.addUploadBytes(delta);
+            Rate.Add(delta);
             bool completed = false;
             lock (_sync)
             {

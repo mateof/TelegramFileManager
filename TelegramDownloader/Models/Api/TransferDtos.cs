@@ -1,5 +1,6 @@
 using TelegramDownloader.Models.Persistence;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Transfers;
 
 namespace TelegramDownloader.Models.Api
 {
@@ -70,7 +71,50 @@ namespace TelegramDownloader.Models.Api
         public string? FromPath { get; set; }
         public string? ToPath { get; set; }
 
-        public static TransferDto FromDownload(DownloadModel m, bool isQueued = false) => new()
+        /// <summary>
+        /// Current speed in bytes per second, measured over the last seconds
+        /// (not the average since the start). Use it for the time left. Null
+        /// when the server does not measure it for this kind of item.
+        /// </summary>
+        public long? BytesPerSecond { get; set; }
+
+        /// <summary>
+        /// Seconds left at the current speed, when it is running and moving.
+        /// </summary>
+        public long? SecondsLeft { get; set; }
+
+        /// <summary>Connections the transfer uses right now (null until it starts transferring).</summary>
+        public int? Connections { get; set; }
+
+        /// <summary>
+        /// Why it uses those connections: <c>multi</c>, <c>disabled</c>,
+        /// <c>too-small</c>, <c>unavailable</c>, <c>fallback</c> or <c>not-supported</c>.
+        /// </summary>
+        public string? ConnectionsReason { get; set; }
+
+        /// <summary>
+        /// Set on the files a folder upload task is still going to send: the id
+        /// of that task. They are not transfers yet: no action applies to them
+        /// (cancel the task instead).
+        /// </summary>
+        public string? TaskId { get; set; }
+
+        /// <summary>Batch tasks: files still waiting to be sent in this run.</summary>
+        public int? PendingItems { get; set; }
+
+        /// <summary>Batch tasks: bytes of the files still waiting.</summary>
+        public long? PendingBytes { get; set; }
+
+        /// <summary>Memory buffer of a playback: bytes it holds ahead of the player.</summary>
+        public long? BufferAheadBytes { get; set; }
+
+        /// <summary>Memory buffer of a playback: seconds of media it holds ahead of the player.</summary>
+        public double? BufferAheadSeconds { get; set; }
+
+        private static long? SecondsAt(long size, long transmitted, long speed) =>
+            speed > 0 && size > transmitted ? (long)Math.Ceiling((size - transmitted) / (double)speed) : null;
+
+        public static TransferDto FromDownload(DownloadModel m, bool isQueued = false) => new TransferDto
         {
             Id = m._internalId,
             Kind = TransferKind.Download,
@@ -91,7 +135,29 @@ namespace TelegramDownloader.Models.Api
             CreatedAt = m.creationDate,
             StartedAt = m.startDate == default ? null : m.startDate,
             EndedAt = m.endnDate == default ? null : m.endnDate
-        };
+        }.WithLive(m.state == StateTask.Working && !isQueued, m.Rate.BytesPerSecond, m.Connections).WithBuffer(m.PlaybackBuffer);
+
+        private TransferDto WithBuffer(Func<PlaybackBufferStatus>? status)
+        {
+            if (status == null)
+                return this;
+            var s = status();
+            BufferAheadBytes = s.AheadBytes;
+            BufferAheadSeconds = Math.Round(s.AheadSeconds, 1);
+            // A buffer has no "time left": it follows the player.
+            SecondsLeft = null;
+            return this;
+        }
+
+        /// <summary>Speed, time left and connections of a running transfer.</summary>
+        private TransferDto WithLive(bool running, long speed, TransferConnectionInfo? connections)
+        {
+            BytesPerSecond = running ? speed : 0;
+            SecondsLeft = running ? SecondsAt(Size, Transmitted, speed) : null;
+            Connections = connections?.Connections;
+            ConnectionsReason = connections?.Reason;
+            return this;
+        }
 
         /// <summary>A download in the queue is not running, even if its model still says so after a pause.</summary>
         private static StateTask DownloadState(DownloadModel m, bool isQueued)
@@ -103,7 +169,7 @@ namespace TelegramDownloader.Models.Api
             return m.tis?.isPauseDownloads == true ? StateTask.Paused : StateTask.Pending;
         }
 
-        public static TransferDto FromUpload(UploadModel m, bool isQueued = false) => new()
+        public static TransferDto FromUpload(UploadModel m, bool isQueued = false) => new TransferDto
         {
             Id = m._internalId,
             Kind = TransferKind.Upload,
@@ -123,9 +189,49 @@ namespace TelegramDownloader.Models.Api
             CreatedAt = m.creationDate,
             StartedAt = m.startDate == default ? null : m.startDate,
             EndedAt = m.endnDate == default ? null : m.endnDate
+        }.WithLive(m.state == StateTask.Working && !isQueued, m.Rate.BytesPerSecond, m.Connections);
+
+        /// <summary>A file a folder upload is still going to send.</summary>
+        public static TransferDto FromPlanned(InfoDownloadTaksModel task, PlannedUpload p) => new()
+        {
+            Id = $"{task._internalId}:pending:{p.LocalPath}",
+            Kind = TransferKind.Upload,
+            Action = "Upload",
+            State = nameof(StateTask.Pending),
+            IsQueued = true,
+            CanPause = false,
+            CanRetry = false,
+            Name = p.Name,
+            Path = p.LocalPath,
+            ChannelId = task.channelId,
+            Size = p.Size,
+            SizeText = HelperService.SizeSuffix(p.Size),
+            TransmittedText = HelperService.SizeSuffix(0),
+            CreatedAt = task.creationDate,
+            ToPath = p.TargetPath,
+            TaskId = task._internalId
         };
 
-        public static TransferDto FromBatch(InfoDownloadTaksModel m) => new()
+        public static TransferDto FromBatch(InfoDownloadTaksModel m)
+        {
+            var dto = FromBatchCore(m);
+            var pending = m.GetPlannedUploads(0);
+            if (m.state == StateTask.Working)
+            {
+                // Bytes of the files done plus what the current files already
+                // sent; the speed is the one of the files being sent now.
+                var (inFlight, speed) = m.GetInFlight();
+                dto.Transmitted = Math.Min(dto.Size, m.executedSize + inFlight);
+                dto.TransmittedText = HelperService.SizeSuffix(dto.Transmitted);
+                dto.BytesPerSecond = speed;
+                dto.SecondsLeft = SecondsAt(dto.Size, dto.Transmitted, speed);
+                dto.PendingItems = pending.Count;
+                dto.PendingBytes = pending.Bytes;
+            }
+            return dto;
+        }
+
+        private static TransferDto FromBatchCore(InfoDownloadTaksModel m) => new()
         {
             Id = m._internalId,
             Kind = TransferKind.Task,
@@ -240,6 +346,20 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Set when downloading from a shared collection instead of an owned channel.</summary>
         public string? SharedCollectionId { get; set; }
+
+        /// <summary>
+        /// Extract the archives (zip, rar, 7z, tar...) when their download
+        /// finishes, into a folder named after each one, next to it. The
+        /// volumes of a multi-volume archive are extracted together once all
+        /// of them are downloaded. Needs the <c>transfers.autoExtract</c> capability.
+        /// </summary>
+        public bool ExtractArchives { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: delete each archive (every volume) after a complete extraction.</summary>
+        public bool DeleteArchivesAfterExtract { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: password of protected archives. Kept in memory only.</summary>
+        public string? ArchivePassword { get; set; }
     }
 
     /// <summary>Body of <c>POST /api/v1/transfers/uploads</c>.</summary>
@@ -284,6 +404,20 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Destination folder relative to the server local root.</summary>
         public string? TargetPath { get; set; }
+
+        /// <summary>
+        /// Extract the archives (zip, rar, 7z, tar...) when their download
+        /// finishes, into a folder named after each one, next to it. The
+        /// volumes of a multi-volume archive are extracted together once all
+        /// of them are downloaded. Needs the <c>transfers.autoExtract</c> capability.
+        /// </summary>
+        public bool ExtractArchives { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: delete each archive (every volume) after a complete extraction.</summary>
+        public bool DeleteArchivesAfterExtract { get; set; }
+
+        /// <summary>With <see cref="ExtractArchives"/>: password of protected archives. Kept in memory only.</summary>
+        public string? ArchivePassword { get; set; }
     }
 
     /// <summary>Result returned when a transfer batch has been queued.</summary>

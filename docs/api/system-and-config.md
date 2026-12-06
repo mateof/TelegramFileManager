@@ -159,7 +159,12 @@ Returns the full `AppConfigDto`. Highlights:
 | `strmStreamingMode` | `DirectStream` / `ProgressiveCache` / `Preload` (see [shares](shares.md#strm-export-media-servers)). |
 | `enableTaskPersistence`, `autoResumeOnStartup` | Persist transfers and resume them after a restart. |
 | `parallelTransfers` (1–16) | Chunks requested in parallel per transfer; raises throughput. |
-| `enableMultiConnectionDownloads`, `downloadConnections` (2–8) | Multi-connection downloads for large files. |
+| `enableMultiConnectionDownloads`, `downloadConnections` (2–8) | Multi-connection downloads for large files (also resumed downloads and the read-ahead of streaming). |
+| `enableMultiConnectionUploads`, `uploadConnections` (2–8) | Multi-connection uploads for large files; `parallelTransfers` parts in flight per connection. |
+| `playbackMode` | How the web player gets audio and video: `disk` (copy in the disk cache, default), `direct` (each range straight from Telegram) or `buffer` (a memory buffer per playback, `playbackBufferSeconds` ahead of the player and freed as it plays, within `playbackBufferMaxMB` for all of them). Without disk, FFmpeg reads videos that need transcoding through a pipe. Complete cached files are always served from disk. |
+| `audioPlaybackMode` | Audio only (web, Android through v1, and TFM Audio through `/api/mobile/stream/tfm/...`): `same` (like `playbackMode`, default), `disk`, `direct` or `buffer`. |
+| `playbackBufferSeconds` (10–900), `playbackBufferMaxMB` (16–4096) | Seconds ahead and total memory of the `buffer` mode (defaults 120 s, 256 MB). |
+| `playbackDiskCache` | Older switch: `true` = `disk`, `false` = `direct`. Still accepted; follows `playbackMode`. |
 | `enableMemorySplitUpload`, `memorySplitSizeGB` | Split large uploads in memory instead of on disk. |
 | `favouriteChannels` | Ids of favourite channels. |
 | `hiddenChannels` | Ids of channels hidden from the channel lists (read-only here; change via `POST/DELETE /api/v1/channels/{id}/hidden`). |
@@ -168,7 +173,7 @@ Returns the full `AppConfigDto`. Highlights:
 | `libraryFolderRules` | What a channel folder holds: `[{ channelId, path, kind }]` with `kind` `movie`, `series` or `ignore`; a `series` rule can name the series with `provider` and `providerId` (see [library.md](library.md#folder-rules)). PATCH replaces the whole list. |
 | `libraryProviders` | Metadata providers (`id`, `enabled`, `priority`, `hasKey`, `apiKeyMasked`). PATCH with `[{ id, enabled?, apiKey?, priority? }]`; omit `apiKey` to keep the current key, send `""` to clear it. |
 | `useMobileFileManagerAlways`, `hasFileManagerVirtualScroll` | Web UI file manager options. |
-| `defaultWebUi` | `classic` (default) or `app`: with `app`, a browser opening `/` is redirected to the web app at `/app/` (other classic pages are not). `/?ui=classic` opens the classic UI and remembers it for that browser (cookie `tfm_ui`); `/?ui=app` clears that. Any other value is a `400`. |
+| `defaultWebUi` | Deprecated: always `app` on read (the server root always redirects to the web app at `/app/`); accepted and ignored in PATCH so older clients keep working. |
 | `mobileApiKey`, `mobileApiKeySet` | API key for apps, **masked** on read (`****` + last 4 characters). PATCH `mobileApiKey` with a new key (8+ characters) or `""` to remove it (then `config.json` applies). The new key is enforced from the next request on. |
 | `webDavUser`, `webDavPasswordSet` | WebDAV credentials. The password is **write-only**: PATCH `webDavPassword` to set it (`""` clears it); reads only say whether one is set. |
 

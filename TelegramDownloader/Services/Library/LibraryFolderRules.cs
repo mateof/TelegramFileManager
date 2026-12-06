@@ -8,8 +8,13 @@ namespace TelegramDownloader.Services.Library
         public const string Movie = LibraryKind.Movie;
         public const string Series = LibraryKind.Series;
         public const string Ignore = "ignore";
+        /// <summary>Audiobooks: the movie and series scan leaves the folder alone, the audiobook scan reads it.</summary>
+        public const string Audiobook = "audiobook";
 
-        public static bool IsValid(string? kind) => kind == Movie || kind == Series || kind == Ignore;
+        public static bool IsValid(string? kind) => kind == Movie || kind == Series || kind == Ignore || kind == Audiobook;
+
+        /// <summary>Kinds whose files the movie and series scan does not identify.</summary>
+        public static bool IsNotVideoLibrary(string? kind) => kind == Ignore || kind == Audiobook;
     }
 
     /// <summary>
@@ -77,13 +82,14 @@ namespace TelegramDownloader.Services.Library
             return best;
         }
 
-        /// <summary>A kind suggested by the folder names themselves ("Series/", "Películas/"). Deepest wins.</summary>
+        /// <summary>A kind suggested by the folder names themselves ("Series/", "Películas/", "Audiolibros/"). Deepest wins.</summary>
         public static string? HintFromPath(string? folderPath)
         {
             var segments = Normalize(folderPath).Split('/', StringSplitOptions.RemoveEmptyEntries);
             for (int i = segments.Length - 1; i >= 0; i--)
             {
                 var name = MediaNameParser.NormalizeForMatch(segments[i]);
+                if (Audiobooks.AudiobookNames.IsBookFolderName(segments[i])) return LibraryRuleKind.Audiobook;
                 if (SeriesNames.Contains(name)) return LibraryRuleKind.Series;
                 if (MovieNames.Contains(name)) return LibraryRuleKind.Movie;
             }

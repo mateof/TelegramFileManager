@@ -31,3 +31,21 @@ export interface LocalSizeQuery {
   /** Folder relative to the local root. Omit for the whole root. */
   path?: string;
 }
+
+/** One part of the server temporary folder. */
+export interface TempFolderSection {
+  /** `cache` (played/preloaded files), `transcoded` (audio converted with FFmpeg), `strm` (exported STRM files) or `other`. */
+  id: 'cache' | 'transcoded' | 'strm' | 'other' | (string & {});
+  /** Path relative to the local root, e.g. `temp/_temp`. */
+  path: string | null;
+  bytes: number;
+  files: number;
+}
+
+/** GET /api/v1/local/temp/summary: what the temporary folder (`temp` under the local root) holds. */
+export interface TempFolderSummaryDto {
+  path: string;
+  totalBytes: number;
+  totalFiles: number;
+  sections: TempFolderSection[];
+}

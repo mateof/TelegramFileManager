@@ -26,8 +26,8 @@ namespace TelegramDownloader.Services.Deletes
         private IMongoCollection<BsonFileManagerModel> Entries => _db.getDatabase(_dbName).GetCollection<BsonFileManagerModel>(Collection);
 
         /// <summary>
-        /// Whether the account may delete messages in the chat (same rule as
-        /// the Blazor file manager): false for channels where it is not admin,
+        /// Whether the account may delete messages in the chat: false for
+        /// channels where it is not admin,
         /// and when the chat is unknown.
         /// </summary>
         public static bool CanDeleteMessages(ITelegramService telegram, string chatId)

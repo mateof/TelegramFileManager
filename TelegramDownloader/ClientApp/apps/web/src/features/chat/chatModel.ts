@@ -1,4 +1,5 @@
 import type { ApiChatMessageDto, ApiChatWindowDto, ChatMessageKind } from '@tfm/api-client';
+import { documentViewerKind } from '@/features/player/public';
 
 /** How long the search in the chat waits after the last key (Enter does not wait). */
 export const CHAT_SEARCH_DELAY_MS = 1200;
@@ -169,15 +170,15 @@ export function fileTypeLabel(m: Pick<ApiChatMessageDto, 'fileName' | 'mimeType'
 /** What the player/viewer can do with the file of a message that is not in the channel index. */
 export type MessageMedia =
   | { kind: 'audio'; id: string; title: string; artist?: string; url: string; size: number; durationSeconds?: number }
-  | { kind: 'video' | 'image' | 'pdf'; id: string; name: string; url: string; downloadUrl: string; mimeType?: string; size: number };
+  | { kind: 'video' | 'image' | 'pdf' | 'text' | 'document'; id: string; name: string; url: string; downloadUrl: string; mimeType?: string; size: number };
 
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif']);
 
 /**
  * Plays a message attachment straight from Telegram
  * (`GET /api/v1/channels/{id}/messages/{messageId}/content`), without
- * indexing it first: audio for the player, video/photo/PDF for the viewer.
- * Null for other files (they still go through "Download to server").
+ * indexing it first: audio for the player, video, photos and documents
+ * (PDF, text, Markdown, CSV, Word, Excel) for the viewer. Null for other files (they still go through "Download to server").
  */
 export function messageMedia(
   channelId: string,
@@ -196,7 +197,11 @@ export function messageMedia(
     return { kind: 'audio', id, title, artist: m.performer ?? undefined, url, size: m.fileSize, durationSeconds: m.duration ?? undefined };
   }
   const kind =
-    m.mediaType === 'video' ? 'video' : m.mediaType === 'photo' || IMAGE_EXT.has(ext) ? 'image' : ext === '.pdf' || m.mimeType === 'application/pdf' ? 'pdf' : null;
+    m.mediaType === 'video'
+      ? 'video'
+      : m.mediaType === 'photo' || IMAGE_EXT.has(ext)
+        ? 'image'
+        : documentViewerKind(m.fileName, m.mimeType);
   if (!kind) return null;
   return { kind, id, name, url, downloadUrl: contentUrl(m.id, 'attachment'), mimeType: m.mimeType ?? undefined, size: m.fileSize };
 }

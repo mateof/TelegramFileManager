@@ -4,6 +4,7 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Playback;
 using static TelegramDownloader.Models.GeneralConfigStatic;
 
 namespace TelegramDownloader.Controllers
@@ -88,6 +89,24 @@ namespace TelegramDownloader.Controllers
                     return NotFound("File not found");
                 }
 
+                // Without the disk cache (direct or memory buffer mode) FFmpeg
+                // reads the file from Telegram through a pipe, unless a complete
+                // copy is already in the cache.
+                string cachedPath = CachePathOf(idChannel, file, name);
+                bool cachedComplete = System.IO.File.Exists(cachedPath) && new FileInfo(cachedPath).Length >= file.Size;
+                string playbackMode = PlaybackModes.Effective(GeneralConfigStatic.config);
+                if (playbackMode != PlaybackModes.Disk && !cachedComplete)
+                {
+                    var messageIds = ProgressiveDownloadService.GetMessageIds(file);
+                    if (messageIds == null || messageIds.Count == 0)
+                        return NotFound("File not found");
+                    SetTranscodeHeaders();
+                    _logger.LogInformation("Starting FFmpeg transcoding for {FileName} from Telegram ({Mode})", name, playbackMode);
+                    var feed = PlaybackResponder.Feed(HttpContext, playbackMode, idChannel, messageIds, name);
+                    await TranscodeAndStream("pipe:0", Response.Body, HttpContext.RequestAborted, feed);
+                    return new EmptyResult();
+                }
+
                 // Get the source file path (download first if needed)
                 string sourcePath = await EnsureFileDownloaded(idChannel, file, name);
                 if (string.IsNullOrEmpty(sourcePath))
@@ -95,15 +114,11 @@ namespace TelegramDownloader.Controllers
                     return StatusCode(500, "Failed to prepare source file");
                 }
 
-                // Set response headers for streaming
-                Response.ContentType = "video/mp4";
-                Response.Headers["Accept-Ranges"] = "none"; // Transcoded streams don't support range requests well
-                Response.Headers["Cache-Control"] = "no-cache";
-
+                SetTranscodeHeaders();
                 _logger.LogInformation("Starting FFmpeg transcoding for {FileName}", name);
 
                 // Start FFmpeg transcoding process
-                await TranscodeAndStream(sourcePath, Response.Body, HttpContext.RequestAborted);
+                await TranscodeAndStream($"\"{sourcePath}\"", Response.Body, HttpContext.RequestAborted);
 
                 return new EmptyResult();
             }
@@ -182,10 +197,22 @@ namespace TelegramDownloader.Controllers
             }
         }
 
-        private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)
+        private void SetTranscodeHeaders()
+        {
+            Response.ContentType = "video/mp4";
+            Response.Headers["Accept-Ranges"] = "none"; // Transcoded streams don't support range requests well
+            Response.Headers["Cache-Control"] = "no-cache";
+        }
+
+        private static string CachePathOf(string idChannel, BsonFileManagerModel file, string name)
         {
             string tempFileName = $"{idChannel}-{(file.MessageId != null ? file.MessageId.ToString() : file.Id)}-{name}";
-            string tempPath = Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
+            return Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
+        }
+
+        private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)
+        {
+            string tempPath = CachePathOf(idChannel, file, name);
 
             // Check if file already exists and is complete
             if (System.IO.File.Exists(tempPath))
@@ -234,7 +261,9 @@ namespace TelegramDownloader.Controllers
             }
         }
 
-        private async Task TranscodeAndStream(string sourcePath, Stream outputStream, CancellationToken cancellationToken)
+        /// <param name="input">FFmpeg input: a quoted path, or <c>pipe:0</c> with <paramref name="feed"/>.</param>
+        /// <param name="feed">Writes the source into FFmpeg's standard input (pipe mode).</param>
+        private async Task TranscodeAndStream(string input, Stream outputStream, CancellationToken cancellationToken, Func<Stream, CancellationToken, Task> feed = null)
         {
             // FFmpeg arguments for transcoding to browser-compatible MP4
             // -i: input file
@@ -247,7 +276,7 @@ namespace TelegramDownloader.Controllers
             // -f mp4: output format
             // pipe:1: output to stdout
 
-            var ffmpegArgs = $"-i \"{sourcePath}\" " +
+            var ffmpegArgs = $"-i {input} " +
                             "-c:v libx264 -preset ultrafast -crf 23 " +
                             "-c:a aac -b:a 128k " +
                             "-movflags frag_keyframe+empty_moov+faststart " +
@@ -263,12 +292,14 @@ namespace TelegramDownloader.Controllers
                     Arguments = ffmpegArgs,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    RedirectStandardInput = feed != null,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 }
             };
 
             process.Start();
+            Task feeding = feed == null ? Task.CompletedTask : Task.Run(() => feed(process.StandardInput.BaseStream, cancellationToken), cancellationToken);
 
             // Log FFmpeg stderr for debugging (async)
             _ = Task.Run(async () =>
@@ -304,6 +335,8 @@ namespace TelegramDownloader.Controllers
                     }
                     catch { }
                 }
+                // The feeder ends once FFmpeg's input is closed; its errors are not news.
+                _ = feeding.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
         }
     }

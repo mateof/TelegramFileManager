@@ -43,6 +43,14 @@ namespace TelegramDownloader.Controllers.Mobile
             "channels.refreshSequential", // oneTypeAtATime in POST /api/v1/channels/{id}/refresh, refreshOneTypeAtATime in the config
             "library.scanFolders",   // folders in POST /api/v1/library/scan
             "library.seriesFolders", // GET  /api/v1/library/folders, PUT|DELETE /api/v1/library/folders/series
+            "player.sync",           // /api/v1/player/** (favourites, history, resume positions) + PlayerDataChanged on /hubs/events
+            "audio.transcode",       // GET  /api/v1/audio/transcode/info, /api/v1/channels/{id}/files/{fileId}/transcoded, /api/v1/local/transcoded
+            "library.fileFilters",   // kind and rule in GET /api/v1/library/files, GET /api/v1/library/files/facets
+            "files.cue",             // GET  /api/v1/channels/{id}/files/{fileId}/cue, GET /api/v1/local/cue
+            "files.audioInfo",       // POST /api/v1/channels/{id}/files/audio-info (Telegram title, performer, duration, cover)
+            "local.archives",        // /api/v1/local/archives/info|entries|extract|compress, /api/v1/archive-operations + ArchiveProgress on /hubs/events
+            "transfers.autoExtract", // extractArchives, deleteArchivesAfterExtract, archivePassword in POST /api/v1/transfers/downloads and /messages
+            "audiobooks",            // /api/v1/audiobooks/** (catalogue, scan, identification, progress, bookmarks), audiobook folder rules
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();
@@ -73,6 +81,12 @@ namespace TelegramDownloader.Controllers.Mobile
         /// - `webAuth.passkeys`: /api/v1/web-auth/passkeys/** (inicio de sesión con passkeys de la web)
         /// - `files.deleteOperations`: borrados en segundo plano con progreso y cancelación: POST /api/v1/channels/{id}/files/delete-operations,
         ///   POST /api/v1/local/delete-operations, GET /api/v1/delete-operations[/{id}], POST /api/v1/delete-operations/{id}/cancel y `DeleteProgress` en /hubs/events
+        /// - `player.sync`: favoritos, historial y posiciones de reanudación compartidos en /api/v1/player/** y `PlayerDataChanged` en /hubs/events
+        /// - `audio.transcode`: transcodificación de audio en v1: GET /api/v1/audio/transcode/info, /api/v1/channels/{id}/files/{fileId}/transcoded y /api/v1/local/transcoded
+        /// - `files.cue`: hojas CUE (un álbum en un único fichero, partido en pistas): GET /api/v1/channels/{id}/files/{fileId}/cue y GET /api/v1/local/cue
+        /// - `files.audioInfo`: POST /api/v1/channels/{id}/files/audio-info (título, intérprete, duración y carátula que guarda Telegram, sin descargar el fichero)
+        /// - `local.archives`: comprimidos de los ficheros locales: GET /api/v1/local/archives/info, POST .../entries, .../extract y .../compress; progreso en /api/v1/archive-operations y `ArchiveProgress` en /hubs/events
+        /// - `transfers.autoExtract`: `extractArchives`, `deleteArchivesAfterExtract` y `archivePassword` en POST /api/v1/transfers/downloads y /messages (descomprimir al terminar la descarga)
         ///
         /// Los servidores antiguos no tienen este endpoint: un **404** debe interpretarse
         /// como "sin funcionalidades opcionales". No accede a base de datos.

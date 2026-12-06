@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
@@ -26,7 +24,7 @@ namespace TelegramDownloader.Services.WebAuth
 
     /// <summary>
     /// Owner of the web password and the LAN bypass setting. Used by the
-    /// web-auth API, the Blazor Config page and the access middleware.
+    /// web-auth API and the access middleware.
     /// </summary>
     public interface IWebAuthService
     {
@@ -34,13 +32,6 @@ namespace TelegramDownloader.Services.WebAuth
         bool LanBypassEnabled { get; }
         /// <summary>Changes on every password set/change/removal; embedded in session cookies.</summary>
         string SecurityStamp { get; }
-        /// <summary>
-        /// Per-process secret the server-side HTTP calls of the Blazor UI (the
-        /// legacy EJ2 file manager calls the legacy endpoints from the server,
-        /// without the browser's cookie) send in <see cref="InternalTokenHeader"/>.
-        /// </summary>
-        string InternalToken { get; }
-        bool IsInternalToken(string? value);
         LoginRateLimiter RateLimiter { get; }
 
         /// <summary>Raised after any change, so the UI can refresh.</summary>
@@ -72,8 +63,6 @@ namespace TelegramDownloader.Services.WebAuth
 
     public class WebAuthService : IWebAuthService
     {
-        public const string InternalTokenHeader = "X-TFM-Internal";
-
         /// <summary>
         /// Set to <c>true</c>/<c>1</c> to remove a forgotten web password at
         /// startup (the UI is open again until a new one is set).
@@ -84,7 +73,6 @@ namespace TelegramDownloader.Services.WebAuth
         private readonly ILogger<WebAuthService> _logger;
         private readonly string _mirrorPath;
         private readonly SemaphoreSlim _lock = new(1, 1);
-        private readonly byte[] _internalTokenBytes;
         private volatile WebAuthSettings _current = new();
         private bool _databaseAvailable;
 
@@ -93,15 +81,11 @@ namespace TelegramDownloader.Services.WebAuth
             _db = db;
             _logger = logger;
             _mirrorPath = mirrorPath ?? Path.Combine(UserService.USERDATAFOLDER, "web-auth.json");
-            InternalToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            _internalTokenBytes = Encoding.UTF8.GetBytes(InternalToken);
         }
 
         public bool PasswordSet => !string.IsNullOrEmpty(_current.PasswordHash);
         public bool LanBypassEnabled => _current.LanBypassEnabled;
         public string SecurityStamp => _current.SecurityStamp;
-        public string InternalToken { get; }
         public LoginRateLimiter RateLimiter { get; } = new();
         public event Action? Changed;
 
@@ -115,12 +99,6 @@ namespace TelegramDownloader.Services.WebAuth
             var applied = false;
             await MutateAsync(s => applied = change(s), newStamp: false);
             return applied;
-        }
-
-        public bool IsInternalToken(string? value)
-        {
-            if (string.IsNullOrEmpty(value)) return false;
-            return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), _internalTokenBytes);
         }
 
         /// <summary>

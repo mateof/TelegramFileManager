@@ -6,10 +6,11 @@ import { formatBytes } from '@/lib/format';
 import type { ViewerItem } from '../public';
 import { useViewer } from '../viewerStore';
 import { ImageView } from './ImageView';
-import { DownloadCard, PdfView, TextView } from './DocumentViews';
+import { DownloadCard } from './DocumentViews';
 import { ViewerButton } from './ViewerButton';
 
 const VideoView = lazy(() => import('./VideoView'));
+const DocumentView = lazy(() => import('./documents/DocumentView'));
 
 function Body({ item, onPrev, onNext }: { item: ViewerItem; onPrev?: () => void; onNext?: () => void }) {
   switch (item.kind) {
@@ -22,15 +23,19 @@ function Body({ item, onPrev, onNext }: { item: ViewerItem; onPrev?: () => void;
         </Suspense>
       );
     case 'pdf':
-      return <PdfView key={item.id} item={item} />;
     case 'text':
-      return <TextView key={item.id} item={item} />;
+    case 'document':
+      return (
+        <Suspense fallback={null}>
+          <DocumentView key={item.id} item={item} />
+        </Suspense>
+      );
     default:
       return <DownloadCard key={item.id} item={item} />;
   }
 }
 
-/** Full-screen viewer: image gallery, video player, PDF, text, or a download card. Esc closes. */
+/** Full-screen viewer: image gallery, video player, documents (PDF, Word, Excel, Markdown, text...), or a download card. Esc closes. */
 export default function MediaViewer() {
   const items = useViewer((s) => s.items);
   const index = useViewer((s) => s.index);

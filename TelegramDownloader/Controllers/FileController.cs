@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 
 using MongoDB.Driver;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 
 using System.IO.Compression;
 using System.Net;
@@ -14,6 +12,7 @@ using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.FileSystem;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Playback;
 using TL;
 
 // For more information on enabling Web API for empty projects, visit https://go.microsoft.com/fwlink/?LinkID=397860
@@ -22,7 +21,7 @@ namespace TelegramDownloader.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public partial class FileController : ControllerBase
+    public class FileController : ControllerBase
     {
         public string basePath;
         string root = FileService.RELATIVELOCALDIR;
@@ -35,6 +34,8 @@ namespace TelegramDownloader.Controllers
         // If the requested range starts within this distance of the background download
         // position, wait for the download instead of opening a duplicate Telegram fetch
         private const long WAIT_PROXIMITY_BYTES = 8 * 1024 * 1024;
+        /// <summary>Longest answer to an open-ended range when playing without the disk cache.</summary>
+        private const long MEMORY_PLAYBACK_ANSWER_BYTES = 32L * 1024 * 1024;
 
         IDbService _db { get; set; }
         ITelegramService _ts { get; set; }
@@ -42,13 +43,6 @@ namespace TelegramDownloader.Controllers
         TransactionInfoService _tis { get; set; }
         private readonly IProgressiveDownloadService _progressiveDownload;
         private ILogger<IFileService> _logger { get; set; }
-
-        /// <summary>
-        /// Sets up the legacy EJ2 file-manager endpoints, which live in
-        /// <c>Controllers/Legacy/FileController.Ej2.cs</c>. Deleting that file
-        /// removes the call as well (partial method without implementation).
-        /// </summary>
-        partial void OnLegacyFileManagerInit();
 
         public FileController(IDbService db, ITelegramService ts, IFileService fs, TransactionInfoService tis, IProgressiveDownloadService progressiveDownload, ILogger<IFileService> logger)
         {
@@ -63,8 +57,6 @@ namespace TelegramDownloader.Controllers
             _tis = tis;
             _progressiveDownload = progressiveDownload;
             _logger = logger;
-            
-            OnLegacyFileManagerInit();
 
         }
 
@@ -589,21 +581,37 @@ namespace TelegramDownloader.Controllers
                 to = Math.Min(6 * 1024 * 1024, totalLength - 1);
             }
 
+            // Audio and video may be set to play in different ways.
+            bool isAudio = mimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
+                || TelegramDownloader.Models.Api.ApiFileDto.CategoryOf(dbFile.Type) == "Audio";
+            string playbackMode = PlaybackModes.For(GeneralConfigStatic.config, isAudio);
+            if (playbackMode == PlaybackModes.Buffer)
+                return await PlaybackResponder.ServeBufferAsync(HttpContext, _logger, idChannel, dbFile.MessageId?.ToString() ?? dbFile.Id, dbFile.Name, messageIds, mimeType, from, to, hasRange);
+
+            // Without the disk cache (direct mode) every range comes straight
+            // from Telegram through memory: longer answers, so the read-ahead
+            // of the stream has room to work between two requests.
+            bool diskCache = playbackMode == PlaybackModes.Disk;
+            long maxAnswer = diskCache ? 4L * 1024 * 1024 : MEMORY_PLAYBACK_ANSWER_BYTES;
+
             // Open-ended or oversized ranges: cap the response so the player keeps asking
             long rangeEnd = (!to.HasValue || to.Value >= totalLength)
-                ? Math.Min(from + (4 * 1024 * 1024), totalLength - 1)
+                ? Math.Min(from + maxAnswer, totalLength - 1)
                 : to.Value;
 
             // Kick off (or attach to) the background download that fills the disk cache,
             // so the file is downloaded from Telegram only once
             ProgressiveDownloadInfo downloadInfo = null;
-            try
+            if (diskCache)
             {
-                downloadInfo = await _progressiveDownload.StartOrGetDownloadAsync(cacheFileName, idChannel, dbFile, filePath);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not start background cache download for {FileName}", fileName);
+                try
+                {
+                    downloadInfo = await _progressiveDownload.StartOrGetDownloadAsync(cacheFileName, idChannel, dbFile, filePath);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not start background cache download for {FileName}", fileName);
+                }
             }
 
             long CachedBytes()

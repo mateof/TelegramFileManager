@@ -28,10 +28,16 @@ async function findIndexedFile(channelId: string, m: ApiChatMessageDto): Promise
 }
 
 /** Queues the attachments in the server downloads; `targetPath` is a local folder (`/` is the root). True when it was queued. */
-export async function downloadMessages(channelId: string, messageIds: number[], targetPath?: string): Promise<boolean> {
+export async function downloadMessages(
+  channelId: string,
+  messageIds: number[],
+  targetPath?: string,
+  /** `extractArchives`... of "extract when the download finishes". */
+  extra?: { extractArchives?: boolean; deleteArchivesAfterExtract?: boolean; archivePassword?: string | null }
+): Promise<boolean> {
   if (!messageIds.length) return false;
   try {
-    const res = await api.transfers.downloadMessages({ chatId: Number(channelId), messageIds, targetPath });
+    const res = await api.transfers.downloadMessages({ chatId: Number(channelId), messageIds, targetPath, ...extra });
     toast.success(t('Download queued'), {
       description: [
         t('{count} files sent to the server downloads', { count: res.accepted }),

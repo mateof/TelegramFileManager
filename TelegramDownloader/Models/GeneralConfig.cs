@@ -154,12 +154,6 @@ namespace TelegramDownloader.Models
         /// <summary>Ids of channels the user chose to hide from the channel lists.</summary>
         public List<long> HiddenChannels { get; set; } = new List<long>();
 
-        /// <summary>
-        /// Interface a browser gets at <c>/</c>: <c>classic</c> (Blazor) or
-        /// <c>app</c> (redirect to the web app at <c>/app/</c>). See <see cref="WebUiMode"/>.
-        /// </summary>
-        public string DefaultWebUi { get; set; } = WebUiMode.Classic;
-
         // API / WebDAV credentials, managed from the Config page and persisted in
         // MongoDB. When set here they take precedence over the equivalents in
         // config.json (TLConfig), so they can be changed from the UI without
@@ -265,6 +259,50 @@ namespace TelegramDownloader.Models
         /// </summary>
         public int MultiConnectionMinFileSizeMB { get; set; } = 32;
 
+        /// <summary>
+        /// EXPERIMENTAL: send large files through several parallel connections
+        /// (the parts are spread over the same pool of cloned sessions as the
+        /// multi-connection downloads). Uses MultiConnectionMinFileSizeMB and,
+        /// per connection, ParallelTransfers parts in flight.
+        /// </summary>
+        public bool EnableMultiConnectionUploads { get; set; } = false;
+
+        /// <summary>
+        /// Number of parallel connections used per file upload (2-8).
+        /// Only used when EnableMultiConnectionUploads is true.
+        /// </summary>
+        public int UploadConnections { get; set; } = 4;
+
+        /// <summary>
+        /// Keep a copy on disk of the audio and video played in the web player
+        /// (the progressive cache, and the full copy FFmpeg reads to transcode).
+        /// Off: they are streamed from Telegram through memory and nothing is
+        /// written to disk; every play downloads them again. Files already
+        /// complete in the cache are still served from it. Default: on.
+        /// </summary>
+        public bool PlaybackDiskCache { get; set; } = true;
+
+        /// <summary>
+        /// How the web player gets audio and video: <c>disk</c> (copy in the
+        /// disk cache), <c>direct</c> (straight from Telegram, nothing kept) or
+        /// <c>buffer</c> (a memory buffer of PlaybackBufferSeconds ahead per
+        /// playback, freed as it plays, within PlaybackBufferMaxMB for all of
+        /// them). Null: from PlaybackDiskCache (disk or direct).
+        /// </summary>
+        public string PlaybackMode { get; set; }
+
+        /// <summary>
+        /// Same choices for audio: <c>disk</c>, <c>direct</c> or <c>buffer</c>;
+        /// <c>same</c> or null plays it like the video (PlaybackMode).
+        /// </summary>
+        public string AudioPlaybackMode { get; set; }
+
+        /// <summary>Seconds of media the memory buffer keeps ahead of the player (10-900).</summary>
+        public int PlaybackBufferSeconds { get; set; } = 120;
+
+        /// <summary>Memory, in MB, all the playback buffers may use together (16-4096).</summary>
+        public int PlaybackBufferMaxMB { get; set; } = 256;
+
         // Media library (movies / series identified from the channel indexes)
         /// <summary>Master switch of the media library. Off: no scans, library endpoints answer 503.</summary>
         public bool LibraryEnabled { get; set; } = false;
@@ -283,6 +321,18 @@ namespace TelegramDownloader.Models
         /// <summary>What a channel folder holds (movies, series, nothing). Longest matching path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new List<LibraryFolderRule>();
 
+        // Audiobooks (identified from the audio files of the same channels as the library)
+        /// <summary>Master switch of the audiobooks. Off: no scans, the catalogue endpoints answer 503.</summary>
+        public bool AudiobooksEnabled { get; set; } = false;
+        /// <summary>Scan a channel's new audio files right after its index is refreshed.</summary>
+        public bool AudiobookAutoScan { get; set; } = true;
+        /// <summary>Language of the books looked for (ISO 639-1, <c>es</c>): picks the iTunes store and filters Google Books.</summary>
+        public string AudiobookLanguage { get; set; } = "es";
+        /// <summary>Audible store asked: es, us, uk, de, fr, it, ca, au, jp, in.</summary>
+        public string AudibleRegion { get; set; } = "es";
+        /// <summary>Book metadata providers, their keys and the order they are preferred in.</summary>
+        public List<LibraryProviderConfig> AudiobookProviders { get; set; } = new List<LibraryProviderConfig>();
+
     }
 
     /// <summary>A folder of a channel index and the kind of content the library should expect there.</summary>
@@ -292,7 +342,7 @@ namespace TelegramDownloader.Models
         public long ChannelId { get; set; }
         /// <summary>Folder path as stored in the index (<c>/Series/</c>); <c>/</c> is the whole channel.</summary>
         public string Path { get; set; } = "/";
-        /// <summary><c>movie</c>, <c>series</c> or <c>ignore</c>.</summary>
+        /// <summary><c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>.</summary>
         public string Kind { get; set; } = "series";
         /// <summary>Series: the title every file of the folder belongs to, at <see cref="Provider"/>. Empty: each file is looked up.</summary>
         public string? ProviderId { get; set; }

@@ -8,7 +8,8 @@ namespace TelegramDownloader.Services.WebAuth
     /// <summary>What a path is, as far as access control is concerned.</summary>
     public enum WebPathKind
     {
-        /// <summary>Static assets of the UIs, the new web app shell, the error page.</summary>
+        /// <summary>The web app (<c>/app/**</c>), static assets of <c>wwwroot</c>, and the
+        /// server root and old classic-UI page URLs (they only redirect to the web app).</summary>
         Public,
         /// <summary><c>/api/v1/web-auth/**</c>: always reachable, the controller checks what it needs.</summary>
         WebAuth,
@@ -16,14 +17,12 @@ namespace TelegramDownloader.Services.WebAuth
         Ping,
         /// <summary><c>/api/v1/**</c>, <c>/api/mobile/**</c>, <c>/hubs/**</c>: API key protected even without a password.</summary>
         Api,
-        /// <summary>Legacy controllers (<c>/api/file</c>, <c>/api/temp</c>, ...), <c>/local/**</c>, <c>/img/telegram/**</c>.</summary>
+        /// <summary>Media controllers outside v1 (<c>/api/file</c>, <c>/api/video</c>, ...), <c>/local/**</c>, <c>/img/telegram/**</c>.</summary>
         Legacy,
         /// <summary>Swagger UI and documents.</summary>
         Docs,
-        /// <summary>The Blazor Server circuit hub.</summary>
-        BlazorHub,
-        /// <summary>Any other path: rendered by the Blazor host page.</summary>
-        BlazorPage,
+        /// <summary>Any other path (nothing is served there): protected like the media paths.</summary>
+        Other,
         /// <summary><c>/webdav/**</c>: keeps its own HTTP Basic authentication.</summary>
         WebDav
     }
@@ -36,8 +35,6 @@ namespace TelegramDownloader.Services.WebAuth
         Open,
         /// <summary>Valid API key (header, query or bearer).</summary>
         ApiKey,
-        /// <summary>Server-side self call from the Blazor UI (per-process secret).</summary>
-        Internal,
         /// <summary>Valid web session cookie.</summary>
         Cookie,
         /// <summary>LAN bypass: genuinely local request.</summary>
@@ -53,8 +50,6 @@ namespace TelegramDownloader.Services.WebAuth
         InvalidApiKey,
         /// <summary>Password set: sign in (cookie) or provide the API key.</summary>
         LoginRequired,
-        /// <summary>Same as <see cref="LoginRequired"/> for a browser navigation to the Blazor UI.</summary>
-        RedirectToLogin,
         /// <summary>Cookie/LAN authenticated state-changing request without <c>X-Requested-With: tfm</c>.</summary>
         CsrfHeaderMissing
     }
@@ -75,7 +70,6 @@ namespace TelegramDownloader.Services.WebAuth
         public string? ConfiguredApiKey { get; init; }
         /// <summary>Key the client sent (header, <c>apiKey</c>/<c>access_token</c> query or bearer).</summary>
         public string? ProvidedApiKey { get; init; }
-        public bool InternalTokenValid { get; init; }
         public bool CookieAuthenticated { get; init; }
 
         /// <summary>Socket peer address, captured before forwarded headers are applied.</summary>
@@ -95,12 +89,11 @@ namespace TelegramDownloader.Services.WebAuth
 
     /// <summary>
     /// The single access policy of the server. Every gate (the middleware in
-    /// front of the API, hubs, legacy media, static user files, Swagger and the
-    /// Blazor UI, and the web-auth endpoints) asks this class.
+    /// front of the API, hubs, media endpoints, static user files and Swagger,
+    /// and the web-auth endpoints) asks this class.
     ///
-    /// Without a web password everything behaves as before: the Blazor UI and
-    /// legacy endpoints are open, <c>/api/v1</c>, <c>/api/mobile</c> and
-    /// <c>/hubs</c> need the API key when one is configured.
+    /// Without a web password the media endpoints are open, <c>/api/v1</c>,
+    /// <c>/api/mobile</c> and <c>/hubs</c> need the API key when one is configured.
     ///
     /// With a password a request gets in with (a) a valid session cookie, (b) a
     /// valid API key, or (c) the LAN bypass when enabled and the request is
@@ -110,14 +103,6 @@ namespace TelegramDownloader.Services.WebAuth
     {
         public const string CsrfHeaderName = "X-Requested-With";
         public const string CsrfHeaderValue = "tfm";
-
-        /// <summary>
-        /// Legacy endpoints the Blazor UI calls with plain HTML forms or
-        /// Dropzone (uploads, the file manager download form), which cannot add
-        /// the CSRF header. They rely on SameSite=Strict (cookie) and on the
-        /// same-origin checks of the LAN rule.
-        /// </summary>
-        private static readonly string[] FormPostPrefixes = { "/api/file", "/api/temp" };
 
         public static WebPathKind Classify(string path)
         {
@@ -137,23 +122,19 @@ namespace TelegramDownloader.Services.WebAuth
             if (p.StartsWithSegments("/api-docs", StringComparison.OrdinalIgnoreCase)
                 || p.StartsWithSegments("/swagger", StringComparison.OrdinalIgnoreCase))
                 return WebPathKind.Docs;
-            if (p.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)) return WebPathKind.BlazorHub;
+            // The web app does its own sign-in; the root and the old classic-UI
+            // URLs only redirect to it.
             if (p.StartsWithSegments("/app", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWithSegments("/_framework", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWithSegments("/_content", StringComparison.OrdinalIgnoreCase)
-                || p.StartsWithSegments("/Error", StringComparison.OrdinalIgnoreCase))
+                || TelegramDownloader.Services.Api.LegacyUiRedirects.Resolve(p.Value) != null)
                 return WebPathKind.Public;
 
-            // Static assets of wwwroot (css, js, images, fonts...). The Blazor
-            // fallback route only matches paths without a file extension
-            // ({*path:nonfile}), so a path with an extension can never render a
-            // page of the UI.
+            // Static assets of wwwroot (favicon...).
             var last = p.Value!.TrimEnd('/');
             var slash = last.LastIndexOf('/');
             var segment = slash >= 0 ? last[(slash + 1)..] : last;
             if (segment.Contains('.')) return WebPathKind.Public;
 
-            return WebPathKind.BlazorPage;
+            return WebPathKind.Other;
         }
 
         public static bool IsSafeMethod(string method) =>
@@ -232,7 +213,6 @@ namespace TelegramDownloader.Services.WebAuth
             if (kind != WebPathKind.Api && kind != WebPathKind.Ping && kind != WebPathKind.WebAuth)
                 return WebAccessDecision.Allow(AccessMethod.Open, kind);
 
-            if (r.InternalTokenValid) return WebAccessDecision.Allow(AccessMethod.Internal, kind);
             if (keyValid) return WebAccessDecision.Allow(AccessMethod.ApiKey, kind);
             if (r.CookieAuthenticated) return WebAccessDecision.Allow(AccessMethod.Cookie, kind);
             if (kind == WebPathKind.WebAuth || !keyConfigured) return WebAccessDecision.Allow(AccessMethod.Open, kind);
@@ -243,8 +223,7 @@ namespace TelegramDownloader.Services.WebAuth
         private static WebAccessDecision EvaluatePasswordMode(WebAccessRequest r, WebPathKind kind, bool keyValid, bool keyInvalid)
         {
             AccessMethod method;
-            if (r.InternalTokenValid) method = AccessMethod.Internal;
-            else if (keyValid) method = AccessMethod.ApiKey;
+            if (keyValid) method = AccessMethod.ApiKey;
             else if (keyInvalid && kind != WebPathKind.WebAuth)
                 // A wrong key is reported as such (apps show "invalid API key")
                 // even if the request would have passed by another rule.
@@ -261,9 +240,6 @@ namespace TelegramDownloader.Services.WebAuth
             if (method != AccessMethod.None)
                 return WebAccessDecision.Allow(method, kind);
 
-            if (kind == WebPathKind.BlazorPage && (HttpMethods.IsGet(r.Method) || HttpMethods.IsHead(r.Method)))
-                return WebAccessDecision.Deny(AccessFailure.RedirectToLogin, kind);
-
             return WebAccessDecision.Deny(AccessFailure.LoginRequired, kind);
         }
 
@@ -274,8 +250,8 @@ namespace TelegramDownloader.Services.WebAuth
         /// carry <c>X-Requested-With: tfm</c>. Browsers only let a page add a
         /// custom header to a cross-origin request after a CORS preflight, and
         /// with SameSite=Strict the cookie never travels on cross-site requests,
-        /// so the pair is a sufficient defence. API-key and internal requests
-        /// are exempt (the key itself proves intent).
+        /// so the pair is a sufficient defence. API-key requests are exempt
+        /// (the key itself proves intent).
         /// </summary>
         private static WebAccessDecision CheckCsrf(WebAccessRequest r, WebAccessDecision decision)
         {
@@ -283,14 +259,13 @@ namespace TelegramDownloader.Services.WebAuth
 
             var ambient = decision.Method == AccessMethod.Cookie || decision.Method == AccessMethod.Lan
                           || (decision.Kind == WebPathKind.WebAuth
-                              && decision.Method != AccessMethod.ApiKey && decision.Method != AccessMethod.Internal);
+                              && decision.Method != AccessMethod.ApiKey);
             if (!ambient) return decision;
 
             var p = new PathString(r.Path);
             var underApi = p.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
                            || p.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase);
             if (!underApi) return decision;
-            if (FormPostPrefixes.Any(f => p.StartsWithSegments(f, StringComparison.OrdinalIgnoreCase))) return decision;
 
             if (string.Equals(r.RequestedWith, CsrfHeaderValue, StringComparison.OrdinalIgnoreCase))
                 return decision;

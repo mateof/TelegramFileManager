@@ -155,7 +155,9 @@ function useNow(active: boolean) {
 function useSleepRemaining(): string | null {
   const endsAt = usePlayer((s) => s.sleepEndsAt);
   const atEnd = usePlayer((s) => s.sleepAtEndOfTrack);
+  const atChapterEnd = usePlayer((s) => s.sleepAtBookMs !== null);
   const now = useNow(!!endsAt);
+  if (atChapterEnd) return t('End of chapter');
   if (atEnd) return t('End of track');
   if (!endsAt) return null;
   return formatTime(Math.max(0, (endsAt - now) / 1000));
@@ -163,7 +165,7 @@ function useSleepRemaining(): string | null {
 
 const SLEEP_MINUTES = [5, 15, 30, 45, 60, 90];
 
-export function SleepTimerMenu({ size = 'sm' }: { size?: 'sm' | 'md' }) {
+export function SleepTimerMenu({ size = 'sm', book = false }: { size?: 'sm' | 'md'; book?: boolean }) {
   const remaining = useSleepRemaining();
   return (
     <DropdownMenu>
@@ -180,7 +182,11 @@ export function SleepTimerMenu({ size = 'sm' }: { size?: 'sm' | 'md' }) {
             {t('{count} minutes', { count: m })}
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem onSelect={() => engine().setSleepTimer('track')}>{t('End of track')}</DropdownMenuItem>
+        {book ? (
+          <DropdownMenuItem onSelect={() => engine().setSleepTimer('chapter')}>{t('End of chapter')}</DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onSelect={() => engine().setSleepTimer('track')}>{t('End of track')}</DropdownMenuItem>
+        )}
         {remaining && (
           <>
             <DropdownMenuSeparator />

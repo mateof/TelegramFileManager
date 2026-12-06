@@ -1,8 +1,7 @@
+using TelegramDownloader.Services.Archives;
 #nullable disable
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.StaticFiles;
 using MongoDB.Driver;
-using Newtonsoft.Json;
 
 using System.Dynamic;
 using System.IO.Compression;
@@ -124,7 +123,8 @@ namespace TelegramDownloader.Data
                 TotalSize = file.Size,
                 CreationDate = DateTime.Now,
                 StartDate = DateTime.Now,
-                LastUpdated = DateTime.Now
+                LastUpdated = DateTime.Now,
+                AutoExtract = PersistedAutoExtract.From(AutoExtractScope.Current)
             };
             await _persistence.PersistTask(task);
             StateTask result = await RunSplitDownloadAsync(task, startPart: 0, completedBytes: 0, transmittedInPart: 0, restart: true);
@@ -146,6 +146,11 @@ namespace TelegramDownloader.Data
                 _logger.LogWarning("Split download {Name} is already running - not started twice", task.Name);
                 return StateTask.Working;
             }
+            // The request's tag (with its password) when it is still in flight, else the persisted one
+            var autoExtract = task.AutoExtract == null ? null
+                : AutoExtractScope.Current?.GroupId == task.AutoExtract.GroupId ? AutoExtractScope.Current : task.AutoExtract.ToTag();
+            AutoExtractSignals.RaiseExpected(task.DestinationPath, autoExtract);
+            StateTask outcome = StateTask.Error;
             try
             {
                 if (restart)
@@ -175,6 +180,7 @@ namespace TelegramDownloader.Data
                     part.callbacks.callback = () => DownloadFileNowV2(task.ChannelId, messageId, task.DestinationPath, part);
 
                     StateTask result = await QueueAndWaitAsync(part, atFirst: true);
+                    outcome = result;
                     if (result != StateTask.Completed)
                     {
                         if (result == StateTask.Canceled)
@@ -189,11 +195,14 @@ namespace TelegramDownloader.Data
                     await _persistence.UpdateSplitProgress(task.InternalId, i + 1, completed, completedBytes);
                 }
                 await _persistence.MarkCompleted(task.InternalId);
+                outcome = StateTask.Completed;
                 return StateTask.Completed;
             }
             finally
             {
                 _tis.UnregisterJob(task.InternalId);
+                if (outcome == StateTask.Completed) AutoExtractSignals.RaiseReady(task.DestinationPath, autoExtract);
+                else AutoExtractSignals.RaiseAbandoned(task.DestinationPath, autoExtract);
             }
         }
 
@@ -281,6 +290,8 @@ namespace TelegramDownloader.Data
             _logger.LogDebug("Queueing download V2 - DbName: {DbName}, MessageId: {MessageId}, Part: {Part}", dbName, messageId, part);
             string name = file == null ? null : (part == 0 ? "" : $"({part.ToString()}) - ") + file.Name;
             DownloadModel model = NewDownloadModel(dbName, name, file?.Size ?? 0, path ?? destPath);
+            // Split parts (part > 0) are tracked by their split task, not one by one
+            if (part == 0) AutoExtractDownloads.Attach(model, destPath, AutoExtractScope.Current);
 
             // Setup persistence
             AttachPersistence(model);
@@ -316,6 +327,7 @@ namespace TelegramDownloader.Data
             model.progress = Percent(task.TransmittedBytes, task.TotalSize);
             model.state = StateTask.Pending;
             AttachPersistence(model);
+            AutoExtractDownloads.Attach(model, task.DestinationPath, task.AutoExtract?.ToTag());
             model.callbacks.callback = () => DownloadFileNowV2(task.ChannelId, messageId, task.DestinationPath, model);
             _tis.addToPendingDownloadList(model, atFirst: atFirst);
             return model;

@@ -11,7 +11,7 @@
  * - waits until the page asks it to take over (`SKIP_WAITING`), so a new
  *   version is only activated when the user clicks "Reload".
  *
- * It never handles /api/**, /hubs/**, /_blazor/**, /local/**, /img/**,
+ * It never handles /api/**, /hubs/**, /local/**, /img/**,
  * /webdav/**, media streams, Range requests or non-GET requests: no route
  * matches them, so the browser fetches them as if there were no service
  * worker. Nothing private (API data, thumbnails, files) is ever cached.

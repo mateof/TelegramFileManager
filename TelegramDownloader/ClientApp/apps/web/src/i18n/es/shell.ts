@@ -11,6 +11,8 @@ const shell: Record<string, string> = {
   'Not in a folder': 'Sin carpeta',
   'Filter channels': 'Filtrar canales',
   'Expand the channel list': 'Ampliar la lista de canales',
+  'Resize the channel list': 'Ajustar el tamaño de la lista de canales',
+  'Drag to resize the channel list; double click to reset': 'Arrastra para ajustar la lista de canales; doble clic para restablecer',
   'Show the menu': 'Mostrar el menú',
   'Show all channels': 'Mostrar todos los canales',
   'Only favourites': 'Solo favoritos',
@@ -62,7 +64,6 @@ const shell: Record<string, string> = {
   'AMOLED black': 'Negro AMOLED',
   'More appearance options...': 'Más opciones de apariencia...',
   'Language': 'Idioma',
-  'Classic UI': 'Interfaz clásica',
   'Sign out': 'Cerrar sesión',
   Lists: 'Listas'
 };

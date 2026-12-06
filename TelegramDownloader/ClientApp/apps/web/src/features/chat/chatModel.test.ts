@@ -146,6 +146,19 @@ describe('messageMedia', () => {
     });
   });
 
+  it('opens Word, Excel, Markdown and log attachments in the document viewer', () => {
+    const doc = (id: number, fileName: string) => messageMedia('5', msg(id, at, { hasMedia: true, mediaType: 'document', fileName }), url, 'x');
+    expect(doc(13, 'Report.docx')).toMatchObject({ kind: 'document', name: 'Report.docx' });
+    expect(doc(14, 'Budget.xlsx')).toMatchObject({ kind: 'document' });
+    expect(doc(15, 'README.md')).toMatchObject({ kind: 'text' });
+    expect(doc(16, 'server.log')).toMatchObject({ kind: 'text' });
+  });
+
+  it('has no viewer for the old binary Office formats', () => {
+    expect(messageMedia('5', msg(17, at, { hasMedia: true, mediaType: 'document', fileName: 'Old.doc' }), url, 'x')).toBeNull();
+    expect(messageMedia('5', msg(18, at, { hasMedia: true, mediaType: 'document', fileName: 'Old.xls' }), url, 'x')).toBeNull();
+  });
+
   it('leaves other files and text messages alone', () => {
     expect(messageMedia('5', msg(11, at, { hasMedia: true, mediaType: 'document', fileName: 'backup.zip' }), url, 'x')).toBeNull();
     expect(messageMedia('5', msg(12, at), url, 'x')).toBeNull();

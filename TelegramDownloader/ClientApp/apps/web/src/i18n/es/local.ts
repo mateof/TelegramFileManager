@@ -32,6 +32,15 @@ const local: Record<string, string> = {
   '{count} entries were skipped': 'Se omitieron {count} elementos',
   'Folders cannot be downloaded to the browser': 'Las carpetas no se pueden descargar en el navegador',
   'Upload this folder to Telegram': 'Subir esta carpeta a Telegram',
+  'Playback cache': 'Caché de reproducción',
+  'Transcoded audio': 'Audio convertido',
+  'STRM exports': 'Exportaciones STRM',
+  '{size} in {count} files': '{size} en {count} ficheros',
+  'Empty the playback cache?': '¿Vaciar la caché de reproducción?',
+  'Deletes the files cached for playback and the transcoded audio. They are downloaded again when needed. STRM exports and other files stay.': 'Borra los ficheros guardados para reproducir y el audio convertido. Se vuelven a descargar cuando hagan falta. Las exportaciones STRM y el resto de ficheros se mantienen.',
+  'Empty': 'Vaciar',
+  'Empty the playback cache': 'Vaciar la caché de reproducción',
+  'What the server keeps for a while: the playback cache, the transcoded audio, the STRM exports and the uploads in progress.': 'Lo que el servidor guarda temporalmente: la caché de reproducción, el audio convertido, las exportaciones STRM y las subidas en curso.',
 };
 
 export default local;
