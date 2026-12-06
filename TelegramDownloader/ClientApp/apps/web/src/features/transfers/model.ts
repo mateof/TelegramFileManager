@@ -113,6 +113,11 @@ export function availableActions(t: TransferDto): TransferAction[] {
   return out;
 }
 
+/** The memory buffer of a playback (it follows the player: no time left). */
+export function isPlaybackBuffer(t: Pick<TransferDto, 'bufferAheadBytes'>): boolean {
+  return t.bufferAheadBytes != null;
+}
+
 /** A file a folder upload task is still going to send (listed with the queued uploads). */
 export function isPlanned(t: Pick<TransferDto, 'taskId'>): boolean {
   return !!t.taskId;

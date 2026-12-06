@@ -144,12 +144,27 @@ export function settingDefs(): SettingDef[] {
     // streaming
     { id: 'strmStreamingMode', section: 'streaming', label: t('Streaming mode (STRM / Emby / Kodi)'), description: t('How exported .strm files play media from Telegram. Applies to newly exported STRM files and to playback through the streaming endpoints. Files smaller than the max. preload size are always fully preloaded.'), keywords: 'emby kodi jellyfin strm cache' },
     {
-      id: 'playbackDiskCache',
+      id: 'playbackMode',
       section: 'streaming',
-      label: t('Keep a copy on disk when playing'),
-      description: t('Audio and video played in the web player are saved in the server cache while they play (and videos that need transcoding are downloaded whole first), so the next plays come from disk. Off: they are streamed from Telegram through memory and nothing is written to disk; every play downloads them again. Files already complete in the cache are still played from it.'),
-      hint: t('Default: enabled'),
-      keywords: 'cache memory disk ram space'
+      label: t('When playing'),
+      description: t('How the web player gets the audio and video it plays. Files already complete in the disk cache are always played from it.'),
+      keywords: 'cache memory disk ram space buffer'
+    },
+    {
+      id: 'playbackBufferSeconds',
+      section: 'streaming',
+      label: t('Seconds ahead'),
+      description: t('How much of the media each playback keeps downloaded ahead of the player (10-900 s). Converted to MB from the duration and size of the file.'),
+      hint: t('Default: 120 s'),
+      keywords: 'buffer memory'
+    },
+    {
+      id: 'playbackBufferMaxMB',
+      section: 'streaming',
+      label: t('Memory for the buffers'),
+      description: t('Most memory all the playbacks may use together (16-4096 MB). With several playbacks at once it is shared between them.'),
+      hint: t('Default: 256 MB'),
+      keywords: 'buffer memory ram'
     },
     { id: 'enableVideoTranscoding', section: 'streaming', label: t('Video transcoding'), description: t('Real-time transcoding to play video formats the browser cannot play (mkv, avi, wmv...) in the web player. Needs FFmpeg.'), keywords: 'ffmpeg mkv avi' },
 

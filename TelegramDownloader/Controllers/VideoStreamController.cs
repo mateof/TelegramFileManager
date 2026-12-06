@@ -4,6 +4,7 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Playback;
 using static TelegramDownloader.Models.GeneralConfigStatic;
 
 namespace TelegramDownloader.Controllers
@@ -88,20 +89,23 @@ namespace TelegramDownloader.Controllers
                     return NotFound("File not found");
                 }
 
-                // Without the disk cache (PlaybackDiskCache off) FFmpeg reads the
-                // file straight from Telegram through a pipe, unless a complete
+                // Without the disk cache (direct or memory buffer mode) FFmpeg
+                // reads the file from Telegram through a pipe, unless a complete
                 // copy is already in the cache.
                 string cachedPath = CachePathOf(idChannel, file, name);
                 bool cachedComplete = System.IO.File.Exists(cachedPath) && new FileInfo(cachedPath).Length >= file.Size;
-                if (!(GeneralConfigStatic.config?.PlaybackDiskCache ?? true) && !cachedComplete)
+                string playbackMode = PlaybackModes.Effective(GeneralConfigStatic.config);
+                if (playbackMode != PlaybackModes.Disk && !cachedComplete)
                 {
                     var messageIds = ProgressiveDownloadService.GetMessageIds(file);
                     if (messageIds == null || messageIds.Count == 0)
                         return NotFound("File not found");
                     SetTranscodeHeaders();
-                    _logger.LogInformation("Starting FFmpeg transcoding for {FileName} from Telegram (no disk cache)", name);
-                    await TranscodeAndStream("pipe:0", Response.Body, HttpContext.RequestAborted,
-                        (input, ct) => FeedFromTelegram(idChannel, messageIds, input, ct));
+                    _logger.LogInformation("Starting FFmpeg transcoding for {FileName} from Telegram ({Mode})", name, playbackMode);
+                    Func<Stream, CancellationToken, Task> feed = playbackMode == PlaybackModes.Buffer
+                        ? (input, ct) => FeedFromBuffer(idChannel, messageIds, name, input, ct)
+                        : (input, ct) => FeedFromTelegram(idChannel, messageIds, input, ct);
+                    await TranscodeAndStream("pipe:0", Response.Body, HttpContext.RequestAborted, feed);
                     return new EmptyResult();
                 }
 
@@ -232,6 +236,48 @@ namespace TelegramDownloader.Controllers
             }
             finally
             {
+                try { input.Close(); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// Feeds FFmpeg from a memory buffer of its own: it downloads some
+        /// seconds ahead of what FFmpeg has read and frees the rest; FFmpeg
+        /// reads only as fast as the player takes the transcoded video.
+        /// </summary>
+        private async Task FeedFromBuffer(string idChannel, List<int> messageIds, string name, Stream input, CancellationToken ct)
+        {
+            var playback = HttpContext.RequestServices.GetRequiredService<PlaybackBufferService>();
+            string key = null;
+            byte[] chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(256 * 1024);
+            try
+            {
+                var buffer = await playback.OpenPrivateAsync(idChannel, messageIds, name, out key);
+                if (buffer == null)
+                    return;
+                int generation = buffer.BeginRead(0);
+                long position = 0;
+                while (true)
+                {
+                    int n = await buffer.ReadAsync(position, chunk.AsMemory(0, 256 * 1024), generation, ct);
+                    if (n == 0)
+                        break;
+                    await input.WriteAsync(chunk.AsMemory(0, n), ct);
+                    position += n;
+                }
+            }
+            catch (IOException)
+            {
+                // FFmpeg closed its input (it stopped or the client left).
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
+                if (key != null)
+                    playback.Close(key);
                 try { input.Close(); } catch { }
             }
         }

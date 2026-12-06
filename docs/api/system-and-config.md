@@ -161,7 +161,9 @@ Returns the full `AppConfigDto`. Highlights:
 | `parallelTransfers` (1–16) | Chunks requested in parallel per transfer; raises throughput. |
 | `enableMultiConnectionDownloads`, `downloadConnections` (2–8) | Multi-connection downloads for large files (also resumed downloads and the read-ahead of streaming). |
 | `enableMultiConnectionUploads`, `uploadConnections` (2–8) | Multi-connection uploads for large files; `parallelTransfers` parts in flight per connection. |
-| `playbackDiskCache` | Keep a disk copy of the audio and video played in the web player (default on). Off: streamed from Telegram through memory, and FFmpeg reads videos that need transcoding through a pipe; nothing is written to disk. |
+| `playbackMode` | How the web player gets audio and video: `disk` (copy in the disk cache, default), `direct` (each range straight from Telegram) or `buffer` (a memory buffer per playback, `playbackBufferSeconds` ahead of the player and freed as it plays, within `playbackBufferMaxMB` for all of them). Without disk, FFmpeg reads videos that need transcoding through a pipe. Complete cached files are always served from disk. |
+| `playbackBufferSeconds` (10–900), `playbackBufferMaxMB` (16–4096) | Seconds ahead and total memory of the `buffer` mode (defaults 120 s, 256 MB). |
+| `playbackDiskCache` | Older switch: `true` = `disk`, `false` = `direct`. Still accepted; follows `playbackMode`. |
 | `enableMemorySplitUpload`, `memorySplitSizeGB` | Split large uploads in memory instead of on disk. |
 | `favouriteChannels` | Ids of favourite channels. |
 | `hiddenChannels` | Ids of channels hidden from the channel lists (read-only here; change via `POST/DELETE /api/v1/channels/{id}/hidden`). |

@@ -288,6 +288,21 @@ namespace TelegramDownloader.Models
         /// </summary>
         public bool PlaybackDiskCache { get; set; } = true;
 
+        /// <summary>
+        /// How the web player gets audio and video: <c>disk</c> (copy in the
+        /// disk cache), <c>direct</c> (straight from Telegram, nothing kept) or
+        /// <c>buffer</c> (a memory buffer of PlaybackBufferSeconds ahead per
+        /// playback, freed as it plays, within PlaybackBufferMaxMB for all of
+        /// them). Null: from PlaybackDiskCache (disk or direct).
+        /// </summary>
+        public string PlaybackMode { get; set; }
+
+        /// <summary>Seconds of media the memory buffer keeps ahead of the player (10-900).</summary>
+        public int PlaybackBufferSeconds { get; set; } = 120;
+
+        /// <summary>Memory, in MB, all the playback buffers may use together (16-4096).</summary>
+        public int PlaybackBufferMaxMB { get; set; } = 256;
+
         // Media library (movies / series identified from the channel indexes)
         /// <summary>Master switch of the media library. Off: no scans, library endpoints answer 503.</summary>
         public bool LibraryEnabled { get; set; } = false;

@@ -70,6 +70,12 @@ export interface AppConfigDto {
   uploadConnections: number;
   /** Keep a disk copy of the audio and video played; off: streamed through memory only. Absent on older servers. */
   playbackDiskCache?: boolean;
+  /** How the web player gets audio and video: disk cache, straight from Telegram, or a memory buffer ahead of the player. Absent on older servers. */
+  playbackMode?: PlaybackMode;
+  /** Seconds of media the memory buffer keeps ahead of the player (10-900). */
+  playbackBufferSeconds?: number;
+  /** MB all the memory buffers may use together (16-4096). */
+  playbackBufferMaxMB?: number;
   /** Always use the touch file manager in the web UI, also on desktop. */
   useMobileFileManagerAlways: boolean;
   /** Virtual scrolling in the web UI file manager. */
@@ -141,6 +147,9 @@ export interface UpdateConfigRequest {
   enableMultiConnectionUploads?: boolean | null;
   uploadConnections?: number | null;
   playbackDiskCache?: boolean | null;
+  playbackMode?: PlaybackMode | null;
+  playbackBufferSeconds?: number | null;
+  playbackBufferMaxMB?: number | null;
   useMobileFileManagerAlways?: boolean | null;
   hasFileManagerVirtualScroll?: boolean | null;
   /** New API key for apps (8+ characters). Omit to keep, `""` to remove (config.json applies). */
@@ -168,3 +177,6 @@ export interface UpdateConfigRequest {
   /** Per book provider (`itunes`, `google`, `openlibrary`, `audible`): `enabled`, `apiKey`, `priority`. */
   audiobookProviders?: LibraryProviderConfigDto[] | null;
 }
+
+/** `disk`: copy in the disk cache · `direct`: straight from Telegram · `buffer`: memory buffer ahead of the player, freed as it plays. */
+export type PlaybackMode = 'disk' | 'direct' | 'buffer';
