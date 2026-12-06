@@ -94,6 +94,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (request.MultiConnectionPartSizeKB.HasValue) c.MultiConnectionPartSizeKB = request.MultiConnectionPartSizeKB.Value;
                 if (request.MultiConnectionBlockSizeMB.HasValue) c.MultiConnectionBlockSizeMB = Math.Clamp(request.MultiConnectionBlockSizeMB.Value, 1, 16);
                 if (request.MultiConnectionMinFileSizeMB.HasValue) c.MultiConnectionMinFileSizeMB = request.MultiConnectionMinFileSizeMB.Value;
+                if (request.EnableMultiConnectionUploads.HasValue) c.EnableMultiConnectionUploads = request.EnableMultiConnectionUploads.Value;
+                if (request.UploadConnections.HasValue) c.UploadConnections = Math.Clamp(request.UploadConnections.Value, 2, 8);
 
                 if (request.UseMobileFileManagerAlways.HasValue) c.UseMobileFileManagerAlways = request.UseMobileFileManagerAlways.Value;
                 if (request.HasFileManagerVirtualScroll.HasValue) c.hasFileManagerVirtualScroll = request.HasFileManagerVirtualScroll.Value;

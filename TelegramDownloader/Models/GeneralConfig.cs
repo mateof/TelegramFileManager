@@ -265,6 +265,20 @@ namespace TelegramDownloader.Models
         /// </summary>
         public int MultiConnectionMinFileSizeMB { get; set; } = 32;
 
+        /// <summary>
+        /// EXPERIMENTAL: send large files through several parallel connections
+        /// (the parts are spread over the same pool of cloned sessions as the
+        /// multi-connection downloads). Uses MultiConnectionMinFileSizeMB and,
+        /// per connection, ParallelTransfers parts in flight.
+        /// </summary>
+        public bool EnableMultiConnectionUploads { get; set; } = false;
+
+        /// <summary>
+        /// Number of parallel connections used per file upload (2-8).
+        /// Only used when EnableMultiConnectionUploads is true.
+        /// </summary>
+        public int UploadConnections { get; set; } = 4;
+
         // Media library (movies / series identified from the channel indexes)
         /// <summary>Master switch of the media library. Off: no scans, library endpoints answer 503.</summary>
         public bool LibraryEnabled { get; set; } = false;

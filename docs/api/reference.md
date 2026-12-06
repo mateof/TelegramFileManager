@@ -370,6 +370,9 @@ interface TransferDto {
   size: number; transmitted: number; sizeText: string; transmittedText: string; progress: number;
   createdAt: string; startedAt?: string; endedAt?: string;
   totalItems?: number; executedItems?: number; isUpload?: boolean; fromPath?: string; toPath?: string;
+  bytesPerSecond?: number; secondsLeft?: number; connections?: number;
+  connectionsReason?: "multi"|"disabled"|"too-small"|"unavailable"|"fallback"|"not-supported";
+  taskId?: string; pendingItems?: number; pendingBytes?: number;
 }
 interface TransfersSnapshotDto { downloads: TransferDto[]; queuedDownloads: TransferDto[]; uploads: TransferDto[]; queuedUploads: TransferDto[]; tasks: TransferDto[]; summary: TransferSummaryDto; }
 interface TransferSummaryDto {
