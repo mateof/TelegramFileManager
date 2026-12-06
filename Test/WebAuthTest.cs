@@ -180,7 +180,6 @@ namespace Test
             string? configuredKey = Key,
             string? providedKey = null,
             bool cookie = false,
-            bool internalToken = false,
             string ip = "203.0.113.7",
             bool proxyHeaders = false,
             string host = "192.168.1.10",
@@ -198,7 +197,6 @@ namespace Test
             ConfiguredApiKey = configuredKey,
             ProvidedApiKey = providedKey,
             CookieAuthenticated = cookie,
-            InternalTokenValid = internalToken,
             TcpRemoteAddress = IPAddress.Parse(ip),
             ProxyHeadersPresent = proxyHeaders,
             Origin = origin,
@@ -214,27 +212,27 @@ namespace Test
         [TestCase("/hubs/transfers/negotiate", WebPathKind.Api)]
         [TestCase("/hubs/events", WebPathKind.Api)]
         [TestCase("/api/file/GetFileStream/1/2/a.mp4", WebPathKind.Legacy)]
-        [TestCase("/api/temp/Upload", WebPathKind.Legacy)]
+        [TestCase("/api/video/stream/1/2/a.mp4", WebPathKind.Legacy)]
         [TestCase("/api/channel/image/123", WebPathKind.Legacy)]
         [TestCase("/api/Log/Download", WebPathKind.Legacy)]
         [TestCase("/local/music/song.mp3", WebPathKind.Legacy)]
         [TestCase("/img/telegram/123.jpg", WebPathKind.Legacy)]
         [TestCase("/api-docs/index.html", WebPathKind.Docs)]
         [TestCase("/swagger/api-v1/swagger.json", WebPathKind.Docs)]
-        [TestCase("/_blazor/negotiate", WebPathKind.BlazorHub)]
-        [TestCase("/", WebPathKind.BlazorPage)]
-        [TestCase("/config", WebPathKind.BlazorPage)]
-        [TestCase("/fm/12345", WebPathKind.BlazorPage)]
-        [TestCase("/setup", WebPathKind.BlazorPage)]
+        [TestCase("/_blazor/negotiate", WebPathKind.Other)]
+        [TestCase("/no-such-page", WebPathKind.Other)]
+        [TestCase("/fm/12345/extra", WebPathKind.Other)]
+        [TestCase("/", WebPathKind.Public)]
+        [TestCase("/config", WebPathKind.Public)]
+        [TestCase("/fm/12345", WebPathKind.Public)]
+        [TestCase("/setup", WebPathKind.Public)]
         [TestCase("/app", WebPathKind.Public)]
         [TestCase("/app/login", WebPathKind.Public)]
         [TestCase("/app/assets/index-abc.js", WebPathKind.Public)]
-        [TestCase("/_framework/blazor.server.js", WebPathKind.Public)]
-        [TestCase("/css/site.css", WebPathKind.Public)]
         [TestCase("/favicon.ico", WebPathKind.Public)]
         [TestCase("/img/logo.png", WebPathKind.Public)]
         [TestCase("/webdav/channel/file.bin", WebPathKind.WebDav)]
-        [TestCase("/localfm/1", WebPathKind.BlazorPage)]
+        [TestCase("/localfm/1", WebPathKind.Public)]
         public void Classify(string path, WebPathKind expected)
         {
             Assert.That(WebAccessPolicy.Classify(path), Is.EqualTo(expected));
@@ -288,7 +286,7 @@ namespace Test
 
         [TestCase("/")]
         [TestCase("/config")]
-        [TestCase("/_blazor")]
+        [TestCase("/no-such-page")]
         [TestCase("/api/file/GetFileStream/1/2/a.mp4")]
         [TestCase("/local/a.mp3")]
         [TestCase("/img/telegram/1.jpg")]
@@ -316,7 +314,7 @@ namespace Test
         [TestCase("/local/a.mp3")]
         [TestCase("/img/telegram/1.jpg")]
         [TestCase("/api-docs")]
-        [TestCase("/_blazor")]
+        [TestCase("/no-such-page")]
         public void Password_mode_denies_anonymous(string path)
         {
             var d = WebAccessPolicy.Evaluate(Req(path));
@@ -327,10 +325,11 @@ namespace Test
         [TestCase("/")]
         [TestCase("/config")]
         [TestCase("/setup")]
-        public void Password_mode_redirects_browser_navigation_to_login(string path)
+        [TestCase("/fm/123")]
+        public void Password_mode_lets_the_old_ui_urls_redirect_to_the_web_app(string path)
         {
-            Assert.That(WebAccessPolicy.Evaluate(Req(path)).Failure, Is.EqualTo(AccessFailure.RedirectToLogin));
-            Assert.That(WebAccessPolicy.Evaluate(Req(path, method: "POST")).Failure, Is.EqualTo(AccessFailure.LoginRequired));
+            // They only redirect to /app/..., where the web app shows its own login.
+            Assert.That(WebAccessPolicy.Evaluate(Req(path)).Allowed, Is.True);
         }
 
         [Test]
@@ -343,8 +342,7 @@ namespace Test
         [TestCase("/api/v1/channels")]
         [TestCase("/api/file/GetFileStream/1/2/a.mp4")]
         [TestCase("/local/a.mp3")]
-        [TestCase("/")]
-        [TestCase("/_blazor")]
+        [TestCase("/no-such-page")]
         public void Password_mode_cookie_gets_in(string path)
         {
             var d = WebAccessPolicy.Evaluate(Req(path, cookie: true));
@@ -371,13 +369,6 @@ namespace Test
         }
 
         [Test]
-        public void Internal_token_gets_in()
-        {
-            var d = WebAccessPolicy.Evaluate(Req("/api/file/FileOperations", method: "POST", internalToken: true));
-            Assert.That(d.Method, Is.EqualTo(AccessMethod.Internal));
-        }
-
-        [Test]
         public void Web_auth_and_ping_are_reachable_without_credentials()
         {
             Assert.Multiple(() =>
@@ -391,7 +382,7 @@ namespace Test
         }
 
         [TestCase("/app/login")]
-        [TestCase("/css/site.css")]
+        [TestCase("/favicon.ico")]
         [TestCase("/webdav/x")]
         public void Public_paths_stay_public(string path)
         {
@@ -403,7 +394,7 @@ namespace Test
         [Test]
         public void Lan_bypass_lets_genuinely_local_requests_in()
         {
-            var d = WebAccessPolicy.Evaluate(Req("/config", lan: true, ip: "192.168.1.30"));
+            var d = WebAccessPolicy.Evaluate(Req("/api/file/GetFileStream/1/2/a.mp4", lan: true, ip: "192.168.1.30"));
             Assert.That(d.Allowed, Is.True);
             Assert.That(d.Method, Is.EqualTo(AccessMethod.Lan));
             Assert.That(WebAccessPolicy.Evaluate(Req("/api/v1/channels", lan: true, ip: "::1", host: "localhost")).Method, Is.EqualTo(AccessMethod.Lan));
@@ -497,17 +488,11 @@ namespace Test
         }
 
         [TestCase("/api/file/FileOperations")]
-        [TestCase("/api/file/Upload")]
         [TestCase("/api/temp/Upload")]
-        public void Blazor_form_posts_are_exempt(string path)
+        public void Former_form_posts_of_the_classic_ui_need_the_header_too(string path)
         {
-            Assert.That(WebAccessPolicy.Evaluate(Req(path, "POST", cookie: true)).Allowed, Is.True);
-        }
-
-        [Test]
-        public void Blazor_circuit_negotiate_is_not_under_the_header_rule()
-        {
-            Assert.That(WebAccessPolicy.Evaluate(Req("/_blazor/negotiate", "POST", cookie: true)).Allowed, Is.True);
+            Assert.That(WebAccessPolicy.Evaluate(Req(path, "POST", cookie: true)).Failure, Is.EqualTo(AccessFailure.CsrfHeaderMissing));
+            Assert.That(WebAccessPolicy.Evaluate(Req(path, "POST", cookie: true, requestedWith: "tfm")).Allowed, Is.True);
         }
 
         [Test]
@@ -714,21 +699,6 @@ namespace Test
             await restarted.LoadAsync(true);
             Assert.That(restarted.PasswordSet, Is.False);
         }
-
-        [Test]
-        public void Internal_token_is_random_and_checked()
-        {
-            var (a, _) = Create();
-            var (b, _) = Create();
-            Assert.Multiple(() =>
-            {
-                Assert.That(a.InternalToken, Is.Not.EqualTo(b.InternalToken));
-                Assert.That(a.IsInternalToken(a.InternalToken), Is.True);
-                Assert.That(a.IsInternalToken(b.InternalToken), Is.False);
-                Assert.That(a.IsInternalToken(null), Is.False);
-                Assert.That(a.IsInternalToken(""), Is.False);
-            });
-        }
     }
 }
 
@@ -746,8 +716,6 @@ namespace Test
             public bool PasswordSet { get; set; }
             public bool LanBypassEnabled { get; set; }
             public string SecurityStamp => "stamp";
-            public string InternalToken => "internal";
-            public bool IsInternalToken(string? value) => value == InternalToken;
             public LoginRateLimiter RateLimiter { get; } = new();
             public event Action? Changed { add { } remove { } }
             public Task LoadAsync(bool databaseAvailable) => Task.CompletedTask;
@@ -795,12 +763,13 @@ namespace Test
         public void Reset() => GeneralConfigStatic.config.MobileApiKey = null;
 
         [Test]
-        public async Task Blazor_navigation_is_redirected_to_the_login_page()
+        public async Task Old_ui_urls_pass_the_gate_to_be_redirected_to_the_web_app()
         {
-            var (ctx, next) = await Run("/config?tab=1", new StubAuth { PasswordSet = true });
-            Assert.That(next, Is.False);
-            Assert.That(ctx.Response.StatusCode, Is.EqualTo(302));
-            Assert.That(ctx.Response.Headers.Location.ToString(), Is.EqualTo("/app/login?returnUrl=%2Fconfig%3Ftab%3D1"));
+            var (_, next) = await Run("/config?tab=1", new StubAuth { PasswordSet = true });
+            Assert.That(next, Is.True);
+            var (denied, next2) = await Run("/no-such-page", new StubAuth { PasswordSet = true });
+            Assert.That(next2, Is.False);
+            Assert.That(denied.Response.StatusCode, Is.EqualTo(401));
         }
 
         [Test]

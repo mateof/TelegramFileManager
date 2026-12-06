@@ -3,7 +3,7 @@ using MongoDB.Bson.Serialization.Attributes;
 namespace TelegramDownloader.Models
 {
     /// <summary>
-    /// Password protection of the web UI (Blazor and the new web app) and the
+    /// Password protection of the web app and the
     /// optional "no password on the local network" rule.
     ///
     /// Stored in the config database (<c>TCCONFIG.webauth</c>) as its own

@@ -14,7 +14,9 @@ ARG INCLUDE_FFMPEG=true
 # still extracts every format and creates zip / tar.gz, but not .7z
 ARG INCLUDE_7ZIP=true
 
-# Install ICU libraries for globalization support (required by BlazorBootstrap NumberInput)
+# Install ICU libraries for globalization support: the server runs with full
+# globalization (DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false below), so .NET needs
+# ICU for culture-aware string comparison and casing (file and folder names)
 # Optionally install FFmpeg for video transcoding support (MKV, AVI, WMV, etc.)
 # and 7-Zip to create .7z archives
 RUN apk add --no-cache icu-libs && \

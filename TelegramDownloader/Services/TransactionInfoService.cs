@@ -2,7 +2,6 @@
 using System.Timers;
 using TelegramDownloader.Data;
 using TelegramDownloader.Models;
-using TelegramDownloader.Pages.Modals;
 using TL;
 using Timer = System.Timers.Timer;
 
@@ -357,7 +356,7 @@ namespace TelegramDownloader.Services
             try
             {
                 SampleSpeeds();
-                // Nothing else stops it when no page of the Blazor UI is open.
+                // Nothing else stops it when no client is watching.
                 if (!isDownloading() && !isUploading())
                     stopTimer();
             }

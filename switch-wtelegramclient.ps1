@@ -134,7 +134,7 @@ EXPOSE 443
 # Set to "false" to create a lighter image without video transcoding support
 ARG INCLUDE_FFMPEG=true
 
-# Install ICU libraries for globalization support (required by BlazorBootstrap NumberInput)
+# Install ICU libraries for globalization support (culture-aware string comparison and casing)
 # Optionally install FFmpeg for video transcoding support (MKV, AVI, WMV, etc.)
 RUN apk add --no-cache icu-libs && \
     if [ "$INCLUDE_FFMPEG" = "true" ]; then \
@@ -195,7 +195,7 @@ EXPOSE 443
 # Set to "false" to create a lighter image without video transcoding support
 ARG INCLUDE_FFMPEG=true
 
-# Install ICU libraries for globalization support (required by BlazorBootstrap NumberInput)
+# Install ICU libraries for globalization support (culture-aware string comparison and casing)
 # Optionally install FFmpeg for video transcoding support (MKV, AVI, WMV, etc.)
 RUN apk add --no-cache icu-libs && \
     if [ "$INCLUDE_FFMPEG" = "true" ]; then \

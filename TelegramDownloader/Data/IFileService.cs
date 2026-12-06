@@ -43,7 +43,6 @@ namespace TelegramDownloader.Data
             TelegramDownloader.Services.Deletes.DeleteOperation progress = null, CancellationToken cancellationToken = default);
         Task<FsListing> RenameFileOrFolder(string dbName, FsEntry file, string newName);
         Task<FsListing> SearchAsync(string dbName, string path, string searchText, string? collectionId = null);
-        Task UploadFile(string dbName, string currentPath, Microsoft.AspNetCore.Components.Forms.IBrowserFile file);
         Task UploadFileFromServer(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel dm = null);
         /// <summary>Queues a server-side upload batch and returns the internal id of the task it created.</summary>
         Task<string> AddUploadFileFromServer(string dbName, string currentPath, List<FsEntry> files, InfoDownloadTaksModel idt = null);

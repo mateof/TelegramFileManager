@@ -620,7 +620,7 @@ namespace Test
         public async Task Registration_and_management_need_a_password_cookie_session()
         {
             var body = new WebPasskeyRegisterBeginRequest { CurrentPassword = Password };
-            foreach (var (method, cookie) in new[] { (AccessMethod.ApiKey, false), (AccessMethod.Lan, false), (AccessMethod.Internal, false), (AccessMethod.None, false), (AccessMethod.ApiKey, true) })
+            foreach (var (method, cookie) in new[] { (AccessMethod.ApiKey, false), (AccessMethod.Lan, false), (AccessMethod.None, false), (AccessMethod.ApiKey, true) })
             {
                 var c = Controller(method, cookie);
                 var r = await c.PasskeyRegisterBegin(body);

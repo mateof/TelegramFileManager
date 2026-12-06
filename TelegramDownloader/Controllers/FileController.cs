@@ -3,8 +3,6 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 
 using MongoDB.Driver;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 
 using System.IO.Compression;
 using System.Net;
@@ -23,7 +21,7 @@ namespace TelegramDownloader.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
-    public partial class FileController : ControllerBase
+    public class FileController : ControllerBase
     {
         public string basePath;
         string root = FileService.RELATIVELOCALDIR;
@@ -46,13 +44,6 @@ namespace TelegramDownloader.Controllers
         private readonly IProgressiveDownloadService _progressiveDownload;
         private ILogger<IFileService> _logger { get; set; }
 
-        /// <summary>
-        /// Sets up the legacy EJ2 file-manager endpoints, which live in
-        /// <c>Controllers/Legacy/FileController.Ej2.cs</c>. Deleting that file
-        /// removes the call as well (partial method without implementation).
-        /// </summary>
-        partial void OnLegacyFileManagerInit();
-
         public FileController(IDbService db, ITelegramService ts, IFileService fs, TransactionInfoService tis, IProgressiveDownloadService progressiveDownload, ILogger<IFileService> logger)
         {
             this.basePath = Environment.CurrentDirectory;
@@ -66,8 +57,6 @@ namespace TelegramDownloader.Controllers
             _tis = tis;
             _progressiveDownload = progressiveDownload;
             _logger = logger;
-            
-            OnLegacyFileManagerInit();
 
         }
 

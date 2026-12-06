@@ -35,8 +35,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <remarks>
         /// The first call of the web app. Without a password (open mode) it also
         /// issues a session cookie to a same-origin browser, so the web app can
-        /// use the API even when an API key is configured (the open Blazor UI
-        /// already gives the same access).
+        /// use the API even when an API key is configured.
         /// </remarks>
         [HttpGet("status")]
         [ProducesResponseType(typeof(ApiResult<WebAuthStatusDto>), StatusCodes.Status200OK)]
@@ -246,8 +245,8 @@ namespace TelegramDownloader.Controllers.Api.V1
             var decision = HttpContext.GetWebAccess();
             if (decision == null || !decision.Allowed) return false;
             if (_auth.PasswordSet)
-                return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey or AccessMethod.Lan or AccessMethod.Internal;
-            return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey or AccessMethod.Internal
+                return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey or AccessMethod.Lan;
+            return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey
                    || string.IsNullOrEmpty(WebAccessMiddleware.ConfiguredApiKey());
         }
 
