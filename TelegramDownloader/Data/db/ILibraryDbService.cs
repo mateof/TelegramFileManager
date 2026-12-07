@@ -23,10 +23,24 @@ namespace TelegramDownloader.Data.db
         // Items
         Task<LibraryItem?> GetItem(string id);
         Task<List<LibraryItem>> GetItems(IEnumerable<string> ids);
+        /// <summary>
+        /// Every item, for the lists: without the extras (credits, videos, age
+        /// ratings, recommendations). Never write these back with <see cref="UpsertItem"/>.
+        /// </summary>
         Task<List<LibraryItem>> GetAllItems();
         Task<LibraryItem?> FindItemByProvider(string provider, string providerId, string? kind = null);
         Task<LibraryItem?> FindItemByExternalId(string key, string value, string? kind = null);
         Task UpsertItem(LibraryItem item);
+        /// <summary>Items with one of these ids in <c>ExternalIds[key]</c>.</summary>
+        Task<List<LibraryItem>> FindItemsByExternalIds(string key, IEnumerable<string> values, string? kind = null);
+        /// <summary>Items where the person is in the cast or the crew.</summary>
+        Task<List<LibraryItem>> FindItemsByPerson(string personId);
+        /// <summary>Movies of a collection (saga).</summary>
+        Task<List<LibraryItem>> FindItemsByCollection(string collectionId);
+        /// <summary>Items whose extras are older than <paramref name="version"/>, at most <paramref name="limit"/>.</summary>
+        Task<List<LibraryItem>> GetItemsNeedingExtras(int version, int limit);
+        /// <summary>Stores the extras of an item (and its TMDB id) without touching anything else.</summary>
+        Task UpdateItemExtras(LibraryItem item);
         /// <summary>Stores only the file count, episode count and channels of these items.</summary>
         Task UpdateItemCounts(IEnumerable<LibraryItem> items);
         Task DeleteItem(string id);

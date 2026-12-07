@@ -88,16 +88,16 @@ export function PosterSkeleton({ className }: { className?: string }) {
   );
 }
 
-/** Backdrop card of "continue watching": plays straight away. */
-export function ContinueCard({ entry }: { entry: ContinueEntry }) {
+/** Backdrop card of "continue watching" (and "up next"): plays straight away, or runs `onPlay`. */
+export function ContinueCard({ entry, onPlay, label }: { entry: ContinueEntry; onPlay?: () => void; label?: string }) {
   const left = minutesLeft(entry.file.watch);
   return (
     <div className="group relative w-72 shrink-0 snap-start sm:w-80">
       <button
         type="button"
-        onClick={() => playLibraryFile(entry.file)}
+        onClick={() => (onPlay ? onPlay() : playLibraryFile(entry.file))}
         className="relative block w-full overflow-hidden rounded-xl text-left shadow-soft ring-1 ring-white/5 outline-none transition-[transform,box-shadow] duration-300 ease-out-soft hover:-translate-y-1 hover:shadow-elevated focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={t('Resume {title}', { title: entry.title })}
+        aria-label={label ?? t('Resume {title}', { title: entry.title })}
       >
         <LibraryImage src={entry.imageUrl} alt="" size="w780" className="aspect-video w-full" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />

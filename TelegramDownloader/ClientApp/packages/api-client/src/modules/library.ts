@@ -1,11 +1,13 @@
 import type { HttpClient, Paged } from '../http';
 import type {
+  ApiLibraryCollectionDto,
   ApiLibraryFileDto,
   ApiLibraryFileFacetsDto,
   ApiLibraryFolderDto,
   ApiLibraryGenreDto,
   ApiLibraryItemDetailDto,
   ApiLibraryItemDto,
+  ApiLibraryPersonDto,
   ApiLibraryProviderDto,
   ApiLibraryScanStateDto,
   ApiLibraryStatsDto,
@@ -20,6 +22,7 @@ import type {
   LibraryLimitQuery,
   LibraryMatchFileRequest,
   LibraryProviderSearchQuery,
+  LibraryRandomQuery,
   LibraryRecentQuery,
   LibraryScanRequest,
   LibraryWatchUpdateRequest
@@ -50,6 +53,16 @@ export function createLibraryApi(http: HttpClient) {
     /** GET /api/v1/library/genres */
     genres: (kind?: LibraryKind, signal?: AbortSignal) =>
       http.get<ApiLibraryGenreDto[]>(`${BASE}/genres`, { query: { kind }, signal }),
+    /** GET /api/v1/library/up-next: the next episode of each series being followed. Server feature `library.extras`. */
+    upNext: (query: LibraryLimitQuery = {}, signal?: AbortSignal) =>
+      http.get<ApiLibraryFileDto[]>(`${BASE}/up-next`, { query: { ...query }, signal }),
+    /** GET /api/v1/library/random: a title at random (404 when none passes the filters). Server feature `library.extras`. */
+    random: (query: LibraryRandomQuery = {}, signal?: AbortSignal) =>
+      http.get<ApiLibraryItemDto>(`${BASE}/random`, { query: { ...query }, signal }),
+    /** GET /api/v1/library/people/{personId}: a person and the titles of the library they are in. Server feature `library.extras`. */
+    person: (personId: string, signal?: AbortSignal) => http.get<ApiLibraryPersonDto>(`${BASE}/people/${enc(personId)}`, { signal }),
+    /** GET /api/v1/library/collections/{id}: a saga, with every movie of it. Server feature `library.extras`. */
+    collection: (id: string, signal?: AbortSignal) => http.get<ApiLibraryCollectionDto>(`${BASE}/collections/${enc(id)}`, { signal }),
     /** GET /api/v1/library/stats */
     stats: (signal?: AbortSignal) => http.get<ApiLibraryStatsDto>(`${BASE}/stats`, { signal }),
     /** GET /api/v1/library/files (paged) */

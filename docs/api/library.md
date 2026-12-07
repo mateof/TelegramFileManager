@@ -170,6 +170,10 @@ GET /api/v1/library/items
 | `genre` | – | Exact genre name (see `/genres`). |
 | `status` | – | `review` keeps only items with a file to review. |
 | `includeHidden` | `false` | Items whose files all live in hidden channels are excluded unless this (or the server's *show hidden channels* setting) is on. |
+| `minYear`, `maxYear` | – | Release year range (both included). |
+| `minRating` | – | Minimum rating, 0–10. |
+| `maxRuntime` | – | Maximum runtime in minutes (per episode for series). |
+| `watch` | – | `unwatched` (nothing played), `inProgress` (started, not finished) or `watched`. |
 | `sortBy` | `title` | `title`, `year`, `added`, `rating`, `lastPlayed`. |
 | `sortDescending` | `false` | |
 | `page`, `pageSize` | 1, 50 | |
@@ -251,6 +255,55 @@ Everything above plus `tagline`, `status`, and:
   `rating`, `files[]`, `watch`, `completed`) and `episodesWatched`; `nextUp` —
   the episode in progress or the first unwatched one after the last watched;
   `resume` — its file when it is in progress.
+
+With TMDB enabled (server feature `library.extras`) the detail also has:
+
+| Field | Notes |
+| --- | --- |
+| `cast[]` | Main cast in billing order (up to 20): `personId`, `name`, `role` (`actor`), `character`, `profileUrl`, `episodeCount` (series: episodes they appear in, characters of every season). |
+| `crew[]` | Movies: directors and writers (`role` `director` / `writer`, `job` such as `Screenplay, Novel`). Series: creators (`creator`). |
+| `videos[]` | Trailers and teasers at YouTube or Vimeo, in the library language, Galician, Spanish, English and without language: `key`, `site`, `name`, `type`, `language` (ISO 639-1), `country`, `official`, `publishedAt`, `watchUrl` and `embedUrl` (YouTube through `youtube-nocookie.com`). The client picks the language it wants. |
+| `collection` | Movies: the saga — `id`, `name`, `posterUrl`, `backdropUrl` and `owned` (its movies in the library). |
+| `recommendations[]` | Titles of the library (same kind) that TMDB recommends for this one, in its order. |
+| `certification`, `certificationCountry` | Age rating of the country of the library language (`es-ES` → `ES`), else the US one. |
+| `missingSeasons[]` | Series: aired seasons without any file (`number`, `name`, `episodeCount`, `airDate`, `posterUrl`). |
+| `missingEpisodeCount` | Series: aired episodes without a file, those of `missingSeasons` included. |
+
+and each season has `missingEpisodes[]` (`season`, `number`, `title`, `airDate`)
+and `airedEpisodeCount` — when the episodes of the season are known; specials
+(season 0) are never counted as missing.
+
+Items identified before these fields existed get them in the background: a
+job asks TMDB for one title at a time (a few per second, never during a scan)
+until every item has them. OMDb items are looked up at TMDB through their IMDb
+id; those TMDB does not know are left without extras.
+
+### People, sagas, up next and "surprise me"
+
+```
+GET /api/v1/library/people/{personId}          -> a person and the titles of the library they are in
+GET /api/v1/library/collections/{collectionId} -> a saga, every movie of it, each with the library title when owned
+GET /api/v1/library/up-next?limit=30            -> the next episode of each series being followed
+GET /api/v1/library/random?kind=movie&genre=…   -> a title at random (404 when none passes the filters)
+```
+
+- **people**: `personId` is the TMDB id of the credits. Returns `name`,
+  `profileUrl`, `biography` (English when there is none in the library
+  language), `birthday`, `deathday`, `placeOfBirth`, `knownForDepartment` and
+  `credits[]` — `item` (an item of the list above), `roles[]`, `character`,
+  `job`, `episodeCount` — newest first. The TMDB part is cached for a week;
+  without TMDB only the name, the photo and the titles are known.
+- **collections**: `name`, `overview`, `posterUrl`, `backdropUrl`, `total`,
+  `owned` and `parts[]` in release order (`providerId`, `title`, `year`,
+  `releaseDate`, `overview`, `posterUrl`, `item` — null when not owned).
+  Without TMDB, only the owned movies.
+- **up-next**: series with a watched episode and nothing in progress (that is
+  `continue`), most recently watched first; each entry is the file (with its
+  `item`) of the first unwatched episode after the last watched one.
+- **random**: takes the filters of `GET items` (`kind`, `genre`, `minYear`,
+  `maxYear`, `minRating`, `maxRuntime`, `includeHidden`); `watch` defaults to
+  `unwatched` (`any` for every title) and `exclude` is the id picked before, so
+  "another one" gives another one.
 
 An `ApiLibraryFileDto` carries the library view of a file (`channelId`,
 `fileId`, `fileName`, `folderPath`, `status`, `confidence`, `matchSource`

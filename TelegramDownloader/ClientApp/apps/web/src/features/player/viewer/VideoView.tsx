@@ -1,5 +1,5 @@
 import { cn, Slider, Spinner } from '@tfm/ui';
-import { AlertTriangle, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
@@ -11,6 +11,46 @@ import { fallbackVideoSource, pickVideoSource, WATCH_REPORT_MS, watchReport } fr
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.5, 0.75];
 const HIDE_AFTER_MS = 2500;
+/** Seconds before the next episode starts on its own. */
+const NEXT_COUNTDOWN_S = 10;
+
+/** When an episode ends: the next one starts after a countdown, unless cancelled. */
+function NextUp({ name, onPlay, onCancel }: { name: string; onPlay: () => void; onCancel: () => void }) {
+  const [left, setLeft] = useState(NEXT_COUNTDOWN_S);
+  useEffect(() => {
+    if (left <= 0) {
+      onPlay();
+      return;
+    }
+    const id = setTimeout(() => setLeft((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [left, onPlay]);
+  return (
+    <div role="status" className="absolute bottom-24 right-4 z-10 flex max-w-sm flex-col gap-3 rounded-2xl bg-black/75 p-4 text-white shadow-elevated backdrop-blur-md sm:right-8">
+      <div className="min-w-0">
+        <p className="text-xs uppercase tracking-wide text-white/60">{t('Next episode in {seconds} s', { seconds: left })}</p>
+        <p className="truncate text-sm font-semibold">{name}</p>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onPlay}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-black hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-white"
+        >
+          <SkipForward className="size-4 fill-current" />
+          {t('Play now')}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-9 rounded-full px-4 text-sm text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+        >
+          {t('Cancel')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function ranges(el: HTMLVideoElement): TimeRange[] {
   const out: TimeRange[] = [];
@@ -32,8 +72,12 @@ function ControlButton({ label, onClick, children, className }: { label: string;
   );
 }
 
-/** Native <video> with custom glass controls, transcoding fallback and library watch progress. */
-export default function VideoView({ item }: { item: ViewerItem }) {
+/**
+ * Native <video> with custom glass controls, transcoding fallback and library
+ * watch progress. With `next`, the end of the video offers the next one (the
+ * next episode) and plays it after a countdown.
+ */
+export default function VideoView({ item, next }: { item: ViewerItem; next?: { name: string; play: () => void } }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState(() => pickVideoSource(item, (m) => document.createElement('video').canPlayType(m)));
@@ -48,6 +92,7 @@ export default function VideoView({ item }: { item: ViewerItem }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [controls, setControls] = useState(true);
+  const [ended, setEnded] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resumeAt = useRef<number>(item.watch?.startAtSeconds ?? 0);
   const lastReport = useRef(0);
@@ -221,6 +266,7 @@ export default function VideoView({ item }: { item: ViewerItem }) {
         onProgress={(e) => setBuffered(ranges(e.currentTarget))}
         onPlay={() => {
           setPlaying(true);
+          setEnded(false);
           pauseMusic();
           poke();
         }}
@@ -229,7 +275,10 @@ export default function VideoView({ item }: { item: ViewerItem }) {
           setControls(true);
           report();
         }}
-        onEnded={() => report(true)}
+        onEnded={() => {
+          report(true);
+          setEnded(true);
+        }}
         onWaiting={() => setWaiting(true)}
         onPlaying={() => setWaiting(false)}
         onCanPlay={() => setWaiting(false)}
@@ -239,6 +288,8 @@ export default function VideoView({ item }: { item: ViewerItem }) {
         }}
         onError={onError}
       />
+
+      {ended && next && <NextUp name={next.name} onPlay={next.play} onCancel={() => setEnded(false)} />}
 
       {waiting && !error && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">

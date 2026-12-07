@@ -234,6 +234,8 @@ builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryScanSer
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Library.LibraryScanService>());
 // Posters of the items a scan touched go to the image cache in the background
 builder.Services.AddHostedService<TelegramDownloader.Services.Library.LibraryImagePrefetcher>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryExtrasBackfill>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Library.LibraryExtrasBackfill>());
 builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryService>();
 
 // Audiobooks: books found in the audio files of the library channels, book providers, listening progress

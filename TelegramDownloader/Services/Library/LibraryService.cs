@@ -31,29 +31,14 @@ namespace TelegramDownloader.Services.Library
 
         #region Catalogue
 
-        public async Task<List<ApiLibraryItemDto>> ListItemsAsync(string? kind, string? search, string? genre, string? status,
-            bool includeHidden, string? sortBy, bool sortDescending, string baseUrl)
-        {
-            var items = await _lib.GetAllItems();
-            if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
-            if (!includeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
-            if (!string.IsNullOrWhiteSpace(genre))
-                items = items.Where(i => i.Genres.Any(g => g.Equals(genre, StringComparison.OrdinalIgnoreCase))).ToList();
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var q = MediaNameParser.NormalizeForMatch(search);
-                items = items.Where(i =>
-                    MediaNameParser.NormalizeForMatch(i.Title).Contains(q) ||
-                    (i.OriginalTitle != null && MediaNameParser.NormalizeForMatch(i.OriginalTitle).Contains(q))).ToList();
-            }
-            if (status == LibraryFileStatus.Review)
-            {
-                var reviewItems = (await _lib.GetFilesByStatus(LibraryFileStatus.Review)).Select(f => f.ItemId).ToHashSet();
-                items = items.Where(i => reviewItems.Contains(i.Id)).ToList();
-            }
+        public Task<List<ApiLibraryItemDto>> ListItemsAsync(string? kind, string? search, string? genre, string? status,
+            bool includeHidden, string? sortBy, bool sortDescending, string baseUrl) =>
+            ListItemsAsync(new LibraryItemsFilter { Kind = kind, Search = search, Genre = genre, Status = status, IncludeHidden = includeHidden },
+                sortBy, sortDescending, baseUrl);
 
-            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
-            var dtos = items.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
+        public async Task<List<ApiLibraryItemDto>> ListItemsAsync(LibraryItemsFilter filter, string? sortBy, bool sortDescending, string baseUrl)
+        {
+            var dtos = await FilterItemsAsync(filter, baseUrl);
 
             IEnumerable<ApiLibraryItemDto> sorted = (sortBy ?? "title").ToLowerInvariant() switch
             {
@@ -66,6 +51,51 @@ namespace TelegramDownloader.Services.Library
             return (sortDescending ? sorted.Reverse() : sorted).ToList();
         }
 
+        /// <summary>The items that pass <paramref name="filter"/>, with their watch state, in no particular order.</summary>
+        private async Task<List<ApiLibraryItemDto>> FilterItemsAsync(LibraryItemsFilter filter, string baseUrl)
+        {
+            var items = await _lib.GetAllItems();
+            if (LibraryKind.IsValid(filter.Kind)) items = items.Where(i => i.Kind == filter.Kind).ToList();
+            if (!filter.IncludeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
+            if (!string.IsNullOrWhiteSpace(filter.Genre))
+                items = items.Where(i => i.Genres.Any(g => g.Equals(filter.Genre, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (!string.IsNullOrWhiteSpace(filter.Search))
+            {
+                var q = MediaNameParser.NormalizeForMatch(filter.Search);
+                items = items.Where(i =>
+                    MediaNameParser.NormalizeForMatch(i.Title).Contains(q) ||
+                    (i.OriginalTitle != null && MediaNameParser.NormalizeForMatch(i.OriginalTitle).Contains(q))).ToList();
+            }
+            if (filter.MinYear.HasValue) items = items.Where(i => i.Year >= filter.MinYear).ToList();
+            if (filter.MaxYear.HasValue) items = items.Where(i => i.Year <= filter.MaxYear).ToList();
+            if (filter.MinRating.HasValue) items = items.Where(i => i.Rating >= filter.MinRating).ToList();
+            if (filter.MaxRuntime.HasValue) items = items.Where(i => i.Runtime.HasValue && i.Runtime <= filter.MaxRuntime).ToList();
+            if (filter.Status == LibraryFileStatus.Review)
+            {
+                var reviewItems = (await _lib.GetFilesByStatus(LibraryFileStatus.Review)).Select(f => f.ItemId).ToHashSet();
+                items = items.Where(i => reviewItems.Contains(i.Id)).ToList();
+            }
+
+            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            var dtos = items.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
+            return (filter.Watch ?? string.Empty).ToLowerInvariant() switch
+            {
+                LibraryWatchFilter.Unwatched => dtos.Where(d => !d.Watch.Completed && !d.Watch.InProgress && d.Watch.EpisodesWatched == 0).ToList(),
+                LibraryWatchFilter.InProgress => dtos.Where(d => !d.Watch.Completed && (d.Watch.InProgress || d.Watch.EpisodesWatched > 0)).ToList(),
+                LibraryWatchFilter.Watched => dtos.Where(d => d.Watch.Completed).ToList(),
+                _ => dtos
+            };
+        }
+
+        /// <summary>A title picked at random among those that pass <paramref name="filter"/>; null when none does.</summary>
+        public async Task<ApiLibraryItemDto?> RandomAsync(LibraryItemsFilter filter, string baseUrl, string? excludeId = null)
+        {
+            var items = await FilterItemsAsync(filter, baseUrl);
+            // "Another one" should not give the same title again, unless it is the only one
+            if (excludeId != null && items.Count > 1) items = items.Where(i => i.Id != excludeId).ToList();
+            return items.Count == 0 ? null : items[Random.Shared.Next(items.Count)];
+        }
+
         public async Task<ApiLibraryItemDetailDto?> GetItemDetailAsync(string id, string baseUrl)
         {
             var item = await _lib.GetItem(id);
@@ -75,6 +105,7 @@ namespace TelegramDownloader.Services.Library
             var watchByKey = watches.ToDictionary(w => w.Id);
             var summary = Summarize(item, watches);
             var dto = ApiLibraryItemDetailDto.From(item, baseUrl, summary);
+            await AddRelatedAsync(item, dto, baseUrl);
 
             if (item.Kind == LibraryKind.Movie)
             {
@@ -99,6 +130,7 @@ namespace TelegramDownloader.Services.Library
                     PosterUrl = LibraryImageService.ProxyUrl(baseUrl, meta?.PosterUrl ?? item.PosterUrl, "w342"),
                     EpisodeCount = meta?.EpisodeCount
                 };
+                AddMissingEpisodes(seasonDto, seasonFiles.ToList(), episodesMeta.Values.Where(e => e.Season == seasonFiles.Key).ToList());
                 foreach (var group in seasonFiles.GroupBy(f => f.Episode ?? 0).OrderBy(g => g.Key))
                 {
                     episodesMeta.TryGetValue((seasonFiles.Key, group.Key), out var em);
@@ -125,10 +157,225 @@ namespace TelegramDownloader.Services.Library
                 dto.Seasons.Add(seasonDto);
             }
 
+            var withFiles = dto.Seasons.Select(x => x.Number).ToHashSet();
+            dto.MissingSeasons = item.Seasons
+                .Where(x => x.Number > 0 && !withFiles.Contains(x.Number) && Aired(x.AirDate))
+                .OrderBy(x => x.Number)
+                .Select(x => new ApiLibraryMissingSeasonDto
+                {
+                    Number = x.Number,
+                    Name = x.Name,
+                    EpisodeCount = x.EpisodeCount,
+                    AirDate = x.AirDate,
+                    PosterUrl = LibraryImageService.ProxyUrl(baseUrl, x.PosterUrl ?? item.PosterUrl, "w342")
+                }).ToList();
+            dto.MissingEpisodeCount = dto.Seasons.Sum(x => x.MissingEpisodes.Count) + dto.MissingSeasons.Sum(x => x.EpisodeCount ?? 0);
+
             dto.NextUp = NextUp(allEpisodes);
             if (dto.NextUp?.Watch is { Completed: false, PositionMs: > 0 } w2)
                 dto.Resume = dto.NextUp.Files.FirstOrDefault(f => f.FileId == w2.FileId && f.ChannelId == w2.ChannelId);
             return dto;
+        }
+
+        private static bool Aired(DateTime? date) => date.HasValue && date.Value.Date <= DateTime.UtcNow.Date;
+
+        /// <summary>
+        /// The aired episodes of a season that have no file. Needs the episodes of
+        /// the season from the provider; specials (season 0) are left out.
+        /// </summary>
+        public static void AddMissingEpisodes(ApiLibrarySeasonDto season, List<LibraryFile> files, List<LibraryEpisode> known)
+        {
+            if (season.Number == 0 || known.Count == 0) return;
+            var have = new HashSet<int>();
+            foreach (var f in files)
+            {
+                if (f.Episode is not int first) continue;
+                // A file with two episodes ("S01E01-E02") counts for both
+                int last = f.Parsed.EpisodeEnd is int end && end > first && end - first < 10 ? end : first;
+                for (int e = first; e <= last; e++) have.Add(e);
+            }
+            var aired = known.Where(e => e.Number > 0 && Aired(e.AirDate)).OrderBy(e => e.Number).ToList();
+            season.AiredEpisodeCount = aired.Count;
+            season.MissingEpisodes = aired.Where(e => !have.Contains(e.Number))
+                .Select(e => new ApiLibraryMissingEpisodeDto { Season = e.Season, Number = e.Number, Title = e.Title, AirDate = e.AirDate })
+                .ToList();
+        }
+
+        /// <summary>The recommendations of this library and how many movies of the saga it has.</summary>
+        private async Task AddRelatedAsync(LibraryItem item, ApiLibraryItemDetailDto dto, string baseUrl)
+        {
+            try
+            {
+                if (item.Recommendations.Count > 0)
+                {
+                    var order = item.Recommendations.Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
+                    var recs = (await _lib.FindItemsByExternalIds("tmdb", item.Recommendations, item.Kind))
+                        .Where(i => i.Id != item.Id && (Config.ShowHiddenChannels || !IsHidden(i)))
+                        .OrderBy(i => order.GetValueOrDefault(i.TmdbId!, int.MaxValue))
+                        .ToList();
+                    var watches = (await _lib.GetWatchByItems(recs.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+                    dto.Recommendations = recs.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
+                }
+                if (dto.Collection != null)
+                    dto.Collection.Owned = (await _lib.FindItemsByCollection(dto.Collection.Id)).Count(i => Config.ShowHiddenChannels || !IsHidden(i));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "The related titles of '{Title}' are not available", item.Title);
+            }
+        }
+
+        private IMetadataExtrasProvider? Extras => _providers.Get(TmdbProvider.ProviderId) as IMetadataExtrasProvider;
+
+        /// <summary>A person (TMDB id) and the titles of the library they are in. Null when they are in none and TMDB does not know them.</summary>
+        public async Task<ApiLibraryPersonDto?> PersonAsync(string personId, string baseUrl, bool includeHidden, CancellationToken ct)
+        {
+            var items = await _lib.FindItemsByPerson(personId);
+            if (!includeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
+            LibraryPersonDetails? details = null;
+            if (Extras is IMetadataExtrasProvider extras)
+            {
+                try { details = await extras.GetPersonAsync(personId, ct); }
+                catch (ProviderException ex) { _logger.LogWarning("The details of person {PersonId} are not available: {Message}", personId, ex.Message); }
+            }
+            if (items.Count == 0 && details == null) return null;
+
+            // The photo may be missing in some credits of the person
+            var known = items.SelectMany(i => i.Credits).Where(c => c.PersonId == personId).OrderBy(c => c.ProfileUrl == null).FirstOrDefault();
+            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            return new ApiLibraryPersonDto
+            {
+                Id = personId,
+                Name = details?.Name is { Length: > 0 } name ? name : known?.Name ?? string.Empty,
+                ProfileUrl = LibraryImageService.ProxyUrl(baseUrl, details?.ProfileUrl ?? known?.ProfileUrl, "w342"),
+                Biography = details?.Biography,
+                Birthday = details?.Birthday,
+                Deathday = details?.Deathday,
+                PlaceOfBirth = details?.PlaceOfBirth,
+                KnownForDepartment = details?.KnownForDepartment,
+                Credits = items.OrderByDescending(i => i.Year ?? 0).ThenBy(i => i.SortTitle).Select(i =>
+                {
+                    var mine = i.Credits.Where(c => c.PersonId == personId).ToList();
+                    var acting = mine.FirstOrDefault(c => c.Role == LibraryCreditRole.Actor);
+                    var jobs = mine.Where(c => c.Role != LibraryCreditRole.Actor).Select(c => c.Job).OfType<string>().Distinct().ToList();
+                    return new ApiLibraryPersonCreditDto
+                    {
+                        Item = ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new())),
+                        Roles = mine.Select(c => c.Role).Distinct().ToList(),
+                        Character = acting?.Character,
+                        Job = jobs.Count > 0 ? string.Join(", ", jobs) : null,
+                        EpisodeCount = acting?.EpisodeCount
+                    };
+                }).ToList()
+            };
+        }
+
+        /// <summary>A collection (saga): every movie of it from TMDB, each with the library one when there is. Null when unknown.</summary>
+        public async Task<ApiLibraryCollectionDto?> CollectionAsync(string collectionId, string baseUrl, bool includeHidden, CancellationToken ct)
+        {
+            var owned = await _lib.FindItemsByCollection(collectionId);
+            if (!includeHidden && !Config.ShowHiddenChannels) owned = owned.Where(i => !IsHidden(i)).ToList();
+            LibraryCollectionDetails? details = null;
+            if (Extras is IMetadataExtrasProvider extras)
+            {
+                try { details = await extras.GetCollectionAsync(collectionId, ct); }
+                catch (ProviderException ex) { _logger.LogWarning("Collection {CollectionId} is not available: {Message}", collectionId, ex.Message); }
+            }
+            if (owned.Count == 0 && details == null) return null;
+
+            var watches = (await _lib.GetWatchByItems(owned.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            ApiLibraryItemDto Dto(LibraryItem i) => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()));
+            var byTmdb = owned.Where(i => i.TmdbId != null).GroupBy(i => i.TmdbId!).ToDictionary(g => g.Key, g => g.First());
+
+            var parts = new List<ApiLibraryCollectionPartDto>();
+            foreach (var p in details?.Parts ?? new List<LibraryCollectionPart>())
+            {
+                var mine = byTmdb.GetValueOrDefault(p.Id);
+                parts.Add(new ApiLibraryCollectionPartDto
+                {
+                    ProviderId = p.Id,
+                    Title = mine?.Title ?? p.Title,
+                    Year = p.ReleaseDate?.Year ?? mine?.Year,
+                    ReleaseDate = p.ReleaseDate,
+                    Overview = p.Overview,
+                    PosterUrl = LibraryImageService.ProxyUrl(baseUrl, p.PosterUrl ?? mine?.PosterUrl, "w342"),
+                    Item = mine == null ? null : Dto(mine)
+                });
+            }
+            // Owned movies TMDB does not list (or no TMDB at all)
+            var listed = parts.Select(x => x.ProviderId).ToHashSet();
+            foreach (var i in owned.Where(i => i.TmdbId == null || !listed.Contains(i.TmdbId)).OrderBy(i => i.Year ?? int.MaxValue))
+                parts.Add(new ApiLibraryCollectionPartDto
+                {
+                    ProviderId = i.TmdbId ?? i.ProviderId,
+                    Title = i.Title,
+                    Year = i.Year,
+                    Overview = i.Overview,
+                    PosterUrl = LibraryImageService.ProxyUrl(baseUrl, i.PosterUrl, "w342"),
+                    Item = Dto(i)
+                });
+
+            var reference = owned.FirstOrDefault()?.Collection;
+            return new ApiLibraryCollectionDto
+            {
+                Id = collectionId,
+                Name = details?.Name is { Length: > 0 } name ? name : reference?.Name ?? string.Empty,
+                Overview = details?.Overview,
+                PosterUrl = LibraryImageService.ProxyUrl(baseUrl, details?.PosterUrl ?? reference?.PosterUrl, "w500"),
+                BackdropUrl = LibraryImageService.ProxyUrl(baseUrl, details?.BackdropUrl ?? reference?.BackdropUrl, "w1280"),
+                Parts = parts,
+                Total = parts.Count,
+                Owned = parts.Count(x => x.Item != null)
+            };
+        }
+
+        /// <summary>
+        /// The next episode of the series being followed: those with a watched
+        /// episode and nothing in progress (that is "continue watching"), most
+        /// recently watched first. Each is the file of the first unwatched
+        /// episode after the last watched one.
+        /// </summary>
+        public async Task<List<ApiLibraryFileDto>> UpNextAsync(string baseUrl, int limit, bool includeHidden)
+        {
+            var inProgress = (await _lib.GetWatchInProgress()).Where(w => w.ItemId != null).Select(w => w.ItemId!).ToHashSet();
+            var ids = (await _lib.GetWatchCompleted())
+                .Where(w => w.ItemId != null && w.Episode.HasValue)
+                .Select(w => w.ItemId!).Distinct()
+                .Where(id => !inProgress.Contains(id))
+                .Take(Math.Max(limit * 2, 20)).ToList();
+            if (ids.Count == 0) return new List<ApiLibraryFileDto>();
+
+            var items = (await _lib.GetItems(ids)).Where(i => i.Kind == LibraryKind.Series && (includeHidden || Config.ShowHiddenChannels || !IsHidden(i))).ToDictionary(i => i.Id);
+            var files = (await _lib.GetFilesByItems(items.Keys)).Where(f => f.Status != LibraryFileStatus.Ignored && f.Episode.HasValue).ToLookup(f => f.ItemId!);
+            var watches = (await _lib.GetWatchByItems(items.Keys)).ToLookup(w => w.ItemId!);
+            var result = new List<ApiLibraryFileDto>();
+            foreach (var id in ids)
+            {
+                if (!items.TryGetValue(id, out var item)) continue;
+                var next = NextEpisodeFile(files[id].ToList(), watches[id].ToList());
+                if (next == null) continue;
+                var watch = watches[id].FirstOrDefault(w => w.ChannelId == next.ChannelId && w.FileId == next.FileId);
+                result.Add(ApiLibraryFileDto.From(next, baseUrl, watch, ApiLibraryItemDto.From(item, baseUrl)));
+                if (result.Count >= limit) break;
+            }
+            return result;
+        }
+
+        /// <summary>The file of the first unwatched episode after the last watched one (specials last), or null.</summary>
+        public static LibraryFile? NextEpisodeFile(List<LibraryFile> files, List<WatchState> watches)
+        {
+            var completed = watches.Where(w => w.Completed && w.Episode.HasValue).Select(w => (w.Season ?? 1, w.Episode!.Value)).ToHashSet();
+            var episodes = files.GroupBy(f => (Season: f.Season ?? 1, Episode: f.Episode!.Value))
+                .OrderBy(g => g.Key.Season == 0 ? int.MaxValue : g.Key.Season).ThenBy(g => g.Key.Episode)
+                .ToList();
+            int last = -1;
+            for (int i = 0; i < episodes.Count; i++)
+                if (completed.Contains(episodes[i].Key)) last = i;
+            if (last < 0) return null;
+            for (int i = last + 1; i < episodes.Count; i++)
+                if (!completed.Contains(episodes[i].Key))
+                    return episodes[i].OrderByDescending(f => f.Size).First();
+            return null;
         }
 
         private static ApiLibraryEpisodeDto? NextUp(List<ApiLibraryEpisodeDto> episodes)

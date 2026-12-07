@@ -51,6 +51,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "local.archives",        // /api/v1/local/archives/info|entries|extract|compress, /api/v1/archive-operations + ArchiveProgress on /hubs/events
             "transfers.autoExtract", // extractArchives, deleteArchivesAfterExtract, archivePassword in POST /api/v1/transfers/downloads and /messages
             "audiobooks",            // /api/v1/audiobooks/** (catalogue, scan, identification, progress, bookmarks), audiobook folder rules
+            "library.extras",        // cast, crew, trailers, collection, recommendations, certification and missing episodes in GET /api/v1/library/items/{id}; GET /api/v1/library/people/{id}, /collections/{id}, /up-next, /random; minYear, maxYear, minRating, maxRuntime and watch in GET /api/v1/library/items
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();

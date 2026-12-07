@@ -196,6 +196,10 @@ Shared favourites, history and resume positions (`player.sync`, see [player.md](
 | GET | `/api/v1/library/items` | | Movies and series (filters, sorting, paging). |
 | GET | `/api/v1/library/items/{id}` | | Item detail: files or seasons/episodes, watch state, next up. |
 | GET | `/api/v1/library/continue` | | Files with playback in progress. |
+| GET | `/api/v1/library/up-next` | | The next episode of each series being followed. |
+| GET | `/api/v1/library/random` | | A title at random among the filters (unwatched by default). |
+| GET | `/api/v1/library/people/{personId}` | | A person (TMDB id) and the titles of the library they are in. |
+| GET | `/api/v1/library/collections/{collectionId}` | | A saga: every movie of it, owned or not. |
 | GET | `/api/v1/library/recent` | | Recently added items. |
 | GET | `/api/v1/library/genres` | | Genres with counts. |
 | GET | `/api/v1/library/stats` | | Settings summary, providers, counts, last scan. |

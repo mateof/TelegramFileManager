@@ -1,10 +1,13 @@
-import { ApiError, type ApiLibraryEpisodeDto, type ApiLibraryFileDto, type ApiLibraryItemDto, type ApiWatchStateDto } from '@tfm/api-client';
+import { ApiError, type ApiLibraryEpisodeDto, type ApiLibraryFileDto, type ApiLibraryItemDto, type ApiLibraryVideoDto, type ApiWatchStateDto } from '@tfm/api-client';
 import { describe, expect, it } from 'vitest';
 import {
+  activeFilterCount,
+  ageOf,
   continueEntries,
   decades,
   episodeCode,
   episodeFile,
+  episodesAfter,
   formatClock,
   folderChoices,
   formatRuntime,
@@ -12,10 +15,11 @@ import {
   imageAtSize,
   imageSrcSet,
   isLibraryDisabled,
-  matchesDecade,
+  itemsFilters,
   minutesLeft,
   parseBrowseFilters,
   pickFeatured,
+  pickTrailers,
   progressPercent,
   resumeSeconds,
   scanPercent,
@@ -224,12 +228,88 @@ describe('misc helpers', () => {
     expect(parseBrowseFilters(new URLSearchParams('decade=1995&sort=bogus'), 'all')).toMatchObject({ decade: null, sortBy: 'added' });
   });
 
-  it('filters by decade and lists decades', () => {
-    expect(matchesDecade({ year: 1994 }, 1990)).toBe(true);
-    expect(matchesDecade({ year: 2000 }, 1990)).toBe(false);
-    expect(matchesDecade({ year: null }, 1990)).toBe(false);
-    expect(matchesDecade({ year: null }, null)).toBe(true);
+  it('sends the decade, rating, runtime and watch filters to the server', () => {
+    const filters = parseBrowseFilters(new URLSearchParams('decade=1990&rating=7&runtime=90&watch=unwatched'), 'movie');
+    expect(itemsFilters(filters)).toEqual({ minYear: 1990, maxYear: 1999, minRating: 7, maxRuntime: 90, watch: 'unwatched' });
+    expect(activeFilterCount(filters)).toBe(4);
+    const none = parseBrowseFilters(new URLSearchParams('rating=3&runtime=45&watch=bogus'), 'movie');
+    expect(itemsFilters(none)).toEqual({ minYear: undefined, maxYear: undefined, minRating: undefined, maxRuntime: undefined, watch: undefined });
+    expect(activeFilterCount(none)).toBe(0);
     expect(decades(new Date(2026, 0, 1), 2000)).toEqual([2020, 2010, 2000]);
+  });
+
+  it('computes ages, at death or today', () => {
+    expect(ageOf('1964-09-02', null, new Date('2026-09-01T00:00:00Z'))).toBe(61);
+    expect(ageOf('1964-09-02', null, new Date('2026-09-02T00:00:00Z'))).toBe(62);
+    expect(ageOf('1928-04-04', '2010-03-14')).toBe(81);
+    expect(ageOf(null, null)).toBeNull();
+  });
+});
+
+describe('trailers', () => {
+  const video = (key: string, language: string | null, extra: Partial<ApiLibraryVideoDto> = {}): ApiLibraryVideoDto => ({
+    key,
+    site: 'YouTube',
+    name: null,
+    type: 'Trailer',
+    language,
+    country: null,
+    official: true,
+    publishedAt: null,
+    watchUrl: '',
+    embedUrl: '',
+    ...extra
+  });
+
+  it('picks the app language, then Spanish, then English', () => {
+    const videos = [video('en', 'en'), video('es', 'es'), video('fr', 'fr')];
+    expect(pickTrailers(videos, 'es').map((v) => v.key)).toEqual(['es']);
+    expect(pickTrailers(videos, 'gl').map((v) => v.key)).toEqual(['es']);
+    expect(pickTrailers([video('gl', 'gl'), ...videos], 'gl').map((v) => v.key)).toEqual(['gl']);
+    expect(pickTrailers([video('en', 'en'), video('fr', 'fr')], 'gl').map((v) => v.key)).toEqual(['en']);
+    expect(pickTrailers([video('fr', 'fr')], 'es').map((v) => v.key)).toEqual(['fr']);
+    expect(pickTrailers(undefined, 'es')).toEqual([]);
+  });
+
+  it('puts official trailers first, then teasers, newest first', () => {
+    const videos = [
+      video('teaser', 'es', { type: 'Teaser' }),
+      video('old', 'es', { publishedAt: '2020-01-01' }),
+      video('fan', 'es', { official: false }),
+      video('new', 'es', { publishedAt: '2021-01-01' }),
+      video('clip', 'es', { type: 'Clip' })
+    ];
+    expect(pickTrailers(videos, 'es').map((v) => v.key)).toEqual(['new', 'old', 'teaser', 'fan']);
+  });
+});
+
+describe('episodesAfter', () => {
+  const ep = (season: number, number: number, ...files: ApiLibraryFileDto[]): ApiLibraryEpisodeDto => ({
+    season,
+    number,
+    title: null,
+    overview: null,
+    stillUrl: null,
+    airDate: null,
+    runtime: null,
+    rating: null,
+    files,
+    watch: null,
+    completed: false
+  });
+  const season = (number: number, episodes: ApiLibraryEpisodeDto[]) => ({ number, name: null, overview: null, posterUrl: null, episodeCount: null, episodes, episodesWatched: 0 });
+
+  it('queues the episodes after the one played, specials last', () => {
+    const item = {
+      seasons: [
+        season(0, [ep(0, 1, file('s0e1'))]),
+        season(1, [ep(1, 1, file('s1e1')), ep(1, 2, file('s1e2a'), file('s1e2b'))]),
+        season(2, [ep(2, 1, file('s2e1')), ep(2, 2)])
+      ]
+    };
+    expect(episodesAfter(item, file('s1e1')).map((f) => f.fileId)).toEqual(['s1e2a', 's2e1', 's0e1']);
+    expect(episodesAfter(item, file('s1e2b')).map((f) => f.fileId)).toEqual(['s2e1', 's0e1']);
+    expect(episodesAfter(item, file('unknown'))).toEqual([]);
   });
 });
 
