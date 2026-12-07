@@ -42,7 +42,10 @@ namespace TelegramDownloader.Data.db
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.Provider).Ascending(x => x.ProviderId), new CreateIndexOptions { Name = "provider" }),
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.Kind).Ascending(x => x.SortTitle), new CreateIndexOptions { Name = "kind_title" }),
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.imdb"), new CreateIndexOptions { Name = "external_imdb", Sparse = true }),
-                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.tmdb"), new CreateIndexOptions { Name = "external_tmdb", Sparse = true })
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.tmdb"), new CreateIndexOptions { Name = "external_tmdb", Sparse = true }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("Credits.PersonId"), new CreateIndexOptions { Name = "credits_person" }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("Collection.Id"), new CreateIndexOptions { Name = "collection", Sparse = true }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.ExtrasVersion), new CreateIndexOptions { Name = "extras_version" })
                 });
                 await Episodes.Indexes.CreateOneAsync(new CreateIndexModel<LibraryEpisode>(
                     Builders<LibraryEpisode>.IndexKeys.Ascending(x => x.ItemId).Ascending(x => x.Season).Ascending(x => x.Number),
@@ -130,7 +133,12 @@ namespace TelegramDownloader.Data.db
             return await Items.Find(Builders<LibraryItem>.Filter.In(x => x.Id, list)).ToListAsync();
         }
 
-        public Task<List<LibraryItem>> GetAllItems() => Items.Find(FilterDefinition<LibraryItem>.Empty).ToListAsync();
+        /// <summary>What the lists of items leave out: the extras only the detail of a title shows.</summary>
+        private static readonly ProjectionDefinition<LibraryItem> WithoutExtras = Builders<LibraryItem>.Projection
+            .Exclude(x => x.Credits).Exclude(x => x.Videos).Exclude(x => x.Certifications).Exclude(x => x.Recommendations);
+
+        public Task<List<LibraryItem>> GetAllItems() =>
+            Items.Find(FilterDefinition<LibraryItem>.Empty).Project<LibraryItem>(WithoutExtras).ToListAsync();
 
         public static FilterDefinition<LibraryItem> WithKind(FilterDefinition<LibraryItem> filter, string? kind) =>
             kind == null ? filter : filter & Builders<LibraryItem>.Filter.Eq(x => x.Kind, kind);
@@ -143,6 +151,40 @@ namespace TelegramDownloader.Data.db
 
         public Task UpsertItem(LibraryItem item) =>
             Items.ReplaceOneAsync(x => x.Id == item.Id, item, new ReplaceOptions { IsUpsert = true });
+
+        public async Task<List<LibraryItem>> FindItemsByExternalIds(string key, IEnumerable<string> values, string? kind = null)
+        {
+            var list = values.Distinct().ToList();
+            if (list.Count == 0) return new List<LibraryItem>();
+            return await Items.Find(WithKind(Builders<LibraryItem>.Filter.In($"ExternalIds.{key}", list), kind)).ToListAsync();
+        }
+
+        public Task<List<LibraryItem>> FindItemsByPerson(string personId) =>
+            Items.Find(Builders<LibraryItem>.Filter.Eq("Credits.PersonId", personId)).ToListAsync();
+
+        public Task<List<LibraryItem>> FindItemsByCollection(string collectionId) =>
+            Items.Find(Builders<LibraryItem>.Filter.Eq("Collection.Id", collectionId)).ToListAsync();
+
+        /// <summary>Items stored before the extras existed have no <c>ExtrasVersion</c>, which <c>$lt</c> does not match.</summary>
+        public static FilterDefinition<LibraryItem> NeedsExtras(int version) =>
+            Builders<LibraryItem>.Filter.Lt(x => x.ExtrasVersion, version) | Builders<LibraryItem>.Filter.Exists(x => x.ExtrasVersion, false);
+
+        public Task<List<LibraryItem>> GetItemsNeedingExtras(int version, int limit) =>
+            Items.Find(NeedsExtras(version)).Limit(limit).ToListAsync();
+
+        public Task UpdateItemExtras(LibraryItem item)
+        {
+            var update = Builders<LibraryItem>.Update
+                .Set(x => x.Credits, item.Credits)
+                .Set(x => x.Videos, item.Videos)
+                .Set(x => x.Collection, item.Collection)
+                .Set(x => x.Recommendations, item.Recommendations)
+                .Set(x => x.Certifications, item.Certifications)
+                .Set(x => x.ExtrasVersion, item.ExtrasVersion);
+            if (item.ExternalIds.TryGetValue("tmdb", out var tmdb))
+                update = update.Set("ExternalIds.tmdb", tmdb);
+            return Items.UpdateOneAsync(x => x.Id == item.Id, update);
+        }
 
         public Task UpdateItemCounts(IEnumerable<LibraryItem> items)
         {

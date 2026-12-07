@@ -10,7 +10,7 @@ import { Hero, LibraryDisabled, LibraryNav, ScanStatus } from '../components/Lib
 import '../library.css';
 import { continueEntries, genreRows, isLibraryDisabled, pickFeatured } from '../libraryModel';
 import { playItem } from '../playback';
-import { useContinueWatching, useGenres, useItemsRow, useLibraryStats, useRecent } from '../queries';
+import { useContinueWatching, useGenres, useItemsRow, useLibraryStats, useRecent, useUpNext } from '../queries';
 
 export default function LibraryPage() {
   const stats = useLibraryStats();
@@ -19,6 +19,7 @@ export default function LibraryPage() {
   const recentMovies = useRecent('movie', enabled);
   const recentSeries = useRecent('series', enabled);
   const cont = useContinueWatching();
+  const upNext = useUpNext(enabled);
   const genres = useGenres(undefined, enabled);
 
   useEffect(() => {
@@ -26,6 +27,7 @@ export default function LibraryPage() {
   }, []);
 
   const entries = useMemo(() => continueEntries(cont.data ?? []), [cont.data]);
+  const nextEntries = useMemo(() => continueEntries(upNext.data ?? []), [upNext.data]);
   const featured = useMemo(() => {
     const inProgress = (cont.data ?? []).map((f) => f.item).filter((i): i is ApiLibraryItemDto => !!i && !!i.backdropUrl);
     return pickFeatured([...inProgress, ...(recent.data ?? [])]);
@@ -97,6 +99,18 @@ export default function LibraryPage() {
             <Row title={t('Continue watching')}>
               {entries.map((e) => (
                 <ContinueCard key={e.key} entry={e} />
+              ))}
+            </Row>
+          )}
+          {nextEntries.length > 0 && (
+            <Row title={t('Next episodes')}>
+              {nextEntries.map((e) => (
+                <ContinueCard
+                  key={e.key}
+                  entry={e}
+                  label={t('Play {title} {code}', { title: e.title, code: e.subtitle })}
+                  onPlay={e.itemId ? () => void playItem(e.itemId!) : undefined}
+                />
               ))}
             </Row>
           )}

@@ -57,6 +57,27 @@ namespace Test.Library
         public Task<LibraryItem?> FindItemByExternalId(string key, string value, string? kind = null) =>
             Task.FromResult(Items.Values.FirstOrDefault(i => i.ExternalIds.TryGetValue(key, out var v) && v == value && (kind == null || i.Kind == kind)));
         public Task UpsertItem(LibraryItem item) { Items[item.Id] = item; return Task.CompletedTask; }
+        public Task<List<LibraryItem>> FindItemsByExternalIds(string key, IEnumerable<string> values, string? kind = null)
+        {
+            var set = values.ToHashSet();
+            return Task.FromResult(Items.Values.Where(i => (kind == null || i.Kind == kind) && i.ExternalIds.TryGetValue(key, out var v) && set.Contains(v)).ToList());
+        }
+        public Task<List<LibraryItem>> FindItemsByPerson(string personId) =>
+            Task.FromResult(Items.Values.Where(i => i.Credits.Any(c => c.PersonId == personId)).ToList());
+        public Task<List<LibraryItem>> FindItemsByCollection(string collectionId) =>
+            Task.FromResult(Items.Values.Where(i => i.Collection?.Id == collectionId).ToList());
+        public Task<List<LibraryItem>> GetItemsNeedingExtras(int version, int limit) =>
+            Task.FromResult(Items.Values.Where(i => i.ExtrasVersion < version).Take(limit).ToList());
+        public Task UpdateItemExtras(LibraryItem item)
+        {
+            if (Items.TryGetValue(item.Id, out var stored))
+            {
+                stored.Credits = item.Credits; stored.Videos = item.Videos; stored.Collection = item.Collection;
+                stored.Recommendations = item.Recommendations; stored.Certifications = item.Certifications; stored.ExtrasVersion = item.ExtrasVersion;
+                if (item.ExternalIds.TryGetValue("tmdb", out var tmdb)) stored.ExternalIds["tmdb"] = tmdb;
+            }
+            return Task.CompletedTask;
+        }
         public Task DeleteItem(string id) { Items.TryRemove(id, out _); lock (Episodes) Episodes.RemoveAll(e => e.ItemId == id); return Task.CompletedTask; }
         public Task UpdateItemCounts(IEnumerable<LibraryItem> items)
         {

@@ -69,7 +69,126 @@ namespace TelegramDownloader.Models.Library
         /// <summary>Channels the files come from, for the hidden-channel filter.</summary>
         public List<long> ChannelIds { get; set; } = new();
 
+        // ----- Extras (TMDB only): cast and crew, trailers, collection, recommendations, age ratings -----
+
+        /// <summary>Main cast (in billing order) and the directors, writers and creators.</summary>
+        public List<LibraryCredit> Credits { get; set; } = new();
+        /// <summary>Trailers, teasers and clips, in every language the apps may want.</summary>
+        public List<LibraryVideo> Videos { get; set; } = new();
+        /// <summary>Movies: the collection (saga) it belongs to.</summary>
+        public LibraryCollectionRef? Collection { get; set; }
+        /// <summary>TMDB ids of titles of the same kind TMDB recommends.</summary>
+        public List<string> Recommendations { get; set; } = new();
+        /// <summary>Age rating by country (ISO 3166-1: <c>ES</c>, <c>US</c>...).</summary>
+        public Dictionary<string, string> Certifications { get; set; } = new();
+        /// <summary>
+        /// Version of the extras stored; items below <see cref="LibraryExtras.Version"/>
+        /// get them (again) from TMDB in the background.
+        /// </summary>
+        public int ExtrasVersion { get; set; }
+
         public string? ImdbId => ExternalIds.TryGetValue("imdb", out var v) ? v : null;
+        public string? TmdbId => ExternalIds.TryGetValue("tmdb", out var v) ? v : Provider == "tmdb" ? ProviderId : null;
+    }
+
+    public static class LibraryExtras
+    {
+        /// <summary>Raise it when the extras gain something, so the items get them again.</summary>
+        public const int Version = 1;
+        /// <summary>Cast members kept per item.</summary>
+        public const int MaxCast = 20;
+    }
+
+    public static class LibraryCreditRole
+    {
+        public const string Actor = "actor";
+        public const string Director = "director";
+        public const string Writer = "writer";
+        /// <summary>Series: who created it.</summary>
+        public const string Creator = "creator";
+    }
+
+    /// <summary>A person of the cast or the crew of an item.</summary>
+    [BsonIgnoreExtraElements]
+    public class LibraryCredit
+    {
+        /// <summary>TMDB person id.</summary>
+        public string PersonId { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        /// <summary><see cref="LibraryCreditRole"/>.</summary>
+        public string Role { get; set; } = LibraryCreditRole.Actor;
+        /// <summary>Actors: the character(s) they play.</summary>
+        public string? Character { get; set; }
+        /// <summary>Crew: the job at TMDB (<c>Screenplay</c>, <c>Novel</c>...).</summary>
+        public string? Job { get; set; }
+        public string? ProfileUrl { get; set; }
+        public int Order { get; set; }
+        /// <summary>Series: episodes the actor appears in.</summary>
+        public int? EpisodeCount { get; set; }
+    }
+
+    /// <summary>A trailer or another video of an item, hosted by YouTube or Vimeo.</summary>
+    [BsonIgnoreExtraElements]
+    public class LibraryVideo
+    {
+        public string Key { get; set; } = string.Empty;
+        /// <summary><c>YouTube</c> or <c>Vimeo</c>.</summary>
+        public string Site { get; set; } = string.Empty;
+        public string? Name { get; set; }
+        /// <summary><c>Trailer</c>, <c>Teaser</c>, <c>Clip</c>, <c>Featurette</c>...</summary>
+        public string Type { get; set; } = string.Empty;
+        /// <summary>ISO 639-1 of the audio (<c>es</c>, <c>en</c>...), null when unknown.</summary>
+        public string? Language { get; set; }
+        /// <summary>ISO 3166-1 of the version (<c>ES</c>, <c>MX</c>...).</summary>
+        public string? Country { get; set; }
+        public bool Official { get; set; }
+        public DateTime? PublishedAt { get; set; }
+    }
+
+    /// <summary>The collection (saga) a movie belongs to.</summary>
+    [BsonIgnoreExtraElements]
+    public class LibraryCollectionRef
+    {
+        /// <summary>TMDB collection id.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+    }
+
+    /// <summary>A person as TMDB describes them.</summary>
+    public class LibraryPersonDetails
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? Biography { get; set; }
+        public DateTime? Birthday { get; set; }
+        public DateTime? Deathday { get; set; }
+        public string? PlaceOfBirth { get; set; }
+        /// <summary><c>Acting</c>, <c>Directing</c>, <c>Writing</c>...</summary>
+        public string? KnownForDepartment { get; set; }
+        public string? ProfileUrl { get; set; }
+    }
+
+    /// <summary>A collection (saga) as TMDB describes it, with every movie of it.</summary>
+    public class LibraryCollectionDetails
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? Overview { get; set; }
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+        public List<LibraryCollectionPart> Parts { get; set; } = new();
+    }
+
+    public class LibraryCollectionPart
+    {
+        /// <summary>TMDB movie id.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string? Overview { get; set; }
+        public DateTime? ReleaseDate { get; set; }
+        public string? PosterUrl { get; set; }
     }
 
     public class LibrarySeason

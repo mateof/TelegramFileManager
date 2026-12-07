@@ -4,11 +4,15 @@ import {
   type ApiLibraryEpisodeDto,
   type ApiLibraryFileDto,
   type ApiLibraryGenreDto,
+  type ApiLibraryItemDetailDto,
   type ApiLibraryItemDto,
   type ApiLibraryScanStateDto,
+  type ApiLibraryVideoDto,
   type ApiWatchStateDto,
+  type LibraryItemsFilters,
   type LibraryItemsSortBy,
-  type LibraryKind
+  type LibraryKind,
+  type LibraryWatchFilter
 } from '@tfm/api-client';
 
 /** Pause in the typing before searching titles: every search is a request to the metadata providers, which limit them. */
@@ -190,22 +194,37 @@ export interface BrowseFilters {
   genre: string | null;
   /** First year of a decade (1990 = the 1990s). */
   decade: number | null;
+  /** Minimum rating (0-10). */
+  minRating: number | null;
+  /** Maximum runtime in minutes (per episode for series). */
+  maxRuntime: number | null;
+  watch: LibraryWatchFilter | null;
   sortBy: LibraryItemsSortBy;
   desc: boolean;
   search: string;
 }
 
 const SORTS: LibraryItemsSortBy[] = ['title', 'year', 'added', 'rating', 'lastPlayed'];
+const WATCH_FILTERS: LibraryWatchFilter[] = ['unwatched', 'inProgress', 'watched'];
+/** Values offered by the rating and runtime filters. */
+export const RATING_STEPS = [6, 7, 8];
+export const RUNTIME_STEPS = [30, 60, 90, 120];
 
 export function parseBrowseFilters(params: URLSearchParams, kind: LibraryKind | 'all'): BrowseFilters {
   const sort = params.get('sort') as LibraryItemsSortBy | null;
   const decade = Number(params.get('decade'));
+  const rating = Number(params.get('rating'));
+  const runtime = Number(params.get('runtime'));
+  const watch = params.get('watch') as LibraryWatchFilter | null;
   const sortBy = sort && SORTS.includes(sort) ? sort : 'added';
   const dir = params.get('dir');
   return {
     kind,
     genre: params.get('genre') || null,
     decade: Number.isInteger(decade) && decade > 1800 && decade % 10 === 0 ? decade : null,
+    minRating: RATING_STEPS.includes(rating) ? rating : null,
+    maxRuntime: RUNTIME_STEPS.includes(runtime) ? runtime : null,
+    watch: watch && WATCH_FILTERS.includes(watch) ? watch : null,
     sortBy,
     // Titles read A→Z by default; dates, ratings and "last played" newest/best first
     desc: dir === 'asc' ? false : dir === 'desc' ? true : sortBy !== 'title',
@@ -213,10 +232,57 @@ export function parseBrowseFilters(params: URLSearchParams, kind: LibraryKind | 
   };
 }
 
-/** The items endpoint has no year filter: the decade is applied on the loaded pages. */
-export function matchesDecade(item: Pick<ApiLibraryItemDto, 'year'>, decade: number | null): boolean {
-  if (decade == null) return true;
-  return item.year != null && item.year >= decade && item.year < decade + 10;
+/** The filters of the browse page as the items (and random) query takes them. */
+export function itemsFilters(filters: Pick<BrowseFilters, 'decade' | 'minRating' | 'maxRuntime' | 'watch'>): LibraryItemsFilters {
+  return {
+    minYear: filters.decade ?? undefined,
+    maxYear: filters.decade != null ? filters.decade + 9 : undefined,
+    minRating: filters.minRating ?? undefined,
+    maxRuntime: filters.maxRuntime ?? undefined,
+    watch: filters.watch ?? undefined
+  };
+}
+
+/** How many of the optional filters are on (decade, rating, runtime, watch state). */
+export function activeFilterCount(filters: BrowseFilters): number {
+  return [filters.decade, filters.minRating, filters.maxRuntime, filters.watch].filter((v) => v != null).length;
+}
+
+const TRAILER_TYPES = ['Trailer', 'Teaser'];
+
+/**
+ * The trailers to offer, best first: those of the first language of
+ * `language` → Spanish → English that has any (official before unofficial,
+ * trailers before teasers, newest first). When none of those languages has
+ * one, those without a language or in any other.
+ */
+export function pickTrailers(videos: ApiLibraryVideoDto[] | null | undefined, language: string): ApiLibraryVideoDto[] {
+  const list = (videos ?? []).filter((v) => TRAILER_TYPES.includes(v.type));
+  const rank = (a: ApiLibraryVideoDto, b: ApiLibraryVideoDto) =>
+    Number(b.official) - Number(a.official) ||
+    TRAILER_TYPES.indexOf(a.type) - TRAILER_TYPES.indexOf(b.type) ||
+    (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '');
+  for (const lang of [...new Set([language, 'es', 'en'])]) {
+    const found = list.filter((v) => v.language === lang);
+    if (found.length) return found.sort(rank);
+  }
+  return list.sort(rank);
+}
+
+/**
+ * The episodes that follow `file` in a series (in order, specials last),
+ * each with the file to play: what the player offers as "next episode".
+ */
+export function episodesAfter(item: Pick<ApiLibraryItemDetailDto, 'seasons'>, file: Pick<ApiLibraryFileDto, 'channelId' | 'fileId'>): ApiLibraryFileDto[] {
+  const episodes = [...item.seasons]
+    .sort((a, b) => (a.number === 0 ? Infinity : a.number) - (b.number === 0 ? Infinity : b.number))
+    .flatMap((s) => s.episodes);
+  const index = episodes.findIndex((ep) => ep.files.some((f) => f.channelId === file.channelId && f.fileId === file.fileId));
+  if (index < 0) return [];
+  return episodes
+    .slice(index + 1)
+    .map((ep) => episodeFile(ep))
+    .filter((f): f is ApiLibraryFileDto => !!f);
 }
 
 /** Decades offered by the filter, newest first, from `from` to the current one. */
@@ -224,4 +290,14 @@ export function decades(now = new Date(), from = 1920): number[] {
   const out: number[] = [];
   for (let d = Math.floor(now.getFullYear() / 10) * 10; d >= from; d -= 10) out.push(d);
   return out;
+}
+
+/** Age in years at `deathday`, or at `now` when alive; null without a birthday. */
+export function ageOf(birthday: string | null, deathday: string | null, now = new Date()): number | null {
+  if (!birthday) return null;
+  const from = new Date(birthday);
+  const to = deathday ? new Date(deathday) : now;
+  let age = to.getUTCFullYear() - from.getUTCFullYear();
+  if (to.getUTCMonth() < from.getUTCMonth() || (to.getUTCMonth() === from.getUTCMonth() && to.getUTCDate() < from.getUTCDate())) age--;
+  return age;
 }

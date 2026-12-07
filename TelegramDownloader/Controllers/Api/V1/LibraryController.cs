@@ -72,6 +72,9 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <c>sortBy</c> accepts <c>title</c> (default), <c>year</c>, <c>added</c>,
         /// <c>rating</c> and <c>lastPlayed</c>. <c>status=review</c> keeps only
         /// items that have a file whose identification deserves a look.
+        /// <c>minYear</c>/<c>maxYear</c>, <c>minRating</c> (0-10), <c>maxRuntime</c>
+        /// (minutes; per episode for series) and <c>watch</c> (<c>unwatched</c>,
+        /// <c>inProgress</c>, <c>watched</c>) narrow the list.
         /// </remarks>
         [HttpGet("items")]
         [ProducesResponseType(typeof(ApiResult<List<ApiLibraryItemDto>>), StatusCodes.Status200OK)]
@@ -81,12 +84,92 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] string? search = null,
             [FromQuery] string? genre = null,
             [FromQuery] string? status = null,
-            [FromQuery] bool includeHidden = false)
+            [FromQuery] bool includeHidden = false,
+            [FromQuery] int? minYear = null,
+            [FromQuery] int? maxYear = null,
+            [FromQuery] double? minRating = null,
+            [FromQuery] int? maxRuntime = null,
+            [FromQuery] string? watch = null)
         {
             if (Disabled() is IActionResult r) return r;
-            var items = await _library.ListItemsAsync(kind, search, genre, status, includeHidden, query.SortBy, query.SortDescending, BaseUrl);
+            var filter = new LibraryItemsFilter
+            {
+                Kind = kind, Search = search, Genre = genre, Status = status, IncludeHidden = includeHidden,
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+            };
+            var items = await _library.ListItemsAsync(filter, query.SortBy, query.SortDescending, BaseUrl);
             var (page, info) = Paginate(items, query);
             return OkPaged(page, info);
+        }
+
+        /// <summary>A title picked at random, for "surprise me".</summary>
+        /// <remarks>
+        /// Takes the filters of <c>GET items</c>; <c>watch</c> defaults to
+        /// <c>unwatched</c> (send <c>any</c> for every title). <c>exclude</c> is the
+        /// id of the title picked before, so "another one" gives another one.
+        /// Answers <c>404</c> when no title passes the filters.
+        /// </remarks>
+        [HttpGet("random")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Random(
+            [FromQuery] string? kind = null,
+            [FromQuery] string? genre = null,
+            [FromQuery] bool includeHidden = false,
+            [FromQuery] int? minYear = null,
+            [FromQuery] int? maxYear = null,
+            [FromQuery] double? minRating = null,
+            [FromQuery] int? maxRuntime = null,
+            [FromQuery] string? watch = LibraryWatchFilter.Unwatched,
+            [FromQuery] string? exclude = null)
+        {
+            if (Disabled() is IActionResult r) return r;
+            var filter = new LibraryItemsFilter
+            {
+                Kind = kind, Genre = genre, IncludeHidden = includeHidden,
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+            };
+            var item = await _library.RandomAsync(filter, BaseUrl, exclude);
+            return item == null ? NotFoundResult("No title passes the filters") : OkResult(item);
+        }
+
+        /// <summary>The next episode of each series being followed (a watched episode, nothing in progress), most recently watched first.</summary>
+        [HttpGet("up-next")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibraryFileDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpNext([FromQuery] int limit = 30, [FromQuery] bool includeHidden = false)
+        {
+            if (Disabled() is IActionResult r) return r;
+            return OkResult(await _library.UpNextAsync(BaseUrl, Math.Clamp(limit, 1, 200), includeHidden));
+        }
+
+        /// <summary>A person of the cast or the crew and the titles of the library they are in.</summary>
+        /// <remarks>
+        /// <c>personId</c> is the TMDB id of the credits of an item. The biography,
+        /// dates and place of birth come from TMDB (cached for a week); without
+        /// TMDB only the name, the photo and the titles are known.
+        /// </remarks>
+        [HttpGet("people/{personId}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryPersonDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Person(string personId, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+        {
+            if (Disabled() is IActionResult r) return r;
+            if (!personId.All(char.IsAsciiDigit)) return BadRequestResult("personId must be a TMDB person id");
+            var dto = await _library.PersonAsync(personId, BaseUrl, includeHidden, ct);
+            return dto == null ? NotFoundResult("Person not found") : OkResult(dto);
+        }
+
+        /// <summary>A collection (saga): every movie of it, each with the library title when there is one.</summary>
+        /// <remarks>The list of movies comes from TMDB (cached for a week); without TMDB only the owned ones are listed.</remarks>
+        [HttpGet("collections/{collectionId}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryCollectionDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Collection(string collectionId, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+        {
+            if (Disabled() is IActionResult r) return r;
+            if (!collectionId.All(char.IsAsciiDigit)) return BadRequestResult("collectionId must be a TMDB collection id");
+            var dto = await _library.CollectionAsync(collectionId, BaseUrl, includeHidden, ct);
+            return dto == null ? NotFoundResult("Collection not found") : OkResult(dto);
         }
 
         /// <summary>One item with its files (movies) or seasons and episodes (series), each with its watch state.</summary>

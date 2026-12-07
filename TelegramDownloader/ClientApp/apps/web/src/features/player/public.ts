@@ -60,6 +60,8 @@ export interface ViewerItem {
   goTo?: { label: string; run: () => void };
   /** Media library progress reporting (movies/series). */
   watch?: { channelId: string; fileId: string; startAtSeconds?: number };
+  /** A video that, when it ends, plays the next item of the viewer after a countdown (episodes of a series). */
+  autoAdvance?: boolean;
 }
 
 const loadEngine = () => import('./engine').then((m) => m.getEngine());

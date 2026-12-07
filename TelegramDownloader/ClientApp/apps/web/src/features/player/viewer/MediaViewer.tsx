@@ -12,14 +12,14 @@ import { ViewerButton } from './ViewerButton';
 const VideoView = lazy(() => import('./VideoView'));
 const DocumentView = lazy(() => import('./documents/DocumentView'));
 
-function Body({ item, onPrev, onNext }: { item: ViewerItem; onPrev?: () => void; onNext?: () => void }) {
+function Body({ item, onPrev, onNext, nextItem }: { item: ViewerItem; onPrev?: () => void; onNext?: () => void; nextItem?: ViewerItem }) {
   switch (item.kind) {
     case 'image':
       return <ImageView key={item.id} item={item} onPrev={onPrev} onNext={onNext} />;
     case 'video':
       return (
         <Suspense fallback={null}>
-          <VideoView key={item.id} item={item} />
+          <VideoView key={item.id} item={item} next={item.autoAdvance && onNext && nextItem ? { name: nextItem.name, play: onNext } : undefined} />
         </Suspense>
       );
     case 'pdf':
@@ -109,7 +109,7 @@ export default function MediaViewer() {
           </header>
 
           <div className="relative flex min-h-0 flex-1 items-center justify-center">
-            <Body item={item} onPrev={onPrev} onNext={onNext} />
+            <Body item={item} onPrev={onPrev} onNext={onNext} nextItem={items[index + 1]} />
           </div>
 
           {count > 1 && (

@@ -58,6 +58,16 @@ namespace TelegramDownloader.Services.Library
         Task EnrichAsync(LibraryItem item, CancellationToken ct);
     }
 
+    /// <summary>
+    /// A provider that also describes people and collections (TMDB): the
+    /// person and saga pages of the library. Null when it does not know them.
+    /// </summary>
+    public interface IMetadataExtrasProvider
+    {
+        Task<LibraryPersonDetails?> GetPersonAsync(string personId, CancellationToken ct);
+        Task<LibraryCollectionDetails?> GetCollectionAsync(string collectionId, CancellationToken ct);
+    }
+
     /// <summary>Where the scan and the manual actions get their providers from.</summary>
     public interface IMetadataProviderSource
     {
