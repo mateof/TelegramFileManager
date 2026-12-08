@@ -300,6 +300,12 @@ namespace TelegramDownloader.Models
         /// <summary>Seconds of media the memory buffer keeps ahead of the player (10-900).</summary>
         public int PlaybackBufferSeconds { get; set; } = 120;
 
+        /// <summary>
+        /// Once the memory buffer is full, it downloads again when less than this
+        /// percentage of it is left ahead, in one block (10-100; 100 tops it up all the time).
+        /// </summary>
+        public int PlaybackBufferRefillPercent { get; set; } = 50;
+
         /// <summary>Memory, in MB, all the playback buffers may use together (16-4096).</summary>
         public int PlaybackBufferMaxMB { get; set; } = 256;
 

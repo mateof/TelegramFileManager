@@ -54,8 +54,9 @@ namespace TelegramDownloader.Services.Playback
 
     /// <summary>
     /// The memory buffer of one playback: it downloads ahead of the reader up
-    /// to a target (some seconds of the media), waits while it has that much,
-    /// and frees what the reader already took. A read outside of what it holds
+    /// to a target (some seconds of the media), waits until the reader has used
+    /// part of it (the refill fraction) and then downloads the next block in one
+    /// go, and frees what the reader already took. A read outside of what it holds
     /// (a seek) starts it again from there. Readers of an older start (the
     /// request a seek replaced) get nothing more, so two requests of the same
     /// player never fight over the buffer.
@@ -77,23 +78,29 @@ namespace TelegramDownloader.Services.Playback
         private readonly IPlaybackSource _source;
         private readonly PlaybackMemoryBudget _budget;
         private readonly Func<long> _wantedAhead;
+        private readonly Func<double> _refillFraction;
         private readonly object _sync = new();
         private readonly List<(long Start, byte[] Data)> _chunks = new();
         private long _start, _end, _reader;
         private long _held;
         private int _generation;
-        private bool _ended, _disposed;
+        private bool _ended, _disposed, _full;
         private Exception? _error;
         private CancellationTokenSource? _producerCts;
         private TaskCompletionSource _dataChanged = NewSignal();
         private TaskCompletionSource _readerMoved = NewSignal();
 
         /// <param name="wantedAhead">Bytes it wants ahead of the reader (seconds of media × its bytes per second).</param>
-        public PlaybackBuffer(IPlaybackSource source, PlaybackMemoryBudget budget, Func<long> wantedAhead)
+        /// <param name="refillFraction">
+        /// Once full, it downloads again when less than this fraction of what it
+        /// wants is left ahead (0.5: at half). 1, the default, tops it up all the time.
+        /// </param>
+        public PlaybackBuffer(IPlaybackSource source, PlaybackMemoryBudget budget, Func<long> wantedAhead, Func<double>? refillFraction = null)
         {
             _source = source;
             _budget = budget;
             _wantedAhead = wantedAhead;
+            _refillFraction = refillFraction ?? (() => 1.0);
             _budget.Register();
             LastAccessUtc = DateTime.UtcNow;
         }
@@ -242,6 +249,7 @@ namespace TelegramDownloader.Services.Playback
             _start = _end = partStart + aligned;
             _reader = offset;
             _ended = false;
+            _full = false;
             _error = null;
             _generation++;
             var cts = new CancellationTokenSource();
@@ -301,6 +309,10 @@ namespace TelegramDownloader.Services.Playback
                             _chunks.Add((position, chunk));
                             position += chunk.Length;
                             _end = position;
+                            // Full from here: the next download waits for the refill level,
+                            // even if the reader moves before the producer asks again.
+                            if (_end - Math.Max(_reader, _start) >= _budget.TargetFor(_wantedAhead()))
+                                _full = true;
                             _held += chunk.Length;
                             _budget.Add(chunk.Length);
                             Pulse(ref _dataChanged);
@@ -333,7 +345,10 @@ namespace TelegramDownloader.Services.Playback
             }
         }
 
-        /// <summary>Waits while it holds what it wants ahead (or the shared cap is used up).</summary>
+        /// <summary>
+        /// Waits while it holds what it wants ahead (or the shared cap is used up).
+        /// Once it got there, it waits until less than the refill level is left.
+        /// </summary>
         private async Task WaitForRoomAsync(CancellationToken ct)
         {
             while (true)
@@ -344,8 +359,13 @@ namespace TelegramDownloader.Services.Playback
                     long ahead = _end - Math.Max(_reader, _start);
                     long target = _budget.TargetFor(_wantedAhead());
                     bool overCap = _budget.Held >= _budget.Cap && ahead >= PlaybackMemoryBudget.MinAhead;
-                    if (ahead < target && !overCap)
+                    long resumeBelow = _full ? RefillLevel(target) : target;
+                    if (ahead < resumeBelow && !overCap)
+                    {
+                        _full = false;
                         return;
+                    }
+                    _full = true;
                     moved = _readerMoved.Task;
                 }
                 try
@@ -357,6 +377,13 @@ namespace TelegramDownloader.Services.Playback
                 {
                 }
             }
+        }
+
+        /// <summary>Bytes left ahead under which a full buffer downloads again (never less than the minimum kept).</summary>
+        private long RefillLevel(long target)
+        {
+            double fraction = Math.Clamp(_refillFraction(), 0.0, 1.0);
+            return Math.Max(Math.Min(PlaybackMemoryBudget.MinAhead, target), (long)(target * fraction));
         }
 
         private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);

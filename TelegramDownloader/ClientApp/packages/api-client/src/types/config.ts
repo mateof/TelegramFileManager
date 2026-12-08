@@ -99,6 +99,8 @@ export interface AppConfigDto {
   audioPlaybackMode?: AudioPlaybackMode;
   /** Seconds of media the memory buffer keeps ahead of the player (10-900). */
   playbackBufferSeconds?: number;
+  /** Once full, a buffer downloads again when less than this percentage of it is left (10-100). */
+  playbackBufferRefillPercent?: number;
   /** MB all the memory buffers may use together (16-4096). */
   playbackBufferMaxMB?: number;
   /** Always use the touch file manager in the web UI, also on desktop. */
@@ -177,6 +179,7 @@ export interface UpdateConfigRequest {
   playbackMode?: PlaybackMode | null;
   audioPlaybackMode?: AudioPlaybackMode | null;
   playbackBufferSeconds?: number | null;
+  playbackBufferRefillPercent?: number | null;
   playbackBufferMaxMB?: number | null;
   useMobileFileManagerAlways?: boolean | null;
   hasFileManagerVirtualScroll?: boolean | null;

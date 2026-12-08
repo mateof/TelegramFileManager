@@ -99,6 +99,26 @@ namespace Test
         }
 
         [Test]
+        public async Task OnceFullItWaitsForTheRefillLevelAndDownloadsABlock()
+        {
+            var source = new FakeSource(100L * MB);
+            using var buffer = new PlaybackBuffer(source, Budget(), () => 8L * MB, () => 0.5);
+            AssertContent(await ReadAll(buffer, 0, 1 * MB), 0);
+            await Eventually(() => buffer.Ahead >= 8L * MB);
+            long full = buffer.BufferedEnd;
+
+            // 5 MB left ahead, more than half: nothing more is downloaded
+            AssertContent(await ReadAll(buffer, 1 * MB, 3 * MB), 1 * MB);
+            await Task.Delay(100);
+            Assert.That(buffer.BufferedEnd, Is.EqualTo(full), "no top-up while more than half is left");
+
+            // 3 MB left: it downloads until it has the whole target again
+            AssertContent(await ReadAll(buffer, 4 * MB, 2 * MB), 4 * MB);
+            await Eventually(() => buffer.Ahead >= 8L * MB);
+            Assert.That(buffer.BufferedEnd, Is.GreaterThanOrEqualTo(6L * MB + 8L * MB));
+        }
+
+        [Test]
         public async Task ASeekStartsAgainAndTheOlderReaderStops()
         {
             var source = new FakeSource(100L * MB);

@@ -159,6 +159,14 @@ export function settingDefs(): SettingDef[] {
       keywords: 'buffer memory'
     },
     {
+      id: 'playbackBufferRefillPercent',
+      section: 'streaming',
+      label: t('Download again under'),
+      description: t('How much of the buffer must be left before it downloads again: when it is full it waits until the player has used the rest, then downloads the next block at once (10-100 %). 100 tops it up all the time.'),
+      hint: t('Default: 50 %'),
+      keywords: 'buffer refill block'
+    },
+    {
       id: 'playbackBufferMaxMB',
       section: 'streaming',
       label: t('Memory for the buffers'),
