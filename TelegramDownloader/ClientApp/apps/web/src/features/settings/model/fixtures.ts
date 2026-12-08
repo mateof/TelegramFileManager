@@ -69,6 +69,8 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
       }
     ],
     libraryFolderRules: [],
+    libraryCleanupPresets: ['websites', 'channel-prefix', 'mentions', 'glued-quality', 'brackets'],
+    libraryCleanupRules: [],
     ...overrides
   };
 }

@@ -206,6 +206,7 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
     e.libraryProviders = t('Priorities must be whole numbers between 0 and 100');
   }
   if (hasDuplicateRules(v.libraryFolderRules)) e.libraryFolderRules = t('Two rules point to the same folder');
+  if (v.libraryCleanupRules?.some((r) => r.pattern.trim().length === 0)) e.libraryCleanupRules = t('Every rule needs a regular expression');
   return e;
 }
 

@@ -2,7 +2,7 @@ import type { ApiLibraryScanStateDto, ApiProviderCandidateDto, LibraryFolderRule
 import { isApiError } from '@tfm/api-client';
 import { Badge, Button, Checkbox, cn, Dialog, DialogContent, IconButton, Input, Progress, RadioGroup, Select, Skeleton, Switch, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Clapperboard, Eraser, KeyRound, ListFilter, Plus, Radar, RotateCcw, Square, Trash2, Tv, X } from 'lucide-react';
+import { ArrowUpRight, Clapperboard, Eraser, KeyRound, ListFilter, Plus, Radar, RotateCcw, Square, Trash2, Tv, WandSparkles, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { CandidateSearch } from '@/features/library/components/CandidateSearch';
 import { getLanguage, t } from '@/i18n';
@@ -14,6 +14,7 @@ import { FolderPicker } from '../components/FolderPicker';
 import { NumberInput, SettingRow, SettingsGroup, SwitchRow } from '../components/SettingRow';
 import { normalizeFolderPath, type ProviderDraft } from '../model/configForm';
 import { settingsKeys } from '../model/useSettingsForm';
+import { NameCleanup } from './NameCleanup';
 import type { FormSectionProps } from './types';
 
 function kindLabel(kind: string): string {
@@ -460,6 +461,10 @@ export function LibrarySection(props: FormSectionProps) {
           </div>
         </SettingRow>
         <FolderRules {...props} options={options} scan={scan} />
+      </SettingsGroup>
+
+      <SettingsGroup title={t('Name cleanup')} icon={<WandSparkles />}>
+        <NameCleanup {...props} canScan={scan.enabled && !scan.running && !scan.starting} onScan={() => void scan.run({ force: false })} />
       </SettingsGroup>
 
       <SettingsGroup title={t('Library scan')} icon={<Radar />}>

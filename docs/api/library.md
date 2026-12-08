@@ -149,9 +149,63 @@ week) and the candidates are scored by title similarity and year:
 | – | `ignored` | Excluded by hand (trailers, extras). |
 
 A **scan is incremental**: files already identified are not searched again
-unless `force` is set, files that disappeared from the index are dropped, and
-anything the user identified by hand (`locked`) is never touched. The same
-title found in several channels is **one item** with several files.
+unless `force` is set or their name now reads differently (see below), files
+that disappeared from the index are dropped, and anything the user identified
+by hand (`locked`) is never touched. The same title found in several channels
+is **one item** with several files.
+
+### Name cleanup
+
+Before parsing, file names, folder names and captions go through cleanup rules
+(server feature `library.nameCleanup`). Web addresses starting with `www.` are
+always removed. On top of that:
+
+- `libraryCleanupPresets`: the built-in rules turned on, applied in this order.
+  Defaults: `websites`, `channel-prefix`, `mentions`, `glued-quality`, `brackets`.
+
+  | Id | Does | Example |
+  | --- | --- | --- |
+  | `websites` | Removes web addresses without `www.` | `Dune DonTorrent.com` → `Dune` |
+  | `channel-prefix` | Removes `[Group]`, `{Group}`, `@channel -` at the start | `@PelisHD - Dune` → `Dune` |
+  | `mentions` | Removes `@mentions` and `#hashtags` | `Dune #estreno` → `Dune` |
+  | `leading-number` | Removes an order number at the start | `03 - Alien` → `Alien` |
+  | `cut-parenthesis` | Cuts from the first parenthesis | `Dune (2021) Parte 1` → `Dune (2021)` |
+  | `cut-bracket` | Cuts from the first bracket or brace | `Dune [Dual] extras` → `Dune` |
+  | `cut-dash` | Cuts from ` - ` | `Alien - Grupo - Dual` → `Alien` |
+  | `glued-quality` | Cuts at a quality glued to the title | `Atlantis1M1080` → `Atlantis1` |
+  | `parentheses` | Removes what is in parentheses, except a year | `Up (Castellano) (2009)` → `Up (2009)` |
+  | `brackets` | Removes what is in brackets or braces, except a year | `[HDO] Titanic [1080p]` → `Titanic` |
+
+- `libraryCleanupRules`: the user's own regular expressions (.NET syntax, case
+  ignored, 100 ms limit per name), applied in order after the built-in ones:
+  `{ "pattern": "M\d{3,4}.*", "mode": "remove", "replacement": "", "enabled": true }`.
+  `remove` replaces the match with `replacement` (empty deletes it); `cut`
+  drops the match and everything after it.
+
+Rules that cut keep the year and the episode marker (`S01E02`, `1x02`,
+`Cap.102`) found in what they drop. A `PATCH` with an invalid expression
+answers `400`.
+
+When the rules change, the next scan searches again every file whose title,
+year, season or episode now reads differently. Manual identifications, ignored
+files and folders assigned to a series are left alone.
+
+Try rules before saving them:
+
+```http
+POST /api/v1/library/name-cleanup/test
+{ "name": "Atlantis1M1080.www.newpct.com.mkv", "folderPath": "/Cine/",
+  "presets": ["websites", "glued-quality"], "rules": [] }
+-> { "cleaned": "Atlantis1",
+     "steps": [ { "rule": "addresses", "result": "Atlantis1M1080" },
+                { "rule": "glued-quality", "result": "Atlantis1" } ],
+     "errors": [], "title": "Atlantis1", "year": null, "isSeries": false,
+     "season": null, "episode": null, "episodeEnd": null, "source": "file" }
+```
+
+`presets` and `rules` default to the saved ones. `errors` lists the rules
+(`custom:N`, 1-based) that cannot be used and why. Works with the library
+disabled.
 
 ---
 

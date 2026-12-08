@@ -934,7 +934,7 @@ namespace TelegramDownloader.Services.Library
             if (doc == null)
             {
                 if (knownName == null) return null;
-                return new LibraryFile { ChannelId = channelId, FileId = fileId, FileName = knownName, Parsed = MediaNameParser.Parse(knownName) };
+                return new LibraryFile { ChannelId = channelId, FileId = fileId, FileName = knownName, Parsed = MediaNameParser.Parse(knownName, cleaner: NameCleaner.For(Config)) };
             }
             return new LibraryFile
             {
@@ -947,7 +947,7 @@ namespace TelegramDownloader.Services.Library
                 FolderPath = string.IsNullOrEmpty(doc.FilterPath) ? "/" : doc.FilterPath,
                 Size = doc.Size,
                 FileDate = doc.DateCreated,
-                Parsed = MediaNameParser.Parse(doc.Name ?? string.Empty, doc.FilterPath)
+                Parsed = MediaNameParser.Parse(doc.Name ?? string.Empty, doc.FilterPath, cleaner: NameCleaner.For(Config))
             };
         }
 

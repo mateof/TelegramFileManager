@@ -9,6 +9,7 @@ import type {
   ApiLibraryItemDto,
   ApiLibraryPersonDto,
   ApiLibraryProviderDto,
+  ApiLibraryNameTestDto,
   ApiLibraryScanStateDto,
   ApiLibraryStatsDto,
   ApiProviderCandidateDto,
@@ -24,6 +25,7 @@ import type {
   LibraryProviderSearchQuery,
   LibraryRandomQuery,
   LibraryRecentQuery,
+  LibraryNameTestRequest,
   LibraryScanRequest,
   LibraryWatchUpdateRequest
 } from '../types/library';
@@ -91,6 +93,8 @@ export function createLibraryApi(http: HttpClient) {
     scanState: (signal?: AbortSignal) => http.get<ApiLibraryScanStateDto | null>(`${BASE}/scan`, { signal }),
     /** DELETE /api/v1/library/scan */
     cancelScan: () => http.delete<void>(`${BASE}/scan`),
+    /** POST /api/v1/library/name-cleanup/test: how a name reads with some cleanup rules. */
+    testNameCleanup: (body: LibraryNameTestRequest, signal?: AbortSignal) => http.post<ApiLibraryNameTestDto>(`${BASE}/name-cleanup/test`, body, { signal }),
 
     // ----- identification -----
     /** GET /api/v1/library/providers/search */

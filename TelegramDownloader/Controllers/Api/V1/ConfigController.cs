@@ -178,6 +178,34 @@ namespace TelegramDownloader.Controllers.Api.V1
                     }
                     c.LibraryFolderRules = rules;
                 }
+                if (request.LibraryCleanupPresets != null)
+                {
+                    var unknown = request.LibraryCleanupPresets.FirstOrDefault(p => !Services.Library.NameCleaner.IsPreset(p));
+                    if (unknown != null)
+                        return BadRequestResult($"Unknown name cleanup rule '{unknown}'", detail: "Valid rules: " + string.Join(", ", Services.Library.NameCleaner.Presets.Select(p => p.Id)));
+                    c.LibraryCleanupPresets = request.LibraryCleanupPresets.Distinct().ToList();
+                }
+                if (request.LibraryCleanupRules != null)
+                {
+                    if (request.LibraryCleanupRules.Count > Services.Library.NameCleaner.MaxRules)
+                        return BadRequestResult($"At most {Services.Library.NameCleaner.MaxRules} name cleanup rules");
+                    var cleanup = new List<LibraryCleanupRule>();
+                    for (var i = 0; i < request.LibraryCleanupRules.Count; i++)
+                    {
+                        var rule = request.LibraryCleanupRules[i] ?? new LibraryCleanupRule();
+                        var cleaned = new LibraryCleanupRule
+                        {
+                            Pattern = rule.Pattern ?? string.Empty,
+                            Mode = string.IsNullOrWhiteSpace(rule.Mode) ? Services.Library.NameCleaner.Remove : rule.Mode.Trim().ToLowerInvariant(),
+                            Replacement = string.IsNullOrEmpty(rule.Replacement) ? null : rule.Replacement,
+                            Enabled = rule.Enabled
+                        };
+                        if (Services.Library.NameCleaner.Validate(cleaned) is string error)
+                            return BadRequestResult($"Name cleanup rule {i + 1}: {error}");
+                        cleanup.Add(cleaned);
+                    }
+                    c.LibraryCleanupRules = cleanup;
+                }
 
                 if (request.AudiobooksEnabled.HasValue) c.AudiobooksEnabled = request.AudiobooksEnabled.Value;
                 if (request.AudiobookAutoScan.HasValue) c.AudiobookAutoScan = request.AudiobookAutoScan.Value;
