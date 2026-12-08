@@ -178,7 +178,7 @@ always removed. On top of that:
 
 - `libraryCleanupRules`: the user's own regular expressions (.NET syntax, case
   ignored, 100 ms limit per name), applied in order after the built-in ones:
-  `{ "pattern": "M\d{3,4}.*", "mode": "remove", "replacement": "", "enabled": true }`.
+  `{ "pattern": "M\\d{3,4}.*", "mode": "remove", "replacement": "", "enabled": true }`.
   `remove` replaces the match with `replacement` (empty deletes it); `cut`
   drops the match and everything after it.
 
