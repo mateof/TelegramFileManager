@@ -62,6 +62,8 @@ namespace TelegramDownloader.Services.Library
         /// <summary>
         /// Jaro-Winkler similarity, plus a token containment bonus so
         /// "avatar" vs "avatar the way of water" is not treated as an equal.
+        /// The words are compared as sets, without small words and with number
+        /// words as digits: "asterix las 12 pruebas" is "las doce pruebas de asterix".
         /// </summary>
         public static double Similarity(string a, string b)
         {
@@ -70,12 +72,37 @@ namespace TelegramDownloader.Services.Library
 
             var jw = JaroWinkler(a, b);
 
-            var ta = a.Split(' ');
-            var tb = b.Split(' ');
+            var ta = Words(a);
+            var tb = Words(b);
             var common = ta.Intersect(tb).Count();
-            var tokenScore = (double)common / Math.Max(ta.Length, tb.Length);
+            var tokenScore = (double)common / Math.Max(1, Math.Max(ta.Count, tb.Count));
 
             return Math.Max(jw * 0.85, Math.Max(jw, tokenScore) * (0.7 + 0.3 * tokenScore));
+        }
+
+        private static readonly HashSet<string> SmallWords = new(StringComparer.Ordinal)
+        {
+            "the", "a", "an", "of", "and", "el", "la", "los", "las", "un", "una", "de", "del", "y", "e",
+            "le", "les", "des", "du", "et", "der", "die", "das", "und", "il", "lo", "gli", "di"
+        };
+
+        private static readonly Dictionary<string, string> NumberWords = new(StringComparer.Ordinal)
+        {
+            ["dos"] = "2", ["tres"] = "3", ["cuatro"] = "4", ["cinco"] = "5", ["seis"] = "6", ["siete"] = "7",
+            ["ocho"] = "8", ["nueve"] = "9", ["diez"] = "10", ["once"] = "11", ["doce"] = "12", ["trece"] = "13",
+            ["catorce"] = "14", ["quince"] = "15", ["veinte"] = "20", ["cien"] = "100", ["mil"] = "1000",
+            ["two"] = "2", ["three"] = "3", ["four"] = "4", ["five"] = "5", ["six"] = "6", ["seven"] = "7",
+            ["eight"] = "8", ["nine"] = "9", ["ten"] = "10", ["eleven"] = "11", ["twelve"] = "12", ["twenty"] = "20",
+            ["hundred"] = "100", ["thousand"] = "1000"
+        };
+
+        /// <summary>The words that tell a title apart, as a set. All of them when the title has only small words.</summary>
+        private static HashSet<string> Words(string normalized)
+        {
+            var all = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => NumberWords.TryGetValue(w, out var digits) ? digits : w).ToList();
+            var meaningful = all.Where(w => !SmallWords.Contains(w)).ToHashSet(StringComparer.Ordinal);
+            return meaningful.Count > 0 ? meaningful : all.ToHashSet(StringComparer.Ordinal);
         }
 
         private static double JaroWinkler(string s1, string s2)

@@ -84,6 +84,24 @@ namespace Test.Library
             Assert.That(Custom("Castellano", replacement: "").Clean("Dune Castellano 2021"), Is.EqualTo("Dune 2021"));
         }
 
+        [TestCase("Dune 4K HDR (2021)", "Dune (2021)")]
+        [TestCase("Dune.2021.4k.HDR", "Dune.2021")]
+        [TestCase("Dune4K Castellano", "Dune")]
+        [TestCase("[4K] Dune", "[4K] Dune")]
+        public void CutAt4K(string name, string cleaned)
+        {
+            Assert.That(Custom(@"(?<=\w.*)4k(?![a-z0-9])", NameCleaner.Cut).Clean(name), Is.EqualTo(cleaned));
+        }
+
+        [TestCase("Dune BD 1080p", "Dune")]
+        [TestCase("Dune.2021.BD-Rip", "Dune.2021")]
+        [TestCase("Dune [BD1080]", "Dune")]
+        [TestCase("Bad Boys", "Bad Boys")]
+        public void CutAtBD(string name, string cleaned)
+        {
+            Assert.That(Custom(@"(?<![a-z])bd(?![a-z])", NameCleaner.Cut).Clean(name), Is.EqualTo(cleaned));
+        }
+
         [Test]
         public void CustomCutRuleKeepsYearAndEpisode()
         {
