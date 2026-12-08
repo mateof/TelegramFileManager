@@ -39,6 +39,7 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     playbackMode: 'disk',
     audioPlaybackMode: 'same',
     playbackBufferSeconds: 120,
+    playbackBufferRefillPercent: 50,
     playbackBufferMaxMB: 256,
     useMobileFileManagerAlways: false,
     hasFileManagerVirtualScroll: true,

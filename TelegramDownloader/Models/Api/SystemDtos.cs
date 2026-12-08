@@ -153,6 +153,8 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Audio: <c>same</c> (like the video), <c>disk</c>, <c>direct</c> or <c>buffer</c>.</summary>
         public string AudioPlaybackMode { get; set; } = "same";
         public int PlaybackBufferSeconds { get; set; }
+        /// <summary>Once full, the buffer downloads again under this percentage of it (10-100).</summary>
+        public int PlaybackBufferRefillPercent { get; set; }
         public int PlaybackBufferMaxMB { get; set; }
 
         /// <summary>Always use the touch file manager in the web UI, also on desktop.</summary>
@@ -261,6 +263,7 @@ namespace TelegramDownloader.Models.Api
             PlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c),
             AudioPlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.IsValid(c.AudioPlaybackMode) ? c.AudioPlaybackMode : TelegramDownloader.Services.Playback.PlaybackModes.SameAsVideo,
             PlaybackBufferSeconds = c.PlaybackBufferSeconds,
+            PlaybackBufferRefillPercent = c.PlaybackBufferRefillPercent,
             PlaybackBufferMaxMB = c.PlaybackBufferMaxMB,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
             HasFileManagerVirtualScroll = c.hasFileManagerVirtualScroll,
@@ -318,6 +321,7 @@ namespace TelegramDownloader.Models.Api
         public string? PlaybackMode { get; set; }
         public string? AudioPlaybackMode { get; set; }
         public int? PlaybackBufferSeconds { get; set; }
+        public int? PlaybackBufferRefillPercent { get; set; }
         public int? PlaybackBufferMaxMB { get; set; }
 
         public bool? UseMobileFileManagerAlways { get; set; }

@@ -180,6 +180,7 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
   if (v.enableMultiConnectionUploads) range(e, 'uploadConnections', v.uploadConnections, 2, 8);
   if (v.playbackMode === 'buffer' || v.audioPlaybackMode === 'buffer') {
     range(e, 'playbackBufferSeconds', v.playbackBufferSeconds ?? 120, 10, 900);
+    range(e, 'playbackBufferRefillPercent', v.playbackBufferRefillPercent ?? 50, 10, 100);
     range(e, 'playbackBufferMaxMB', v.playbackBufferMaxMB ?? 256, 16, 4096);
   }
   if (v.enableMultiConnectionDownloads || v.enableMultiConnectionUploads) {

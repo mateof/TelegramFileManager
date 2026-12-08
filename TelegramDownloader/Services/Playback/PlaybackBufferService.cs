@@ -128,6 +128,9 @@ namespace TelegramDownloader.Services.Playback
         /// <summary>Seconds of media each buffer wants ahead of the player.</summary>
         public static int SecondsAhead => Math.Clamp(GeneralConfigStatic.config?.PlaybackBufferSeconds ?? 120, 10, 900);
 
+        /// <summary>Once full, a buffer downloads again when less than this percentage of it is left (100: all the time).</summary>
+        public static int RefillPercent => Math.Clamp(GeneralConfigStatic.config?.PlaybackBufferRefillPercent ?? 50, 10, 100);
+
         private sealed class Session
         {
             public required string Key { get; init; }
@@ -182,7 +185,7 @@ namespace TelegramDownloader.Services.Playback
             long bytesPerSecond = source.DurationSeconds is double d && d > 0
                 ? Math.Max(64_000, (long)(source.Length / d))
                 : DefaultBytesPerSecond;
-            var buffer = new PlaybackBuffer(source, Budget, () => SecondsAhead * bytesPerSecond);
+            var buffer = new PlaybackBuffer(source, Budget, () => SecondsAhead * bytesPerSecond, () => RefillPercent / 100.0);
             var model = new DownloadModel
             {
                 tis = _tis,
