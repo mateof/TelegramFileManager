@@ -224,6 +224,13 @@ export function settingDefs(): SettingDef[] {
     { id: 'libraryWatchedThreshold', section: 'library', label: t('Watched threshold'), description: t('Fraction of the duration after which a file counts as watched (0.5 – 1). The default 0.92 leaves room for the end credits.') },
     { id: 'libraryChannels', section: 'library', label: t('Channels to scan'), description: t('Which indexed channels the library looks at: every channel with an index, or only the ones you pick.'), keywords: 'include exclude' },
     { id: 'libraryFolderRules', section: 'library', label: t('Folder rules'), description: t('Tell the scan what a folder holds when a channel mixes content: series, movies or ignore (extras, trailers). A rule covers every subfolder; the most specific path wins and / is the whole channel. Folders simply named Series, Películas, Cine, Movies… are recognised without a rule. Manual fixes are never undone by a rule.') },
+    {
+      id: 'libraryNameCleanup',
+      section: 'library',
+      label: t('Name cleanup'),
+      description: t('Parts of file and folder names to drop before looking for the title: web addresses, channel tags, qualities glued to the title… Tick the built-in rules you want and add your own regular expressions.'),
+      keywords: 'regex regular expression rename clean title newpct parenthesis brackets'
+    },
     { id: 'libraryScan', section: 'library', label: t('Library scan'), keywords: 'rescan identify' },
 
     // audiobooks

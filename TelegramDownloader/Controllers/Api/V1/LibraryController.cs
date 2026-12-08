@@ -342,6 +342,44 @@ namespace TelegramDownloader.Controllers.Api.V1
             return Accepted(ApiResult.Done("Library scan started"));
         }
 
+        /// <summary>Tries name cleanup rules on a file name.</summary>
+        /// <remarks>
+        /// Cleans <c>name</c> with the given rules (the saved ones when omitted)
+        /// and parses it as the scan would: which rules changed it, and the
+        /// title, year, season and episode the library will look for. Works
+        /// with the library disabled, so rules can be prepared first.
+        /// </remarks>
+        [HttpPost("name-cleanup/test")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryNameTestDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        public IActionResult TestNameCleanup([FromBody] LibraryNameTestRequest? request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Name)) return BadRequestResult("name is required");
+            if (request.Rules?.Count > NameCleaner.MaxRules) return BadRequestResult($"At most {NameCleaner.MaxRules} name cleanup rules");
+            var config = GeneralConfigStatic.config;
+            var presets = request.Presets ?? config.LibraryCleanupPresets;
+            var rules = request.Rules ?? config.LibraryCleanupRules ?? new List<LibraryCleanupRule>();
+            var cleaner = NameCleaner.Create(presets, rules);
+
+            var dto = new ApiLibraryNameTestDto();
+            for (var i = 0; i < rules.Count; i++)
+                if (rules[i] is { Enabled: true } rule && NameCleaner.Validate(rule) is string error)
+                    dto.Errors.Add(new ApiLibraryNameStepDto { Rule = $"custom:{i + 1}", Result = error });
+
+            var trace = cleaner.Run(MediaNameParser.StripExtension(request.Name));
+            dto.Cleaned = trace.Result;
+            dto.Steps = trace.Changes.Select(c => new ApiLibraryNameStepDto { Rule = c.Rule, Result = c.Result }).ToList();
+            var parsed = MediaNameParser.Parse(request.Name, request.FolderPath, null, null, cleaner);
+            dto.Title = parsed.Title;
+            dto.Year = parsed.Year;
+            dto.IsSeries = parsed.IsSeries;
+            dto.Season = parsed.Season;
+            dto.Episode = parsed.Episode;
+            dto.EpisodeEnd = parsed.EpisodeEnd;
+            dto.Source = parsed.Source;
+            return OkResult(dto);
+        }
+
         /// <summary>State of the current or last scan. Persisted, so it survives restarts.</summary>
         [HttpGet("scan")]
         [ProducesResponseType(typeof(ApiResult<ApiLibraryScanStateDto>), StatusCodes.Status200OK)]

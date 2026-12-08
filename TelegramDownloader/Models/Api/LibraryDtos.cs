@@ -682,6 +682,44 @@ namespace TelegramDownloader.Models.Api
 
     // ----- request bodies -----
 
+    /// <summary>A name to clean and parse with some name cleanup settings, for trying them before saving.</summary>
+    public class LibraryNameTestRequest
+    {
+        /// <summary>File name, extension included (<c>Atlantis1M1080.www.newpct.com.mkv</c>).</summary>
+        public string Name { get; set; } = string.Empty;
+        /// <summary>Folder of the file in the channel index (<c>/Peliculas/</c>), optional.</summary>
+        public string? FolderPath { get; set; }
+        /// <summary>Built-in rules turned on. Omit for the saved ones.</summary>
+        public List<string>? Presets { get; set; }
+        /// <summary>The user's own rules. Omit for the saved ones.</summary>
+        public List<LibraryCleanupRule>? Rules { get; set; }
+    }
+
+    /// <summary>What the library reads from a name: each rule that changed it, and the title it will look for.</summary>
+    public class ApiLibraryNameTestDto
+    {
+        /// <summary>The file name after every rule (without the extension).</summary>
+        public string Cleaned { get; set; } = string.Empty;
+        /// <summary>Rules that changed the name, in order: <c>addresses</c> (always), a built-in id, or <c>custom:N</c> (1-based).</summary>
+        public List<ApiLibraryNameStepDto> Steps { get; set; } = new();
+        /// <summary>User rules that cannot be used: <c>custom:N</c> and why.</summary>
+        public List<ApiLibraryNameStepDto> Errors { get; set; } = new();
+        public string Title { get; set; } = string.Empty;
+        public int? Year { get; set; }
+        public bool IsSeries { get; set; }
+        public int? Season { get; set; }
+        public int? Episode { get; set; }
+        public int? EpisodeEnd { get; set; }
+        /// <summary>Where the title came from: <c>file</c> or <c>folder</c>.</summary>
+        public string Source { get; set; } = "file";
+    }
+
+    public class ApiLibraryNameStepDto
+    {
+        public string Rule { get; set; } = string.Empty;
+        public string Result { get; set; } = string.Empty;
+    }
+
     public class LibraryScanRequest
     {
         /// <summary>Scan only this channel. Omit for every channel with an index.</summary>

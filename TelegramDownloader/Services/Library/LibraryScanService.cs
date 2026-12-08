@@ -428,6 +428,7 @@ namespace TelegramDownloader.Services.Library
             }
 
             var config = GeneralConfigStatic.config;
+            var cleaner = NameCleaner.For(config);
             var ignored = new List<LibraryFile>();
             var pins = new Dictionary<LibraryFolderRule, PinnedTitle>();
             foreach (var doc in docs)
@@ -437,22 +438,24 @@ namespace TelegramDownloader.Services.Library
                 existing.TryGetValue(doc.Id, out var old);
                 var rule = LibraryFolderRules.ResolveRule(config, chId, doc.FilterPath);
                 var hint = rule?.Kind ?? LibraryFolderRules.HintFromPath(doc.FilterPath);
-                if (old != null && !ShouldRescan(old, force, hint, rule?.TitleKey)) continue;
+                var notVideo = LibraryRuleKind.IsNotVideoLibrary(hint);
+                var parsed = MediaNameParser.Parse(doc.Name, doc.FilterPath, null, notVideo ? null : hint, cleaner);
+                if (old != null && !ShouldRescan(old, force, hint, rule?.TitleKey) && !NameChanged(old, parsed)) continue;
 
                 PinnedTitle? pin = null;
                 if (rule?.TitleKey is string title && !pins.TryGetValue(rule, out pin))
                     pins[rule] = pin = new PinnedTitle(rule, title, IsContinuous(config, rule, chId, docs));
 
-                if (LibraryRuleKind.IsNotVideoLibrary(hint))
+                if (notVideo)
                 {
                     // Folder rule: not library material (extras, trailers, audiobooks...)
-                    var file = NewFile(chId, doc, old, MediaNameParser.Parse(doc.Name, doc.FilterPath), null, hint, null);
+                    var file = NewFile(chId, doc, old, parsed, null, hint, null);
                     file.Status = LibraryFileStatus.Ignored;
                     ignored.Add(file);
                     if (old?.ItemId != null) run.Touch(old.ItemId);
                     continue;
                 }
-                entries.Add(new ScanEntry(chId, doc, MediaNameParser.Parse(doc.Name, doc.FilterPath, null, hint), old, hint, pin));
+                entries.Add(new ScanEntry(chId, doc, parsed, old, hint, pin));
             }
             if (ignored.Count > 0)
                 await _lib.UpsertFiles(ignored);
@@ -582,6 +585,24 @@ namespace TelegramDownloader.Services.Library
             // Unmatched files get another chance every scan (a new provider or a
             // cache refresh may know them now); matched ones are left alone.
             return old.Status == LibraryFileStatus.Unmatched;
+        }
+
+        /// <summary>
+        /// Whether the name now reads differently than when the file was identified,
+        /// because the name cleanup rules (or the parser) changed: it is looked up
+        /// again. Manual identifications, ignored files and folders assigned to a
+        /// series (their title comes from the rule) stay as they are.
+        /// </summary>
+        public static bool NameChanged(LibraryFile old, ParsedName parsed)
+        {
+            if (old.Locked || old.Status == LibraryFileStatus.Ignored || old.RuleTitle != null || old.Parsed?.Source == "rule") return false;
+            var before = old.Parsed ?? new ParsedName();
+            return MediaNameParser.NormalizeForMatch(before.Title) != MediaNameParser.NormalizeForMatch(parsed.Title)
+                || before.Year != parsed.Year
+                || before.IsSeries != parsed.IsSeries
+                || before.Season != parsed.Season
+                || before.Episode != parsed.Episode
+                || before.EpisodeEnd != parsed.EpisodeEnd;
         }
 
         private static LibraryFile NewFile(long channelId, BsonFileManagerModel doc, LibraryFile? old, ParsedName parsed, string? kind, string? hint, string? title) => new()

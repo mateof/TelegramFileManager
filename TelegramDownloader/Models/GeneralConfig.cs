@@ -320,6 +320,10 @@ namespace TelegramDownloader.Models
         public List<LibraryProviderConfig> LibraryProviders { get; set; } = new List<LibraryProviderConfig>();
         /// <summary>What a channel folder holds (movies, series, nothing). Longest matching path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new List<LibraryFolderRule>();
+        /// <summary>Built-in name cleanup rules turned on (<see cref="Services.Library.NameCleaner.Presets"/>). Null: the default ones.</summary>
+        public List<string>? LibraryCleanupPresets { get; set; }
+        /// <summary>The user's own name cleanup rules, applied in order after the built-in ones.</summary>
+        public List<LibraryCleanupRule> LibraryCleanupRules { get; set; } = new List<LibraryCleanupRule>();
 
         // Audiobooks (identified from the audio files of the same channels as the library)
         /// <summary>Master switch of the audiobooks. Off: no scans, the catalogue endpoints answer 503.</summary>
@@ -358,6 +362,23 @@ namespace TelegramDownloader.Models
         public string? TitleKey => Kind == Library.LibraryKind.Series && !string.IsNullOrWhiteSpace(Provider) && !string.IsNullOrWhiteSpace(ProviderId)
             ? $"{Provider.ToLowerInvariant()}:{ProviderId}"
             : null;
+    }
+
+    /// <summary>
+    /// A regular expression the library applies to file and folder names
+    /// before looking for the title: <c>remove</c> replaces what matches,
+    /// <c>cut</c> drops it and everything after it (keeping the year and the
+    /// episode number).
+    /// </summary>
+    [BsonIgnoreExtraElements]
+    public class LibraryCleanupRule
+    {
+        public string Pattern { get; set; } = string.Empty;
+        /// <summary><c>remove</c> or <c>cut</c>.</summary>
+        public string Mode { get; set; } = "remove";
+        /// <summary>What <c>remove</c> puts instead of the match; empty deletes it.</summary>
+        public string? Replacement { get; set; }
+        public bool Enabled { get; set; } = true;
     }
 
     /// <summary>One metadata provider of the media library (tmdb, omdb...).</summary>

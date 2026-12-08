@@ -88,3 +88,44 @@ describe('scan of folder rules', { timeout: 30_000 }, () => {
     for (const button of screen.getAllByRole('button', { name: 'Scan this folder' })) expect(button).toBeDisabled();
   });
 });
+
+describe('name cleanup', { timeout: 30_000 }, () => {
+  const result = { cleaned: 'Atlantis1', steps: [{ rule: 'addresses', result: 'Atlantis1M1080' }, { rule: 'glued-quality', result: 'Atlantis1' }], errors: [], title: 'Atlantis1', isSeries: false, source: 'file' };
+
+  it('tries the name with the rules being edited and shows what it looks for', async () => {
+    const test = vi.spyOn(api.library, 'testNameCleanup').mockResolvedValue(result);
+    await show();
+    expect(await screen.findByText('Cut at a quality glued to the title:')).toBeInTheDocument();
+    expect(screen.getByText('Web addresses (always):')).toBeInTheDocument();
+    expect(test).toHaveBeenCalledWith(
+      { name: 'Atlantis1M1080.www.newpct.com.mkv', folderPath: null, presets: ['websites', 'channel-prefix', 'mentions', 'glued-quality', 'brackets'], rules: [] },
+      expect.anything()
+    );
+  });
+
+  it('saves the built-in rules and the own ones', async () => {
+    vi.spyOn(api.library, 'testNameCleanup').mockResolvedValue(result);
+    const user = await show();
+    await user.click(screen.getByRole('checkbox', { name: /Cut from the first parenthesis/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Remove mentions and hashtags/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Add rule' }).at(-1)!);
+    await user.type(screen.getByRole('textbox', { name: 'Pattern of rule 1' }), 'M\\d{{3,4}.*');
+    await user.click(screen.getAllByRole('button', { name: 'Save & scan' })[0]!);
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          libraryCleanupPresets: ['websites', 'channel-prefix', 'cut-parenthesis', 'glued-quality', 'brackets'],
+          libraryCleanupRules: [{ pattern: 'M\\d{3,4}.*', mode: 'remove', replacement: '', enabled: true }]
+        })
+      )
+    );
+    await waitFor(() => expect(scan).toHaveBeenCalledWith({ force: false }));
+  });
+
+  it('does not save a rule without a pattern', async () => {
+    vi.spyOn(api.library, 'testNameCleanup').mockResolvedValue(result);
+    const user = await show();
+    await user.click(screen.getAllByRole('button', { name: 'Add rule' }).at(-1)!);
+    expect(await screen.findByText('Every rule needs a regular expression')).toBeInTheDocument();
+  });
+});

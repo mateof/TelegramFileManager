@@ -32,6 +32,29 @@ export interface LibraryFolderRule {
   year?: number | null;
 }
 
+/** Built-in name cleanup rules of the library, in the order the server applies them. */
+export type LibraryCleanupPreset =
+  | 'websites'
+  | 'channel-prefix'
+  | 'mentions'
+  | 'leading-number'
+  | 'cut-parenthesis'
+  | 'cut-bracket'
+  | 'cut-dash'
+  | 'glued-quality'
+  | 'parentheses'
+  | 'brackets';
+
+/** A regular expression the library applies to names before looking for the title (mirrors `Models.LibraryCleanupRule`). */
+export interface LibraryCleanupRule {
+  pattern: string;
+  /** `remove` replaces what matches; `cut` drops it and everything after it, keeping the year and the episode. */
+  mode: 'remove' | 'cut';
+  /** What `remove` puts instead of the match; empty deletes it. */
+  replacement?: string | null;
+  enabled: boolean;
+}
+
 /** Application configuration exposed for reading and updating. */
 export interface AppConfigDto {
   shouldNotify: boolean;
@@ -101,6 +124,10 @@ export interface AppConfigDto {
   libraryProviders: ApiLibraryProviderDto[];
   /** What each channel folder holds: `movie`, `series`, `audiobook` or `ignore`. Longest path wins. */
   libraryFolderRules: LibraryFolderRule[];
+  /** Built-in name cleanup rules turned on. */
+  libraryCleanupPresets: (LibraryCleanupPreset | (string & {}))[];
+  /** The user's own name cleanup rules, applied in order after the built-in ones. */
+  libraryCleanupRules: LibraryCleanupRule[];
   audiobooksEnabled?: boolean;
   audiobookAutoScan?: boolean;
   /** ISO 639-1 language of the books looked for (`es`). */
@@ -169,6 +196,10 @@ export interface UpdateConfigRequest {
   libraryProviders?: LibraryProviderConfigDto[] | null;
   /** Replaces the whole list of folder rules (`channelId`, `path`, `kind`). */
   libraryFolderRules?: LibraryFolderRule[] | null;
+  /** Replaces the built-in name cleanup rules turned on. */
+  libraryCleanupPresets?: string[] | null;
+  /** Replaces the user's own name cleanup rules. An invalid regular expression answers 400. */
+  libraryCleanupRules?: LibraryCleanupRule[] | null;
   audiobooksEnabled?: boolean | null;
   audiobookAutoScan?: boolean | null;
   audiobookLanguage?: string | null;

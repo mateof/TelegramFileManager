@@ -1,7 +1,7 @@
 // Media library (movies and series): /api/v1/library (mirrors Models/Api/LibraryDtos.cs and the
 // string constants of Models/Library/LibraryModels.cs)
 import type { PagedQuery } from '../http';
-import type { LibraryFolderRule, LibraryFolderRuleKind } from './config';
+import type { LibraryCleanupRule, LibraryFolderRule, LibraryFolderRuleKind } from './config';
 import type { ApiFileDto } from './files';
 
 /** Kind of a library item. */
@@ -432,6 +432,36 @@ export interface ApiLibraryFileFacetsDto {
 // ----- request bodies -----
 
 /** Body of `POST /api/v1/library/scan`. */
+/** Body of POST /api/v1/library/name-cleanup/test. Omitted rules are the saved ones. */
+export interface LibraryNameTestRequest {
+  /** File name, extension included. */
+  name: string;
+  folderPath?: string | null;
+  presets?: string[];
+  rules?: LibraryCleanupRule[];
+}
+
+export interface ApiLibraryNameStepDto {
+  /** `addresses` (always), a built-in rule id or `custom:N` (1-based). */
+  rule: string;
+  result: string;
+}
+
+/** What the library reads from a name after the cleanup rules. */
+export interface ApiLibraryNameTestDto {
+  cleaned: string;
+  steps: ApiLibraryNameStepDto[];
+  /** User rules that cannot be used (`custom:N`) and why. */
+  errors: ApiLibraryNameStepDto[];
+  title: string;
+  year?: number | null;
+  isSeries: boolean;
+  season?: number | null;
+  episode?: number | null;
+  episodeEnd?: number | null;
+  source: string;
+}
+
 export interface LibraryScanRequest {
   /** Scan only this channel. Omit for every channel with an index. */
   channelId?: string | null;
