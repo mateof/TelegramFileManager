@@ -61,7 +61,8 @@ namespace TelegramDownloader.Services
 
         public async Task InsertAsync(IReadOnlyList<TelegramChatDocuments> batch)
         {
-            _rootFolder ??= await _db.getRootFolder(_channelId);
+            // A channel whose index was never opened (or was imported) may have no root yet.
+            _rootFolder ??= await _db.EnsureRootFolder(_channelId);
             List<BsonFileManagerModel> models = batch.Select(tcd => ChannelRefreshPlanner.ToRootFileEntry(tcd, _rootFolder.Id)).ToList();
             await _db.createEntries(_channelId, models);
         }
