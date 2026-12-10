@@ -229,6 +229,10 @@ namespace TelegramDownloader.Models.Api
         public string? Certification { get; set; }
         /// <summary>Country of <see cref="Certification"/> (ISO 3166-1).</summary>
         public string? CertificationCountry { get; set; }
+        /// <summary>Minimum age used for users with an age limit (null: unknown, they do not see it).</summary>
+        public int? Age { get; set; }
+        /// <summary>The age set by hand by the administrator, if any.</summary>
+        public int? AgeOverride { get; set; }
         /// <summary>Series: aired seasons with no file at all.</summary>
         public List<ApiLibraryMissingSeasonDto> MissingSeasons { get; set; } = new();
         /// <summary>Series: aired episodes without a file (those of <see cref="MissingSeasons"/> included).</summary>
@@ -248,6 +252,8 @@ namespace TelegramDownloader.Models.Api
             if (item.Collection != null)
                 dto.Collection = ApiLibraryCollectionRefDto.From(item.Collection, baseUrl);
             (dto.Certification, dto.CertificationCountry) = LibraryCertifications.Pick(item.Certifications, GeneralConfigStatic.config?.LibraryLanguage);
+            dto.Age = TelegramDownloader.Services.Library.LibraryAgeRating.AgeOf(item);
+            dto.AgeOverride = item.AgeOverride;
             return dto;
         }
     }
@@ -784,6 +790,13 @@ namespace TelegramDownloader.Models.Api
         public long DurationMs { get; set; }
         /// <summary>Force the watched flag (e.g. the player reached the end).</summary>
         public bool? Completed { get; set; }
+    }
+
+    /// <summary>Body of <c>PUT /api/v1/library/items/{id}/age</c>.</summary>
+    public class LibraryItemAgeRequest
+    {
+        /// <summary>Minimum age (0-21); null: the one of the ratings.</summary>
+        public int? Age { get; set; }
     }
 
     public class LibraryItemWatchedRequest

@@ -242,7 +242,14 @@ const library: Record<string, string> = {
   'Next episodes': 'Seguintes episodios',
   'Play {title} {code}': 'Reproducir {title} {code}',
   'Next episode in {seconds} s': 'Seguinte episodio en {seconds} s',
-  'Play now': 'Reproducir xa'
+  'Play now': 'Reproducir xa',
+  'Age saved': 'Idade gardada',
+  'All ages': 'Todos os públicos',
+  'Could not save the age': 'Non se puido gardar a idade',
+  'From the age rating': 'Segundo a cualificación por idade',
+  'Minimum age for users: {age}': 'Idade mínima para os usuarios: {age}',
+  'unknown': 'descoñecida',
+  '{age} and over': 'Maiores de {age}',
 };
 
 export default library;

@@ -88,6 +88,33 @@ namespace TelegramDownloader.Controllers.Api.V1
             return OkResult(ApiUserDto.From(_users.Get(id)!), "Password changed");
         }
 
+        /// <summary>
+        /// What the user may see: sections (<c>library</c>), the channels whose
+        /// files it may browse and play, and the highest age of the library.
+        /// Its apps and sessions get the change on their next request.
+        /// </summary>
+        /// <response code="400">An unknown section, or an age outside 0-21.</response>
+        [HttpPut("{id}/permissions")]
+        [ProducesResponseType(typeof(ApiResult<ApiUserDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SetPermissions(string id, [FromBody] ApiUserPermissionsDto request)
+        {
+            if (!IsAdmin()) return NotAdmin();
+            if (Find(id) == null) return NotFoundResult("User not found");
+            if (request == null) return BadRequestResult("Body required");
+            var unknown = (request.Sections ?? new()).FirstOrDefault(s => !UserSections.IsValid(s));
+            if (unknown != null) return BadRequestResult($"Unknown section '{unknown}'. Valid: {string.Join(", ", UserSections.All)}");
+            if (request.MaxAge is < 0 or > 21) return BadRequestResult("maxAge must be between 0 and 21, or null");
+            var permissions = new WebUserPermissions
+            {
+                Sections = (request.Sections ?? new()).Distinct().ToList(),
+                Channels = (request.Channels ?? new()).Distinct().ToList(),
+                MaxAge = request.MaxAge
+            };
+            var error = await _users.SetPermissionsAsync(id, permissions);
+            if (error != null) return BadRequestResult(error);
+            return OkResult(ApiUserDto.From(_users.Get(id)!), "Permissions saved");
+        }
+
         /// <summary>Signs an app of the user out.</summary>
         [HttpDelete("{id}/devices/{deviceId}")]
         [ProducesResponseType(typeof(ApiResult<ApiUserDto>), StatusCodes.Status200OK)]

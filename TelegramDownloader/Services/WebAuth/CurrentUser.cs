@@ -34,17 +34,4 @@ namespace TelegramDownloader.Services.WebAuth
         public static CurrentUser GetCurrentUser(this HttpContext? context) =>
             context != null && context.Items.TryGetValue(ItemKey, out var u) && u is CurrentUser user ? user : CurrentUser.Admin;
     }
-
-    /// <summary>
-    /// What a user who is not the administrator may reach. By default nothing:
-    /// only its own session (sign in and out, its password and its devices).
-    /// </summary>
-    public static class UserAccess
-    {
-        public static bool Allows(CurrentUser user, WebPathKind kind, string path, string method)
-        {
-            if (user.IsAdmin) return true;
-            return kind is WebPathKind.WebAuth or WebPathKind.Ping or WebPathKind.Public;
-        }
-    }
 }

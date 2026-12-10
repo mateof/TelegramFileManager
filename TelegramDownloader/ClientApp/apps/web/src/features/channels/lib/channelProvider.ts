@@ -14,6 +14,8 @@ export interface ChannelProviderOptions {
   rootName: string;
   /** Browse an imported shared collection (read only). */
   collectionId?: string;
+  /** Only browse and open (a user who is not the administrator). */
+  readOnly?: boolean;
 }
 
 /** Provider id of a channel (or of a collection), used to invalidate its listings. */
@@ -26,8 +28,8 @@ export function channelProviderId(channelId: string, collectionId?: string): str
  * provider. With `collectionId` it reads an imported shared collection and
  * is read only (mutations always act on the channel's own index).
  */
-export function createChannelProvider({ channelId, rootName, collectionId }: ChannelProviderOptions): FileSystemProvider {
-  const readOnly = !!collectionId;
+export function createChannelProvider({ channelId, rootName, collectionId, readOnly: browseOnly }: ChannelProviderOptions): FileSystemProvider {
+  const readOnly = !!collectionId || !!browseOnly;
   const capabilities: ProviderCapabilities = {
     rename: !readOnly,
     move: !readOnly,

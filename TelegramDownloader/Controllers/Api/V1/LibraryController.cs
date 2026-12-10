@@ -551,6 +551,20 @@ namespace TelegramDownloader.Controllers.Api.V1
             return await _library.UnassignFolderAsync(channelId, path) ? OkEmpty("Folder rule removed") : NotFoundResult("The folder has no rule");
         }
 
+        /// <summary>Sets the minimum age of a title by hand (it wins over the ratings of TMDB); <c>null</c> goes back to them.</summary>
+        /// <remarks>Users with an age limit only see titles whose age is known and within it.</remarks>
+        [HttpPut("items/{id}/age")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDetailDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SetItemAge(string id, [FromBody] LibraryItemAgeRequest request)
+        {
+            if (request?.Age is < 0 or > 21) return BadRequestResult("age must be between 0 and 21, or null");
+            var item = await _db.GetItem(id);
+            if (item == null) return NotFoundResult("Item not found");
+            item.AgeOverride = request?.Age;
+            await _db.UpsertItem(item);
+            return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Age saved");
+        }
+
         /// <summary>Downloads the metadata of an item again (new poster, new episodes...).</summary>
         [HttpPost("items/{id}/refresh")]
         [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDetailDto>), StatusCodes.Status200OK)]
@@ -594,6 +608,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> UpdateWatch(long channelId, string fileId, [FromBody] LibraryWatchUpdateRequest request)
         {
             if (request == null) return BadRequestResult("positionMs and durationMs are required");
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.UpdateWatchAsync(channelId, fileId, request);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state));
@@ -604,6 +619,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
         public async Task<IActionResult> DeleteWatch(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             await _library.DeleteWatchAsync(channelId, fileId);
             return OkEmpty("Progress removed");
         }
@@ -613,6 +629,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> MarkWatched(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.SetWatchedAsync(channelId, fileId, true);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state), "Marked as watched");
@@ -623,6 +640,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> MarkUnwatched(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.SetWatchedAsync(channelId, fileId, false);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state), "Marked as not watched");
@@ -634,7 +652,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> MarkItemWatched(string id, [FromBody] LibraryItemWatchedRequest? request)
         {
             var item = await _db.GetItem(id);
-            if (item == null) return NotFoundResult("Item not found");
+            if (item == null || !_library.CanSee(item)) return NotFoundResult("Item not found");
             await _library.SetItemWatchedAsync(item, request?.Season, true);
             return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Marked as watched");
         }
@@ -645,9 +663,17 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> MarkItemUnwatched(string id, [FromQuery] int? season = null)
         {
             var item = await _db.GetItem(id);
-            if (item == null) return NotFoundResult("Item not found");
+            if (item == null || !_library.CanSee(item)) return NotFoundResult("Item not found");
             await _library.SetItemWatchedAsync(item, season, false);
             return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Marked as not watched");
+        }
+
+        /// <summary>A user saves progress only for files it may play: those of its channels and of the titles it sees.</summary>
+        private async Task<bool> MayTouchFileAsync(long channelId, string fileId)
+        {
+            var user = HttpContext.GetCurrentUser();
+            if (user.IsAdmin || user.Permissions.Channels.Contains(channelId)) return true;
+            return await _library.CanSeeFileAsync(channelId, fileId);
         }
 
         /// <summary>Files watched to the end, most recent first.</summary>

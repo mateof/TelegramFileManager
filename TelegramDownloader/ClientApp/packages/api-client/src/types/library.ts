@@ -159,6 +159,10 @@ export interface ApiLibraryItemDetailDto extends ApiLibraryItemDto {
   /** Age rating in the country of the library language (else the US one). */
   certification?: string | null;
   certificationCountry?: string | null;
+  /** Minimum age used for users with an age limit (null: unknown, they do not see it). */
+  age?: number | null;
+  /** The age set by hand by the administrator. */
+  ageOverride?: number | null;
   /** Series: aired seasons with no file at all. */
   missingSeasons?: ApiLibraryMissingSeasonDto[];
   /** Series: aired episodes without a file. */

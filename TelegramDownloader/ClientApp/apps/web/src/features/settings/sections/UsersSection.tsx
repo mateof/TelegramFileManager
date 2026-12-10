@@ -1,11 +1,12 @@
 import type { ApiUserDto } from '@tfm/api-client';
-import { Badge, Button, confirm, Dialog, DialogContent, EmptyState, Field, Input, Skeleton, Switch, toast } from '@tfm/ui';
+import { Avatar, Badge, Button, Checkbox, confirm, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, LogOut, Smartphone, Trash2, User, UserPlus, Users } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Clapperboard, KeyRound, LogOut, Search, ShieldCheck, Smartphone, Trash2, User, UserPlus, Users } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
+import { useChannels } from '@/shell/useChannels';
 import { SettingsGroup } from '../components/SettingRow';
 import { MIN_WEB_PASSWORD } from '../model/configForm';
 
@@ -86,9 +87,123 @@ function PasswordDialog({ user, onClose }: { user: ApiUserDto; onClose: () => vo
   );
 }
 
+const AGES = ['none', '0', '7', '12', '16', '18'] as const;
+
+/** One-line summary of what a user may see. */
+function permissionsSummary(user: ApiUserDto): string {
+  const p = user.permissions;
+  const parts: string[] = [];
+  if (p.sections.includes('library'))
+    parts.push(p.maxAge == null ? t('Library') : p.maxAge === 0 ? t('Library (all ages)') : t('Library (up to {age})', { age: p.maxAge }));
+  if (p.channels.length > 0) parts.push(t('{count} channels', { count: p.channels.length }));
+  return parts.length ? parts.join(' · ') : t('No access');
+}
+
+function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () => void }) {
+  const qc = useQueryClient();
+  const channels = useChannels();
+  const [library, setLibrary] = useState(user.permissions.sections.includes('library'));
+  const [maxAge, setMaxAge] = useState<string>(user.permissions.maxAge == null ? 'none' : String(user.permissions.maxAge));
+  const [selected, setSelected] = useState<Set<number>>(() => new Set(user.permissions.channels));
+  const [filter, setFilter] = useState('');
+  const list = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return (channels.data ?? []).filter((c) => !q || c.name.toLowerCase().includes(q));
+  }, [channels.data, filter]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      api.users.setPermissions(user.id, {
+        sections: library ? ['library'] : [],
+        channels: [...selected],
+        maxAge: maxAge === 'none' ? null : Number(maxAge)
+      }),
+    onSuccess: () => {
+      toast.success(t('Permissions saved'));
+      void qc.invalidateQueries({ queryKey: usersKey });
+      onClose();
+    }
+  });
+  const toggle = (id: number, on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        size="lg"
+        title={t('What {name} may see', { name: user.name })}
+        description={t('Nothing is open by default. Its apps and browsers get the change on their next request.')}
+        footer={
+          <Button loading={save.isPending} onClick={() => save.mutate()}>
+            {t('Save')}
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3 rounded-xl border border-border p-4">
+            <div className="flex items-center gap-3">
+              <Clapperboard className="size-5 text-fg-muted" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t('Movies and series')}</p>
+                <p className="text-xs text-fg-muted">{t('The library, its own progress, and playing the files of its titles (whatever their channel).')}</p>
+              </div>
+              <Switch checked={library} onCheckedChange={setLibrary} aria-label={t('Movies and series')} />
+            </div>
+            {library && (
+              <Field label={t('Highest age')} hint={t('Titles whose age rating is not known are not shown when there is a limit. You can set it by hand in each title.')}>
+                {({ id }) => (
+                  <Select
+                    id={id}
+                    value={maxAge}
+                    onValueChange={setMaxAge}
+                    options={AGES.map((a) => ({
+                      value: a,
+                      label: a === 'none' ? t('No limit') : a === '0' ? t('All ages only') : t('Up to {age}', { age: a })
+                    }))}
+                    className="w-56"
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">
+              {t('Channels')} <span className="text-fg-muted">({selected.size})</span>
+            </p>
+            <p className="text-xs text-fg-muted">{t('It may browse and play the files of these channels, without changing anything.')}</p>
+            <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Filter channels')} aria-label={t('Filter channels')} leading={<Search />} />
+            <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
+              {channels.isPending ? (
+                <div className="p-3">
+                  <Skeleton className="h-8" />
+                </div>
+              ) : (
+                list.map((c) => (
+                  <label key={c.id} className="flex cursor-pointer items-center gap-3 border-t border-border px-3 py-2 first:border-t-0 hover:bg-surface-2">
+                    <Checkbox checked={selected.has(c.id)} onCheckedChange={(v) => toggle(c.id, v === true)} aria-label={c.name} />
+                    <Avatar src={c.imageUrl} name={c.name} size="xs" square className="rounded-md" />
+                    <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+          {save.isError && <p className="text-sm text-danger">{errorMessage(save.error)}</p>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function UserCard({ user }: { user: ApiUserDto }) {
   const qc = useQueryClient();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: usersKey });
   const onError = (e: unknown) => toast.error(errorMessage(e));
 
@@ -124,7 +239,8 @@ function UserCard({ user }: { user: ApiUserDto }) {
             <span className="truncate font-medium">{user.name}</span>
             {user.disabled && <Badge tone="warning">{t('Disabled')}</Badge>}
           </div>
-          <p className="text-xs text-fg-muted">{t('Last sign-in: {date}', { date: when(user.lastLoginUtc) })}</p>
+          <p className="text-xs text-fg-muted">{permissionsSummary(user)}</p>
+          <p className="text-xs text-fg-subtle">{t('Last sign-in: {date}', { date: when(user.lastLoginUtc) })}</p>
         </div>
         <Switch
           checked={!user.disabled}
@@ -132,6 +248,9 @@ function UserCard({ user }: { user: ApiUserDto }) {
           disabled={toggle.isPending}
           aria-label={t('Enabled {name}', { name: user.name })}
         />
+        <Button variant="secondary" size="sm" icon={<ShieldCheck />} onClick={() => setPermissionsOpen(true)}>
+          {t('Permissions')}
+        </Button>
         <Button variant="secondary" size="sm" icon={<KeyRound />} onClick={() => setPasswordOpen(true)}>
           {t('Password')}
         </Button>
@@ -152,6 +271,7 @@ function UserCard({ user }: { user: ApiUserDto }) {
         </ul>
       )}
       {passwordOpen && <PasswordDialog user={user} onClose={() => setPasswordOpen(false)} />}
+      {permissionsOpen && <PermissionsDialog user={user} onClose={() => setPermissionsOpen(false)} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { Avatar, CommandPalette, Kbd, useAppearance, type CommandGroup } from '@
 import { FolderTree, LayoutGrid, PanelLeft, Search, SunMoon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useMe } from '@/auth/useMe';
 import { t } from '@/i18n';
 import { useUi } from '@/stores/ui';
 import { useCommandRegistry } from './commands';
@@ -16,6 +17,7 @@ export default function CommandPaletteContent() {
   const toggleLight = useAppearance((s) => s.toggleLight);
   const navigate = useNavigate();
   const channels = useChannels();
+  const me = useMe();
   const extra = useCommandRegistry((s) => s.groups);
   const [search, setSearch] = useState('');
 
@@ -24,8 +26,10 @@ export default function CommandPaletteContent() {
       id: 'pages',
       heading: t('Pages'),
       items: [
-        { id: 'channels', label: t('Channels'), icon: <FolderTree />, onSelect: () => navigate('/channels') },
-        ...navSections().flatMap((s) =>
+        ...(me.isAdmin || me.channels.length > 0
+          ? [{ id: 'channels', label: t('Channels'), icon: <FolderTree />, onSelect: () => navigate('/channels') }]
+          : []),
+        ...navSections(me).flatMap((s) =>
           s.items.map((item) => {
             const Icon = item.icon;
             return { id: item.id, label: item.label, keywords: item.keywords, icon: <Icon />, onSelect: () => navigate(item.to) };
@@ -66,7 +70,7 @@ export default function CommandPaletteContent() {
       ]
     };
     return [actions, pages, ...Object.values(extra), channelGroup];
-  }, [channels.data, extra, navigate, search, toggleLight, toggleSidebar]);
+  }, [channels.data, extra, me, navigate, search, toggleLight, toggleSidebar]);
 
   return (
     <CommandPalette

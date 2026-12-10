@@ -4,6 +4,7 @@ import { useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'r
 import { NavLink } from 'react-router';
 import { t } from '@/i18n';
 import { useUi } from '@/stores/ui';
+import { homeOf, useMe } from '@/auth/useMe';
 import { ChannelList } from './ChannelList';
 import { Logo } from './Logo';
 import { navSections, type NavItem } from './nav';
@@ -130,7 +131,8 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
   const toggleSection = useUi((s) => s.toggleDrawerSection);
   const drawerChannelsExpanded = useUi((s) => s.drawerChannelsExpanded);
   const setDrawerChannelsExpanded = useUi((s) => s.setDrawerChannelsExpanded);
-  const sections = navSections();
+  const me = useMe();
+  const sections = navSections(me);
   // In the drawer the channel list can take the whole height (the pages stay one tap away)
   const channelsOnly = inDrawer && drawerChannelsExpanded;
   // Desktop: the user can drag the divider to give the channel list more room
@@ -143,7 +145,7 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
     <div ref={containerRef} className="flex h-full min-h-0 flex-col">
       <div className={cn('flex h-14 shrink-0 items-center gap-2 px-3', collapsed && 'justify-center px-0')}>
         {!collapsed && (
-          <NavLink to="/channels" onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <NavLink to={homeOf(me)} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Logo className="size-8" />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-sm font-semibold tracking-tight text-fg">Telegram File Manager</span>
@@ -203,12 +205,14 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
           )}
         </>
       )}
-      <ChannelList
-        collapsed={collapsed}
-        onNavigate={onNavigate}
-        expanded={channelsOnly}
-        onExpandedChange={inDrawer ? setDrawerChannelsExpanded : undefined}
-      />
+      {(me.isAdmin || me.channels.length > 0) && (
+        <ChannelList
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+          expanded={channelsOnly}
+          onExpandedChange={inDrawer ? setDrawerChannelsExpanded : undefined}
+        />
+      )}
     </div>
   );
 }
