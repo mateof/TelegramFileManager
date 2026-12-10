@@ -1,14 +1,18 @@
 import type { LibraryItemsSortBy, LibraryKind, LibraryWatchFilter } from '@tfm/api-client';
 import { Button, EmptyState, IconButton, Input, Select, Spinner } from '@tfm/ui';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Search, SearchX, TriangleAlert, Tv, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Save, Search, SearchX, Sparkles, TriangleAlert, Tv, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@tfm/ui';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { t } from '@/i18n';
-import { errorMessage } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { PageHeader } from '@/shell/PageHeader';
 import { PosterCard, PosterSkeleton } from '../components/Cards';
 import { LibraryDisabled, LibraryNav } from '../components/LibraryChrome';
 import { SurpriseDialog } from '../components/SurpriseDialog';
+import { NewListDialog } from '../components/ListControls';
+import { listFilterOf } from '../lists';
 import '../library.css';
 import { activeFilterCount, decades, formatRuntime, isLibraryDisabled, itemsFilters, parseBrowseFilters, RATING_STEPS, RUNTIME_STEPS } from '../libraryModel';
 import { useGenres, useItemsInfinite, useLibraryStats } from '../queries';
@@ -31,6 +35,20 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
   const genres = useGenres(apiKind);
   const [text, setText] = useState(filters.search);
   const [surprise, setSurprise] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Came from a smart list to change its filter: save it back there
+  const listId = params.get('list');
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const saveToList = useMutation({
+    mutationFn: () => api.library.updateList(listId!, { filter: listFilterOf(filters) }),
+    onSuccess: () => {
+      toast.success(t('Filter saved in the list'));
+      void qc.invalidateQueries({ queryKey: ['library'] });
+      void navigate(`/library/lists/${encodeURIComponent(listId!)}`);
+    },
+    onError: (error) => toast.error(t('Could not change the list'), { description: errorMessage(error) })
+  });
 
   const update = (patch: Record<string, string | null>) =>
     setParams(
@@ -97,9 +115,20 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
         icon={icon}
         description={items.isSuccess ? t('{count} titles', { count: total }) : undefined}
         actions={
-          <Button variant="secondary" icon={<Dices />} onClick={() => setSurprise(true)}>
-            {t('Surprise me')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {listId ? (
+              <Button icon={<Save />} loading={saveToList.isPending} onClick={() => saveToList.mutate()}>
+                {t('Save the filter in the list')}
+              </Button>
+            ) : (
+              <Button variant="secondary" icon={<Sparkles />} onClick={() => setSaving(true)}>
+                {t('Save as a smart list')}
+              </Button>
+            )}
+            <Button variant="secondary" icon={<Dices />} onClick={() => setSurprise(true)}>
+              {t('Surprise me')}
+            </Button>
+          </div>
         }
       />
 
@@ -179,6 +208,7 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
           </Button>
         )}
       </div>
+      <NewListDialog open={saving} onClose={() => setSaving(false)} filter={listFilterOf(filters)} />
       <SurpriseDialog
         open={surprise}
         onClose={() => setSurprise(false)}

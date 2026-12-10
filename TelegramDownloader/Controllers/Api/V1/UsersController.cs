@@ -137,6 +137,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             try
             {
                 await _library.DeleteWatchProfile(id);
+                await _library.DeleteListsOfProfile(id);
             }
             catch (Exception ex)
             {

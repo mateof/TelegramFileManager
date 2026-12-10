@@ -233,6 +233,10 @@ namespace TelegramDownloader.Models.Api
         public int? Age { get; set; }
         /// <summary>The age set by hand by the administrator, if any.</summary>
         public int? AgeOverride { get; set; }
+        /// <summary>The manual lists of the user that have it ("Mi lista" is <c>{user}:watchlist</c>).</summary>
+        public List<string> InLists { get; set; } = new();
+        /// <summary>It is in "Mi lista" of the user.</summary>
+        public bool InWatchlist { get; set; }
         /// <summary>Series: aired seasons with no file at all.</summary>
         public List<ApiLibraryMissingSeasonDto> MissingSeasons { get; set; } = new();
         /// <summary>Series: aired episodes without a file (those of <see cref="MissingSeasons"/> included).</summary>
@@ -790,6 +794,63 @@ namespace TelegramDownloader.Models.Api
         public long DurationMs { get; set; }
         /// <summary>Force the watched flag (e.g. the player reached the end).</summary>
         public bool? Completed { get; set; }
+    }
+
+    /// <summary>A list of the user ("Mi lista", its own, or a smart one).</summary>
+    public class ApiLibraryListDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        /// <summary><c>manual</c> or <c>smart</c>.</summary>
+        public string Kind { get; set; } = LibraryListKind.Manual;
+        /// <summary>"Mi lista": the user's watch later list (cannot be renamed nor deleted).</summary>
+        public bool IsWatchlist { get; set; }
+        /// <summary>Movies watched to the end leave the list.</summary>
+        public bool RemoveWatched { get; set; }
+        /// <summary>Smart lists: what a title must be.</summary>
+        public LibraryListFilter? Filter { get; set; }
+        /// <summary>Titles it has now (those the user may see).</summary>
+        public int Count { get; set; }
+        /// <summary>Posters of its first titles.</summary>
+        public List<string> Posters { get; set; } = new();
+        /// <summary>Only in <c>GET /lists/{id}</c>: its titles, in order.</summary>
+        public List<ApiLibraryItemDto>? Items { get; set; }
+        public DateTime UpdatedAt { get; set; }
+
+        public static ApiLibraryListDto From(LibraryList l) => new()
+        {
+            Id = l.Id,
+            Name = l.Name,
+            Kind = l.Kind,
+            IsWatchlist = l.IsWatchlist,
+            RemoveWatched = l.RemoveWatched,
+            Filter = l.Filter,
+            UpdatedAt = l.UpdatedAt
+        };
+    }
+
+    /// <summary>Body of <c>POST /api/v1/library/lists</c>.</summary>
+    public class LibraryListCreateRequest
+    {
+        public string? Name { get; set; }
+        /// <summary><c>manual</c> (default) or <c>smart</c>.</summary>
+        public string? Kind { get; set; }
+        public LibraryListFilter? Filter { get; set; }
+        public bool? RemoveWatched { get; set; }
+    }
+
+    /// <summary>Body of <c>PATCH /api/v1/library/lists/{id}</c>: only what is sent changes.</summary>
+    public class LibraryListUpdateRequest
+    {
+        public string? Name { get; set; }
+        public LibraryListFilter? Filter { get; set; }
+        public bool? RemoveWatched { get; set; }
+    }
+
+    /// <summary>Body of the reorder endpoints: the ids in the new order.</summary>
+    public class LibraryOrderRequest
+    {
+        public List<string> Ids { get; set; } = new();
     }
 
     /// <summary>Body of <c>PUT /api/v1/library/items/{id}/age</c>.</summary>

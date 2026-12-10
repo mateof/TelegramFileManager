@@ -11,6 +11,7 @@ import '../library.css';
 import { continueEntries, genreRows, isLibraryDisabled, pickFeatured } from '../libraryModel';
 import { playItem } from '../playback';
 import { useContinueWatching, useGenres, useItemsRow, useLibraryStats, useRecent, useUpNext } from '../queries';
+import { listName, useList, useLists } from '../lists';
 
 export default function LibraryPage() {
   const stats = useLibraryStats();
@@ -21,6 +22,9 @@ export default function LibraryPage() {
   const cont = useContinueWatching();
   const upNext = useUpNext(enabled);
   const genres = useGenres(undefined, enabled);
+  // The lists of the user with titles, "Mi lista" first (a few, the rest are in Lists)
+  const lists = useLists(enabled);
+  const shownLists = (lists.data ?? []).filter((l) => l.count > 0).slice(0, 5);
 
   useEffect(() => {
     document.title = `${t('Library')} · TFM`;
@@ -114,6 +118,9 @@ export default function LibraryPage() {
               ))}
             </Row>
           )}
+          {shownLists.map((l) => (
+            <ListRow key={l.id} id={l.isWatchlist ? 'watchlist' : l.id} title={listName(l)} />
+          ))}
           <ItemsRow title={t('Recently added')} items={recent.data} loading={recent.isPending} to="/library/all?sort=added" />
           <ItemsRow title={t('New movies')} items={recentMovies.data} loading={recentMovies.isPending} to="/library/movies?sort=added" />
           <ItemsRow title={t('New series')} items={recentSeries.data} loading={recentSeries.isPending} to="/library/series?sort=added" />
@@ -161,6 +168,11 @@ function ItemsRow({
         : (items ?? []).map((i) => <PosterCard key={i.id} item={i} className={ROW_POSTER} />)}
     </Row>
   );
+}
+
+function ListRow({ id, title }: { id: string; title: string }) {
+  const list = useList(id);
+  return <ItemsRow title={title} items={list.data?.items ?? undefined} loading={list.isPending} to={`/library/lists/${encodeURIComponent(id)}`} />;
 }
 
 function GenreRow({ genre }: { genre: ApiLibraryGenreDto }) {

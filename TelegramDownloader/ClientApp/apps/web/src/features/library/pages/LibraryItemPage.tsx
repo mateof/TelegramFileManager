@@ -42,6 +42,7 @@ import { PosterCard, RatingBadge, Row, ROW_POSTER, WatchProgress } from '../comp
 import { CastRow, CollectionCard, CrewLine, TrailerDialog } from '../components/Extras';
 import { trailersFor } from '../credits';
 import { IdentifyDialog, type IdentifyTarget } from '../components/IdentifyDialog';
+import { AddToListItems, NewListDialog, WatchlistButton } from '../components/ListControls';
 import { LibraryDisabled } from '../components/LibraryChrome';
 import { LibraryImage } from '../components/LibraryImage';
 import '../library.css';
@@ -167,6 +168,7 @@ function useItemMutations(item: ApiLibraryItemDetailDto) {
 function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIdentify: () => void }) {
   const { watched, refresh, age } = useItemMutations(item);
   const isAdmin = useMe().isAdmin;
+  const [newList, setNewList] = useState(false);
   const trailers = trailersFor(item);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const play = primaryFile(item);
@@ -258,6 +260,10 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
                 {item.watch.completed ? <CheckCheck /> : <Check />}
                 {item.watch.completed ? t('Watched') : t('Mark as watched')}
               </Button>
+              {item.inLists !== undefined && (
+                <WatchlistButton item={item} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25" />
+              )}
+              <NewListDialog open={newList} onClose={() => setNewList(false)} itemId={item.id} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconButton size="lg" variant="secondary" label={t('More actions')} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25">
@@ -294,6 +300,7 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
                       <CircleDashed /> {t('Mark as not watched')}
                     </DropdownMenuItem>
                   ) : null}
+                  {item.inLists !== undefined && <AddToListItems item={item} onNewList={() => setNewList(true)} />}
                   {(imdb || tmdb) && <DropdownMenuSeparator />}
                   {imdb && (
                     <DropdownMenuItem asChild>

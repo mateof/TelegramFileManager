@@ -514,3 +514,32 @@ and keyed by channel and file, so it survives rescans and re-identifications.
   "positionMs": 1250000, "durationMs": 2800000, "progress": 0.4464, "completed": false, "playCount": 0,
   "firstPlayedAt": "…", "lastPlayedAt": "…" }
 ```
+
+## Lists
+
+Every user has its own lists (capability `library.lists`): **Mi lista** (to
+watch later, made the first time it is asked for; its id is `watchlist` or
+`{user}:watchlist`), lists of its own and **smart lists** (a saved filter, always
+up to date). A list only shows the titles its user may see (age limit, hidden
+channels).
+
+```
+GET    /api/v1/library/lists                       -> its lists, Mi lista first, with count and posters
+GET    /api/v1/library/lists/{id}                  -> one list with its titles (items)
+POST   /api/v1/library/lists                       { "name": "Para el finde", "kind": "manual" }
+POST   /api/v1/library/lists                       { "name": "Pelis sin ver", "kind": "smart",
+                                                     "filter": { "kind": "movie", "watch": "unwatched", "genre": "Drama",
+                                                                 "minYear": 1990, "maxYear": 1999, "minRating": 7, "maxRuntime": 120,
+                                                                 "search": "", "sortBy": "rating", "sortDescending": true, "limit": 50 } }
+PATCH  /api/v1/library/lists/{id}                  { "name"?, "filter"?, "removeWatched"? }
+DELETE /api/v1/library/lists/{id}                  -> not Mi lista
+PUT    /api/v1/library/lists/{id}/items/{itemId}   -> add a title (manual lists, at the end)
+DELETE /api/v1/library/lists/{id}/items/{itemId}
+PUT    /api/v1/library/lists/{id}/order            { "ids": [itemId, ...] }
+PUT    /api/v1/library/lists/order                 { "ids": [listId, ...] }   (Mi lista stays first)
+```
+
+With `removeWatched` (on in Mi lista) a movie watched to the end leaves the
+list by itself; series stay until they are taken out. The item detail has
+`inWatchlist` and `inLists` (the manual lists that have it).
+

@@ -163,6 +163,10 @@ export interface ApiLibraryItemDetailDto extends ApiLibraryItemDto {
   age?: number | null;
   /** The age set by hand by the administrator. */
   ageOverride?: number | null;
+  /** The manual lists of the user that have it (`library.lists`). */
+  inLists?: string[];
+  /** It is in "Mi lista" of the user. */
+  inWatchlist?: boolean;
   /** Series: aired seasons with no file at all. */
   missingSeasons?: ApiLibraryMissingSeasonDto[];
   /** Series: aired episodes without a file. */
@@ -608,4 +612,55 @@ export interface LibraryProviderSearchQuery {
   imdbId?: string;
   /** Provider id; omit to search every enabled provider. */
   provider?: string;
+}
+
+// ----- lists (`library.lists`) -----
+
+/** `manual` (titles added by hand) or `smart` (a saved filter). */
+export type LibraryListKind = 'manual' | 'smart';
+
+/** What a title of a smart list must be. */
+export interface LibraryListFilter {
+  kind?: LibraryKind | null;
+  genre?: string | null;
+  search?: string | null;
+  minYear?: number | null;
+  maxYear?: number | null;
+  minRating?: number | null;
+  maxRuntime?: number | null;
+  watch?: LibraryWatchFilter | null;
+  sortBy?: LibraryItemsSortBy | null;
+  sortDescending?: boolean;
+  limit?: number | null;
+}
+
+/** A list of the user: "Mi lista" (`isWatchlist`), its own, or a smart one. */
+export interface ApiLibraryListDto {
+  id: string;
+  name: string;
+  kind: LibraryListKind;
+  isWatchlist: boolean;
+  /** Movies watched to the end leave the list. */
+  removeWatched: boolean;
+  filter?: LibraryListFilter | null;
+  /** Titles it has now. */
+  count: number;
+  /** Posters of its first titles. */
+  posters: string[];
+  /** Only in `GET /lists/{id}`. */
+  items?: ApiLibraryItemDto[] | null;
+  updatedAt: string;
+}
+
+export interface LibraryListCreateRequest {
+  name: string;
+  kind?: LibraryListKind;
+  filter?: LibraryListFilter;
+  removeWatched?: boolean;
+}
+
+export interface LibraryListUpdateRequest {
+  name?: string;
+  filter?: LibraryListFilter;
+  removeWatched?: boolean;
 }

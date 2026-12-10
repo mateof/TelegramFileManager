@@ -13,6 +13,7 @@ namespace TelegramDownloader.Data.db
         private const string WATCH = "watch";
         private const string SCAN = "scan";
         private const string CACHE = "provider_cache";
+        private const string LISTS = "lists";
 
         private readonly IDbService _db;
         private readonly ILogger<LibraryDbService> _logger;
@@ -32,6 +33,7 @@ namespace TelegramDownloader.Data.db
         private IMongoCollection<WatchState> Watch => Db.GetCollection<WatchState>(WATCH);
         private IMongoCollection<LibraryScanState> Scan => Db.GetCollection<LibraryScanState>(SCAN);
         private IMongoCollection<ProviderCacheEntry> Cache => Db.GetCollection<ProviderCacheEntry>(CACHE);
+        private IMongoCollection<LibraryList> Lists => Db.GetCollection<LibraryList>(LISTS);
 
         public async Task EnsureIndexes()
         {
@@ -63,6 +65,8 @@ namespace TelegramDownloader.Data.db
                     new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.FileId), new CreateIndexOptions { Name = "file" }),
                     new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.Profile), new CreateIndexOptions { Name = "profile" })
                 });
+                await Lists.Indexes.CreateOneAsync(new CreateIndexModel<LibraryList>(
+                    Builders<LibraryList>.IndexKeys.Ascending(x => x.Profile).Ascending(x => x.Order), new CreateIndexOptions { Name = "profile_order" }));
                 await Cache.Indexes.CreateOneAsync(new CreateIndexModel<ProviderCacheEntry>(
                     Builders<ProviderCacheEntry>.IndexKeys.Ascending(x => x.ExpiresAt),
                     new CreateIndexOptions { Name = "ttl", ExpireAfter = TimeSpan.Zero }));
@@ -355,6 +359,18 @@ namespace TelegramDownloader.Data.db
             var found = await Watch.Find(Builders<WatchState>.Filter.In(x => x.FileId, fileIds)).ToListAsync();
             return found.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList();
         }
+
+        public Task<List<LibraryList>> GetLists(string profile) =>
+            Lists.Find(x => x.Profile == profile).SortBy(x => x.Order).ThenBy(x => x.CreatedAt).ToListAsync();
+
+        public Task<LibraryList?> GetList(string id) => Lists.Find(x => x.Id == id).FirstOrDefaultAsync()!;
+
+        public Task UpsertList(LibraryList list) =>
+            Lists.ReplaceOneAsync(x => x.Id == list.Id, list, new ReplaceOptions { IsUpsert = true });
+
+        public Task DeleteList(string id) => Lists.DeleteOneAsync(x => x.Id == id);
+
+        public Task DeleteListsOfProfile(string profile) => Lists.DeleteManyAsync(x => x.Profile == profile);
 
         public Task DeleteWatchProfile(string profile) =>
             profile == "default" ? Task.CompletedTask : Watch.DeleteManyAsync(x => x.Profile == profile);
