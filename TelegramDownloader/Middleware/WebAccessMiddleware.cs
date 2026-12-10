@@ -82,7 +82,7 @@ namespace TelegramDownloader.Middleware
             return null;
         }
 
-        public static WebAccessRequest BuildRequest(HttpContext context, IWebAuthService auth)
+        public static WebAccessRequest BuildRequest(HttpContext context, IWebAuthService auth, IWebUserService? users = null)
         {
             var original = context.Items.TryGetValue(ConnectionInfoCaptureMiddleware.ItemKey, out var o) && o is OriginalConnectionInfo info
                 ? info
@@ -90,6 +90,7 @@ namespace TelegramDownloader.Middleware
                 : new OriginalConnectionInfo(context.Connection.RemoteIpAddress, true);
 
             var req = context.Request;
+            var provided = ProvidedApiKey(req);
             return new WebAccessRequest
             {
                 Path = (req.PathBase + req.Path).Value ?? "/",
@@ -100,7 +101,8 @@ namespace TelegramDownloader.Middleware
                 PasswordSet = auth.PasswordSet,
                 LanBypassEnabled = auth.LanBypassEnabled,
                 ConfiguredApiKey = ConfiguredApiKey(),
-                ProvidedApiKey = ProvidedApiKey(req),
+                ProvidedApiKey = provided,
+                UserKeyValid = users?.FindByToken(provided) != null,
                 CookieAuthenticated = WebAuthSession.IsSignedIn(context),
                 TcpRemoteAddress = original.RemoteAddress,
                 ProxyHeadersPresent = original.ProxyHeadersPresent,
@@ -110,15 +112,23 @@ namespace TelegramDownloader.Middleware
             };
         }
 
-        public async Task InvokeAsync(HttpContext context, IWebAuthService auth)
+        public async Task InvokeAsync(HttpContext context, IWebAuthService auth, IWebUserService users)
         {
-            var request = BuildRequest(context, auth);
+            var request = BuildRequest(context, auth, users);
             var decision = WebAccessPolicy.Evaluate(request);
             context.Items[DecisionItemKey] = decision;
             context.Items[RequestItemKey] = request;
 
             if (decision.Allowed)
             {
+                var user = ResolveUser(context, decision, request, users);
+                context.Items[CurrentUserHttpContextExtensions.ItemKey] = user;
+                if (!UserAccess.Allows(user, decision.Kind, request.Path, request.Method))
+                {
+                    _logger.LogInformation("User {User} may not reach {Method} {Path}", user.Name, request.Method, request.Path);
+                    await WriteError(context, StatusCodes.Status403Forbidden, ApiErrorCodes.Forbidden, "Not allowed for this user", null);
+                    return;
+                }
                 await _next(context);
                 return;
             }
@@ -150,6 +160,36 @@ namespace TelegramDownloader.Middleware
                     await WriteError(context, StatusCodes.Status401Unauthorized, ApiErrorCodes.Unauthorized, "Authentication required",
                         $"Sign in through /api/v1/web-auth/login, or provide your API key in the {ApiKeyHeader} header or the apiKey query parameter");
                     return;
+            }
+        }
+
+        /// <summary>
+        /// Who the request is. The server API key, the LAN bypass and the open
+        /// mode are the administrator; a user key or a user cookie, that user.
+        /// </summary>
+        public static CurrentUser ResolveUser(HttpContext context, WebAccessDecision decision, WebAccessRequest request, IWebUserService users)
+        {
+            switch (decision.Method)
+            {
+                case AccessMethod.ApiKey:
+                    if (WebAccessPolicy.ApiKeyMatches(request.ConfiguredApiKey, request.ProvidedApiKey))
+                        return CurrentUser.Admin;
+                    var found = users.FindByToken(request.ProvidedApiKey);
+                    // A user key that stopped working in between: nobody, never the administrator.
+                    return found == null ? CurrentUser.Nobody : CurrentUser.From(found.Value.User);
+                case AccessMethod.Cookie:
+                    var id = context.User?.FindFirst(WebAuthSession.UserClaim)?.Value;
+                    if (string.IsNullOrEmpty(id) || id == WebUser.AdminId) return CurrentUser.Admin;
+                    // The cookie was checked against the user when it was read; a user
+                    // deleted in between is nobody, never the administrator.
+                    var user = users.Get(id);
+                    return user == null || user.Disabled ? CurrentUser.Nobody : CurrentUser.From(user);
+                case AccessMethod.None:
+                    // Not authenticated (only the web-auth endpoints and the ping let it in).
+                    return CurrentUser.Nobody;
+                default:
+                    // The LAN bypass and the open mode (no web password).
+                    return CurrentUser.Admin;
             }
         }
 

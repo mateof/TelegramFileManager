@@ -14,6 +14,7 @@ import {
   Radio,
   ShieldCheck,
   Smartphone,
+  Users,
   type LucideIcon
 } from 'lucide-react';
 import { t } from '@/i18n';
@@ -34,6 +35,7 @@ export type SectionId =
   | 'channels'
   | 'tasks'
   | 'security'
+  | 'users'
   | 'apps'
   | 'webdav'
   | 'library'
@@ -62,6 +64,7 @@ export function sections(): SectionDef[] {
     { id: 'library', title: t('Media library'), description: t('Movies and series: providers, channels, folder rules and scans.'), icon: Clapperboard, group: 'server' },
     { id: 'audiobooks', title: t('Audiobooks'), description: t('Audiobooks in your channels: sources, language and scans.'), icon: BookAudio, group: 'server' },
     { id: 'security', title: t('Web security'), description: t('Password of the web interface, passkeys and the local network rule.'), icon: ShieldCheck, group: 'access' },
+    { id: 'users', title: t('Users'), description: t('People who sign in with their own password, progress and permissions.'), icon: Users, group: 'access' },
     { id: 'apps', title: t('Apps & API'), description: t('API key for TFM Player, Android and Android TV.'), icon: Smartphone, group: 'access' },
     { id: 'webdav', title: t('WebDAV'), description: t('Credentials of the native WebDAV share.'), icon: Network, group: 'access' },
     { id: 'appearance', title: t('Appearance'), description: t('Theme, accent colour, effects, density and language.'), icon: Palette, group: 'personal' },

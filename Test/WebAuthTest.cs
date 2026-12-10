@@ -749,7 +749,7 @@ namespace Test
             var next = false;
             await new ConnectionInfoCaptureMiddleware(_ => Task.CompletedTask).InvokeAsync(ctx);
             var mw = new WebAccessMiddleware(_ => { next = true; return Task.CompletedTask; }, NullLogger<WebAccessMiddleware>.Instance);
-            await mw.InvokeAsync(ctx, auth);
+            await mw.InvokeAsync(ctx, auth, new WebUserService(DispatchProxy.Create<IDbService, WebAuthServiceTest.FakeDb>(), NullLogger<WebUserService>.Instance));
             return (ctx, next);
         }
 

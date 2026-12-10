@@ -355,7 +355,7 @@ The web app shows the login page when `passwordSet && !authenticated && !lanBypa
 | Method | Path | Body | Needs | Errors |
 |---|---|---|---|---|
 | `POST` | `/api/v1/web-auth/setup` | `{ "password": "…" }` | no password set yet | `400 weak_password` (under 8 chars), `409 password_already_set` |
-| `POST` | `/api/v1/web-auth/login` | `{ "password": "…", "remember": true }` | — | `401 invalid_credentials`, `409 password_not_set`, `429 too_many_attempts` (+ `Retry-After` seconds) |
+| `POST` | `/api/v1/web-auth/login` | `{ "username": "…", "password": "…", "remember": true }` (no `username`: the administrator) | — | `401 invalid_credentials`, `409 password_not_set`, `429 too_many_attempts` (+ `Retry-After` seconds) |
 | `POST` | `/api/v1/web-auth/logout` | — | — | — |
 | `POST` | `/api/v1/web-auth/password` | `{ "currentPassword": "…", "newPassword": "…" }` | authenticated | `401 unauthorized` / `401 invalid_credentials`, `400 weak_password`, `409 password_not_set`, `429 too_many_attempts` |
 | `PUT` | `/api/v1/web-auth/settings` | `{ "lanBypassEnabled": true }` | authenticated | `401 unauthorized` |
@@ -375,6 +375,64 @@ HMAC-SHA512, random salt, 100 000 iterations) in the config database
 if MongoDB is unreachable at startup. **Forgot it?** Start the server once with
 the environment variable `TFM_RESET_WEB_PASSWORD=true`, then remove the
 variable and set a new password.
+
+### Users
+
+Besides the administrator (whoever gets in with the web password, a passkey,
+the server API key, the LAN bypass or, without a password, anyone), the server
+can have **users**: each one with its own name and password, its own progress
+in the library (it is also its profile) and the permissions the administrator
+gives it. **By default a user reaches nothing** but its own session: every
+other request answers `403 forbidden`. Users only exist while a web password is
+set (capability `users`).
+
+> The LAN bypass and the server API key are the administrator: do not enable
+> the bypass on a network where users who should be restricted are.
+
+The web app signs a user in with `POST /api/v1/web-auth/login`
+`{ "username": "ana", "password": "…", "remember": true }` (an empty
+`username`, or `admin`, is the administrator with the web password).
+
+**Apps** sign in once and get a key of their own, sent afterwards like the
+server API key (`X-Api-Key`, `?apiKey=`…):
+
+```
+POST /api/v1/web-auth/devices
+{ "username": "ana", "password": "…", "deviceName": "Fire TV del salón" }
+```
+
+```json
+{ "success": true, "data": {
+  "token": "tfmu_…",
+  "device": { "id": "…", "name": "Fire TV del salón", "createdUtc": "…", "lastUsedUtc": null, "current": false },
+  "user": { "id": "…", "name": "ana", "isAdmin": false, "permissions": { "sections": [], "channels": [], "maxAge": null } }
+} }
+```
+
+The key is shown only in that answer (the server keeps a hash). With the
+administrator's name and password the app is the administrator. A key that no
+longer works (revoked, user disabled or deleted) answers `401 unauthorized`
+("Invalid API key"), so the app can ask to sign in again. Errors:
+`401 invalid_credentials`, `409 password_not_set` (use the server API key),
+`429 too_many_attempts`.
+
+| Method | Path | Who | |
+|---|---|---|---|
+| `GET` | `/api/v1/web-auth/devices` | signed in | the apps signed in as the caller (`current`: the one making the request) |
+| `DELETE` | `/api/v1/web-auth/devices/{id}` | signed in | signs one of them out; `current` signs out the app making the request |
+| `POST` | `/api/v1/web-auth/password` | signed in | for a user, changes its own password (its other web sessions end, its apps stay) |
+| `GET` | `/api/v1/users` | administrator | the users |
+| `GET` | `/api/v1/users/{id}` | administrator | one user, with its devices and permissions |
+| `POST` | `/api/v1/users` | administrator | `{ "name", "password" }` creates one (`409 password_not_set` without a web password) |
+| `PATCH` | `/api/v1/users/{id}` | administrator | `{ "name"?, "disabled"? }` |
+| `PUT` | `/api/v1/users/{id}/password` | administrator | `{ "password" }`; its web sessions end |
+| `DELETE` | `/api/v1/users/{id}/devices/{deviceId}` | administrator | signs an app of the user out |
+| `DELETE` | `/api/v1/users/{id}` | administrator | deletes it, with its progress |
+
+`GET /api/v1/web-auth/status` has a `user` object (`id`, `name`, `isAdmin`,
+`permissions`; `null` when not authenticated). The administrator's id is
+`default`: the progress saved before there were users stays its own. The
+password, LAN and passkey endpoints are for the administrator only.
 
 ### Passkeys
 

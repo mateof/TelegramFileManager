@@ -118,14 +118,17 @@ namespace Test.Library
             return Task.FromResult((long)keys.Count);
         }
 
-        public Task<WatchState?> GetWatch(long channelId, string fileId) => Task.FromResult(Watch.GetValueOrDefault(LibraryFile.KeyOf(channelId, fileId)));
-        public Task<List<WatchState>> GetWatchMany(IEnumerable<string> keys) => Task.FromResult(keys.Select(k => Watch.GetValueOrDefault(k)).Where(w => w != null).ToList()!);
-        public Task<List<WatchState>> GetWatchByItem(string itemId) => Task.FromResult(Watch.Values.Where(w => w.ItemId == itemId).ToList());
-        public Task<List<WatchState>> GetWatchByItems(IEnumerable<string> itemIds) { var set = itemIds.ToHashSet(); return Task.FromResult(Watch.Values.Where(w => w.ItemId != null && set.Contains(w.ItemId)).ToList()); }
-        public Task<List<WatchState>> GetWatchInProgress() => Task.FromResult(Watch.Values.Where(w => w.InProgress).OrderByDescending(w => w.LastPlayedAt).ToList());
-        public Task<List<WatchState>> GetWatchCompleted() => Task.FromResult(Watch.Values.Where(w => w.Completed).OrderByDescending(w => w.LastPlayedAt).ToList());
+        private IEnumerable<WatchState> Of(string profile) => Watch.Values.Where(w => (w.Profile ?? "default") == profile);
+        public Task<WatchState?> GetWatch(string profile, long channelId, string fileId) => Task.FromResult(Watch.GetValueOrDefault(WatchState.IdOf(profile, channelId, fileId)));
+        public Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Of(profile).Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }
+        public Task<List<WatchState>> GetWatchByItem(string profile, string itemId) => Task.FromResult(Of(profile).Where(w => w.ItemId == itemId).ToList());
+        public Task<List<WatchState>> GetWatchByItems(string profile, IEnumerable<string> itemIds) { var set = itemIds.ToHashSet(); return Task.FromResult(Of(profile).Where(w => w.ItemId != null && set.Contains(w.ItemId)).ToList()); }
+        public Task<List<WatchState>> GetWatchInProgress(string profile) => Task.FromResult(Of(profile).Where(w => w.InProgress).OrderByDescending(w => w.LastPlayedAt).ToList());
+        public Task<List<WatchState>> GetWatchCompleted(string profile) => Task.FromResult(Of(profile).Where(w => w.Completed).OrderByDescending(w => w.LastPlayedAt).ToList());
         public Task UpsertWatch(WatchState state) { Watch[state.Id] = state; return Task.CompletedTask; }
-        public Task DeleteWatch(long channelId, string fileId) { Watch.TryRemove(LibraryFile.KeyOf(channelId, fileId), out _); return Task.CompletedTask; }
+        public Task DeleteWatch(string profile, long channelId, string fileId) { Watch.TryRemove(WatchState.IdOf(profile, channelId, fileId), out _); return Task.CompletedTask; }
+        public Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Watch.Values.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }
+        public Task DeleteWatchProfile(string profile) { foreach (var w in Of(profile).ToList()) Watch.TryRemove(w.Id, out _); return Task.CompletedTask; }
 
         public Task<LibraryScanState?> GetScanState() => Task.FromResult(ScanState);
         public Task SaveScanState(LibraryScanState state) { ScanState = state.Clone(); return Task.CompletedTask; }

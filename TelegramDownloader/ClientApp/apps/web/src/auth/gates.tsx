@@ -16,6 +16,7 @@ import { AuthShell, SplashScreen } from './AuthShell';
 const TelegramLogin = lazy(() => import('./TelegramLogin').then((m) => ({ default: m.TelegramLogin })));
 const WebLoginScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebLoginScreen })));
 const WebSetupScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebSetupScreen })));
+const UserHome = lazy(() => import('./UserHome').then((m) => ({ default: m.UserHome })));
 
 function ServerError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
@@ -75,6 +76,15 @@ export function WebAuthGate({ children }: { children?: ReactNode }) {
     return (
       <Suspense fallback={<SplashScreen />}>
         <WebLoginScreen passkeys={status.data.passkeysAvailable === true} />
+      </Suspense>
+    );
+  }
+  const user = status.data.user;
+  if (user && !user.isAdmin) {
+    // A user without permissions reaches nothing else on the server.
+    return (
+      <Suspense fallback={<SplashScreen />}>
+        <UserHome user={user} />
       </Suspense>
     );
   }

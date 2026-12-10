@@ -276,15 +276,22 @@ namespace TelegramDownloader.Models.Library
     public class WatchState
     {
         [BsonId]
-        public string Id { get; set; } = string.Empty;   // "{channelId}:{fileId}"
+        public string Id { get; set; } = string.Empty;   // see IdOf
         public long ChannelId { get; set; }
         public string FileId { get; set; } = string.Empty;
         public string? FileName { get; set; }
         public string? ItemId { get; set; }
         public int? Season { get; set; }
         public int? Episode { get; set; }
-        /// <summary>Reserved for per-user state; a single profile for now.</summary>
+        /// <summary>The user it belongs to (its id; <c>default</c> is the administrator).</summary>
         public string Profile { get; set; } = "default";
+
+        /// <summary>
+        /// "{channelId}:{fileId}" for the administrator (as before there were
+        /// users), "{profile}/{channelId}:{fileId}" for anyone else.
+        /// </summary>
+        public static string IdOf(string profile, long channelId, string fileId) =>
+            profile == "default" ? LibraryFile.KeyOf(channelId, fileId) : $"{profile}/{LibraryFile.KeyOf(channelId, fileId)}";
         public long PositionMs { get; set; }
         public long DurationMs { get; set; }
         public bool Completed { get; set; }

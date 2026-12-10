@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.WebAuth;
 using TelegramDownloader.Models.Library;
 using TelegramDownloader.Services.Library;
 
@@ -577,7 +578,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Watch(long channelId, string fileId)
         {
-            var state = await _db.GetWatch(channelId, fileId);
+            var state = await _db.GetWatch(HttpContext.GetCurrentUser().Profile, channelId, fileId);
             return OkResult(state == null ? null : ApiWatchStateDto.From(state));
         }
 

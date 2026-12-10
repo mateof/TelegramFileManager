@@ -18,8 +18,12 @@ namespace TelegramDownloader.Services.Library
         private readonly ILogger<LibraryService> _logger;
         private static readonly SemaphoreSlim _rulesLock = new(1, 1);
 
-        public LibraryService(ILibraryDbService lib, LibraryScanService scan, IMetadataProviderSource providers, IDbService config, ILogger<LibraryService> logger)
+        private readonly ILibraryProfile _profile;
+
+        public LibraryService(ILibraryDbService lib, LibraryScanService scan, IMetadataProviderSource providers, IDbService config, ILogger<LibraryService> logger,
+            ILibraryProfile? profile = null)
         {
+            _profile = profile ?? new FixedLibraryProfile();
             _config = config;
             _lib = lib;
             _scan = scan;
@@ -28,6 +32,9 @@ namespace TelegramDownloader.Services.Library
         }
 
         private static GeneralConfig Config => GeneralConfigStatic.config;
+
+        /// <summary>Whose progress: the user of the request.</summary>
+        private string Profile => _profile.Current;
 
         #region Catalogue
 
@@ -76,7 +83,7 @@ namespace TelegramDownloader.Services.Library
                 items = items.Where(i => reviewItems.Contains(i.Id)).ToList();
             }
 
-            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             var dtos = items.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
             return (filter.Watch ?? string.Empty).ToLowerInvariant() switch
             {
@@ -101,8 +108,8 @@ namespace TelegramDownloader.Services.Library
             var item = await _lib.GetItem(id);
             if (item == null) return null;
             var files = (await _lib.GetFilesByItem(id)).Where(f => f.Status != LibraryFileStatus.Ignored).ToList();
-            var watches = await _lib.GetWatchByItem(id);
-            var watchByKey = watches.ToDictionary(w => w.Id);
+            var watches = await _lib.GetWatchByItem(Profile, id);
+            var watchByKey = watches.ToDictionary(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
             var summary = Summarize(item, watches);
             var dto = ApiLibraryItemDetailDto.From(item, baseUrl, summary);
             await AddRelatedAsync(item, dto, baseUrl);
@@ -213,7 +220,7 @@ namespace TelegramDownloader.Services.Library
                         .Where(i => i.Id != item.Id && (Config.ShowHiddenChannels || !IsHidden(i)))
                         .OrderBy(i => order.GetValueOrDefault(i.TmdbId!, int.MaxValue))
                         .ToList();
-                    var watches = (await _lib.GetWatchByItems(recs.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+                    var watches = (await _lib.GetWatchByItems(Profile, recs.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
                     dto.Recommendations = recs.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
                 }
                 if (dto.Collection != null)
@@ -242,7 +249,7 @@ namespace TelegramDownloader.Services.Library
 
             // The photo may be missing in some credits of the person
             var known = items.SelectMany(i => i.Credits).Where(c => c.PersonId == personId).OrderBy(c => c.ProfileUrl == null).FirstOrDefault();
-            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             return new ApiLibraryPersonDto
             {
                 Id = personId,
@@ -283,7 +290,7 @@ namespace TelegramDownloader.Services.Library
             }
             if (owned.Count == 0 && details == null) return null;
 
-            var watches = (await _lib.GetWatchByItems(owned.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            var watches = (await _lib.GetWatchByItems(Profile, owned.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             ApiLibraryItemDto Dto(LibraryItem i) => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()));
             var byTmdb = owned.Where(i => i.TmdbId != null).GroupBy(i => i.TmdbId!).ToDictionary(g => g.Key, g => g.First());
 
@@ -337,8 +344,8 @@ namespace TelegramDownloader.Services.Library
         /// </summary>
         public async Task<List<ApiLibraryFileDto>> UpNextAsync(string baseUrl, int limit, bool includeHidden)
         {
-            var inProgress = (await _lib.GetWatchInProgress()).Where(w => w.ItemId != null).Select(w => w.ItemId!).ToHashSet();
-            var ids = (await _lib.GetWatchCompleted())
+            var inProgress = (await _lib.GetWatchInProgress(Profile)).Where(w => w.ItemId != null).Select(w => w.ItemId!).ToHashSet();
+            var ids = (await _lib.GetWatchCompleted(Profile))
                 .Where(w => w.ItemId != null && w.Episode.HasValue)
                 .Select(w => w.ItemId!).Distinct()
                 .Where(id => !inProgress.Contains(id))
@@ -347,7 +354,7 @@ namespace TelegramDownloader.Services.Library
 
             var items = (await _lib.GetItems(ids)).Where(i => i.Kind == LibraryKind.Series && (includeHidden || Config.ShowHiddenChannels || !IsHidden(i))).ToDictionary(i => i.Id);
             var files = (await _lib.GetFilesByItems(items.Keys)).Where(f => f.Status != LibraryFileStatus.Ignored && f.Episode.HasValue).ToLookup(f => f.ItemId!);
-            var watches = (await _lib.GetWatchByItems(items.Keys)).ToLookup(w => w.ItemId!);
+            var watches = (await _lib.GetWatchByItems(Profile, items.Keys)).ToLookup(w => w.ItemId!);
             var result = new List<ApiLibraryFileDto>();
             foreach (var id in ids)
             {
@@ -394,7 +401,7 @@ namespace TelegramDownloader.Services.Library
 
         public async Task<List<ApiLibraryFileDto>> ContinueAsync(string baseUrl, int limit, bool includeHidden)
         {
-            var watches = await _lib.GetWatchInProgress();
+            var watches = await _lib.GetWatchInProgress(Profile);
             var hidden = includeHidden || Config.ShowHiddenChannels ? new List<long>() : Config.HiddenChannels ?? new List<long>();
             watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
@@ -402,7 +409,7 @@ namespace TelegramDownloader.Services.Library
 
         public async Task<List<ApiLibraryFileDto>> HistoryAsync(string baseUrl, int limit, bool includeHidden)
         {
-            var watches = await _lib.GetWatchCompleted();
+            var watches = await _lib.GetWatchCompleted(Profile);
             var hidden = includeHidden || Config.ShowHiddenChannels ? new List<long>() : Config.HiddenChannels ?? new List<long>();
             watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
@@ -428,7 +435,7 @@ namespace TelegramDownloader.Services.Library
             if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
             if (!includeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
             items = items.OrderByDescending(i => i.CreatedAt).Take(limit).ToList();
-            var watches = (await _lib.GetWatchByItems(items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             return items.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
         }
 
@@ -465,7 +472,7 @@ namespace TelegramDownloader.Services.Library
                 .OrderBy(f => f.FileName).ToList();
 
             var items = (await _lib.GetItems(files.Where(f => f.ItemId != null).Select(f => f.ItemId!))).ToDictionary(i => i.Id);
-            var watches = (await _lib.GetWatchMany(files.Select(f => f.Key))).ToDictionary(w => w.Id);
+            var watches = (await _lib.GetWatchMany(Profile, files.Select(f => f.Key))).ToDictionary(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
             return files.Select(f => ApiLibraryFileDto.From(f, baseUrl, watches.GetValueOrDefault(f.Key),
                 f.ItemId != null && items.TryGetValue(f.ItemId, out var it) ? ApiLibraryItemDto.From(it, baseUrl) : null)).ToList();
         }
@@ -475,7 +482,7 @@ namespace TelegramDownloader.Services.Library
             var file = await _lib.GetFile(channelId, fileId);
             if (file == null) return null;
             var item = file.ItemId != null ? await _lib.GetItem(file.ItemId) : null;
-            var watch = await _lib.GetWatch(channelId, fileId);
+            var watch = await _lib.GetWatch(Profile, channelId, fileId);
             return ApiLibraryFileDto.From(file, baseUrl, watch, item == null ? null : ApiLibraryItemDto.From(item, baseUrl));
         }
 
@@ -499,7 +506,7 @@ namespace TelegramDownloader.Services.Library
                 stats.Movies = items.Count(i => i.Kind == LibraryKind.Movie);
                 stats.Series = items.Count(i => i.Kind == LibraryKind.Series);
                 stats.Files = await _lib.CountFilesByStatus();
-                stats.InProgress = (await _lib.GetWatchInProgress()).Count;
+                stats.InProgress = (await _lib.GetWatchInProgress(Profile)).Count;
                 stats.Scan = ApiLibraryScanStateDto.From(await _scan.GetStateAsync());
             }
             catch (Exception ex)
@@ -589,7 +596,7 @@ namespace TelegramDownloader.Services.Library
             int count = 0;
             foreach (var file in files)
             {
-                var state = await _lib.GetWatch(file.ChannelId, file.FileId);
+                var state = await _lib.GetWatch(Profile, file.ChannelId, file.FileId);
                 if (state == null)
                 {
                     if (!watched) continue;
@@ -602,7 +609,7 @@ namespace TelegramDownloader.Services.Library
             return count;
         }
 
-        public Task DeleteWatchAsync(long channelId, string fileId) => _lib.DeleteWatch(channelId, fileId);
+        public Task DeleteWatchAsync(long channelId, string fileId) => _lib.DeleteWatch(Profile, channelId, fileId);
 
         private static void Apply(WatchState state, bool watched)
         {
@@ -622,7 +629,7 @@ namespace TelegramDownloader.Services.Library
 
         private async Task<WatchState?> GetOrCreateWatchAsync(long channelId, string fileId)
         {
-            var state = await _lib.GetWatch(channelId, fileId);
+            var state = await _lib.GetWatch(Profile, channelId, fileId);
             if (state != null) return state;
             var file = await _lib.GetFile(channelId, fileId);
             if (file == null)
@@ -630,14 +637,15 @@ namespace TelegramDownloader.Services.Library
                 // Not (yet) in the library: still worth remembering, if the file exists
                 var doc = await _lib.GetChannelFile(channelId.ToString(), fileId);
                 if (doc == null) return null;
-                return new WatchState { Id = LibraryFile.KeyOf(channelId, fileId), ChannelId = channelId, FileId = fileId, FileName = doc.Name };
+                return new WatchState { Id = WatchState.IdOf(Profile, channelId, fileId), Profile = Profile, ChannelId = channelId, FileId = fileId, FileName = doc.Name };
             }
             return NewWatch(channelId, fileId, file);
         }
 
-        private static WatchState NewWatch(long channelId, string fileId, LibraryFile file) => new()
+        private WatchState NewWatch(long channelId, string fileId, LibraryFile file) => new()
         {
-            Id = LibraryFile.KeyOf(channelId, fileId),
+            Id = WatchState.IdOf(Profile, channelId, fileId),
+            Profile = Profile,
             ChannelId = channelId,
             FileId = fileId,
             FileName = file.FileName,

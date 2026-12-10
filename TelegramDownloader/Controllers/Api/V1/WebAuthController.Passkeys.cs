@@ -105,7 +105,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             _auth.RateLimiter.RegisterSuccess(ClientIp);
             await WebAuthSession.SignInAsync(HttpContext, _auth, request.Remember);
             _logger.LogInformation("Web sign-in with a passkey from {IP}", ClientIp);
-            return OkResult(BuildStatus(signedIn: true));
+            return OkResult(BuildStatus(signedIn: true, CurrentUser.Admin));
         }
 
         /// <summary>Registered passkeys and the relying party (domain) used for this request.</summary>
