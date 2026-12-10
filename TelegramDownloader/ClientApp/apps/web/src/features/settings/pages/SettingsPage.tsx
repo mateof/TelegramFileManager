@@ -14,6 +14,7 @@ import { ChannelsSection } from '../sections/ChannelsSection';
 import { AudiobooksSection } from '../sections/AudiobooksSection';
 import { LibrarySection } from '../sections/LibrarySection';
 import { SecuritySection } from '../sections/SecuritySection';
+import { UsersSection } from '../sections/UsersSection';
 import {
   ConnectionsSection,
   FileManagerSection,
@@ -43,6 +44,7 @@ const FORM_SECTIONS: Partial<Record<SectionId, ComponentType<FormSectionProps>>>
 
 const STANDALONE_SECTIONS: Partial<Record<SectionId, ComponentType>> = {
   security: SecuritySection,
+  users: UsersSection,
   appearance: AppearanceSection,
   about: AboutSection
 };

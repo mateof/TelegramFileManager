@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using TelegramDownloader.Middleware;
+using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services.WebAuth;
 
@@ -22,12 +23,14 @@ namespace TelegramDownloader.Controllers.Api.V1
     {
         private readonly IWebAuthService _auth;
         private readonly IPasskeyService _passkeys;
+        private readonly IWebUserService _users;
         private readonly ILogger<WebAuthController> _logger;
 
-        public WebAuthController(IWebAuthService auth, IPasskeyService passkeys, ILogger<WebAuthController> logger)
+        public WebAuthController(IWebAuthService auth, IPasskeyService passkeys, IWebUserService users, ILogger<WebAuthController> logger)
         {
             _auth = auth;
             _passkeys = passkeys;
+            _users = users;
             _logger = logger;
         }
 
@@ -70,11 +73,11 @@ namespace TelegramDownloader.Controllers.Api.V1
 
             _logger.LogInformation("Web password set from {IP}", ClientIp);
             await WebAuthSession.SignInAsync(HttpContext, _auth, remember: false);
-            return OkResult(BuildStatus(signedIn: true), "Password set");
+            return OkResult(BuildStatus(signedIn: true, CurrentUser.Admin), "Password set");
         }
 
-        /// <summary>Signs in with the web password.</summary>
-        /// <response code="401">Wrong password (<c>invalid_credentials</c>).</response>
+        /// <summary>Signs in with the web password, or as a user with its name and password.</summary>
+        /// <response code="401">Wrong name or password (<c>invalid_credentials</c>).</response>
         /// <response code="409">No password is set (<c>password_not_set</c>).</response>
         /// <response code="429">Too many wrong passwords from this IP (<c>too_many_attempts</c>); see <c>Retry-After</c>.</response>
         [HttpPost("login")]
@@ -88,6 +91,20 @@ namespace TelegramDownloader.Controllers.Api.V1
 
             if (TooManyAttempts(out var limited)) return limited!;
 
+            if (!IsAdminName(request?.Username))
+            {
+                var user = _users.VerifyLogin(request!.Username, request.Password);
+                if (user == null)
+                {
+                    RegisterFailure("user login");
+                    return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong name or password"));
+                }
+                _auth.RateLimiter.RegisterSuccess(ClientIp);
+                await WebAuthSession.SignInUserAsync(HttpContext, user, request.Remember);
+                _logger.LogInformation("User {User} signed in from {IP}", user.Name, ClientIp);
+                return OkResult(BuildStatus(signedIn: true, CurrentUser.From(user)));
+            }
+
             if (!_auth.VerifyPassword(request?.Password))
             {
                 RegisterFailure("login");
@@ -97,7 +114,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             _auth.RateLimiter.RegisterSuccess(ClientIp);
             await WebAuthSession.SignInAsync(HttpContext, _auth, request?.Remember == true);
             _logger.LogInformation("Web sign-in from {IP}", ClientIp);
-            return OkResult(BuildStatus(signedIn: true));
+            return OkResult(BuildStatus(signedIn: true, CurrentUser.Admin));
         }
 
         /// <summary>Signs this browser out (removes the session cookie).</summary>
@@ -106,7 +123,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> Logout()
         {
             await WebAuthSession.SignOutAsync(HttpContext);
-            return OkResult(BuildStatus(signedIn: false));
+            return OkResult(BuildStatus(signedIn: false, CurrentUser.Nobody));
         }
 
         /// <summary>Changes the web password. Signs out every other session.</summary>
@@ -117,6 +134,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<WebAuthStatusDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> ChangePassword([FromBody] WebAuthChangePasswordRequest request)
         {
+            var me = HttpContext.GetCurrentUser();
+            if (!me.IsAdmin) return await ChangeUserPassword(me, request);
             if (!IsAuthorized()) return NotAuthenticated();
             if (!_auth.PasswordSet) return ConflictResult("No web password is set", ApiErrorCodes.PasswordNotSet);
             if (TooManyAttempts(out var limited)) return limited!;
@@ -193,7 +212,129 @@ namespace TelegramDownloader.Controllers.Api.V1
             return OkResult(BuildStatus(WebAuthSession.IsSignedIn(HttpContext)));
         }
 
+        /// <summary>A user changes its own password: its other sessions end, its apps stay.</summary>
+        private async Task<IActionResult> ChangeUserPassword(CurrentUser me, WebAuthChangePasswordRequest? request)
+        {
+            if (!IsSignedInUser(me)) return NotAuthenticated();
+            if (TooManyAttempts(out var limited)) return limited!;
+            if (_users.VerifyLogin(me.Name, request?.CurrentPassword) == null)
+            {
+                RegisterFailure("user password change");
+                return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong current password"));
+            }
+            var error = await _users.SetPasswordAsync(me.Id, request?.NewPassword);
+            if (error != null) return BadRequestResult(error, ApiErrorCodes.WeakPassword);
+
+            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            var persistent = await CurrentCookieIsPersistent();
+            var user = _users.Get(me.Id);
+            if (persistent.HasValue && user != null)
+                await WebAuthSession.SignInUserAsync(HttpContext, user, persistent.Value);
+            return OkResult(BuildStatus(persistent.HasValue, me), "Password changed");
+        }
+
+        /// <summary>Signs an app in: it gets a key of its own, to send like the server API key.</summary>
+        /// <remarks>
+        /// With the name and password of a user, the app sees what that user
+        /// sees; with no name (or <c>admin</c>) and the web password, it is the
+        /// administrator. The key is shown only in this answer and can be
+        /// revoked from the list of devices.
+        /// </remarks>
+        /// <response code="401">Wrong name or password (<c>invalid_credentials</c>).</response>
+        /// <response code="409">No web password is set (<c>password_not_set</c>): use the server API key.</response>
+        /// <response code="429">Too many wrong passwords from this IP (<c>too_many_attempts</c>).</response>
+        [HttpPost("devices")]
+        [ProducesResponseType(typeof(ApiResult<WebAuthDeviceTokenDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> AddDevice([FromBody] WebAuthDeviceLoginRequest request)
+        {
+            if (!_auth.PasswordSet)
+                return ConflictResult("No web password is set", ApiErrorCodes.PasswordNotSet);
+            if (TooManyAttempts(out var limited)) return limited!;
+
+            CurrentUser who;
+            if (IsAdminName(request?.Username))
+            {
+                if (!_auth.VerifyPassword(request?.Password))
+                {
+                    RegisterFailure("device login");
+                    return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong name or password"));
+                }
+                who = CurrentUser.Admin;
+            }
+            else
+            {
+                var user = _users.VerifyLogin(request!.Username, request.Password);
+                if (user == null)
+                {
+                    RegisterFailure("device login");
+                    return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong name or password"));
+                }
+                who = CurrentUser.From(user);
+            }
+
+            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            var (device, token) = await _users.AddDeviceAsync(who.Id, request?.DeviceName);
+            _logger.LogInformation("App {Device} signed in as {User} from {IP}", device.Name, who.Name, ClientIp);
+            return OkResult(new WebAuthDeviceTokenDto
+            {
+                Token = token,
+                Device = ApiUserDeviceDto.From(device),
+                User = UserDto(who)
+            });
+        }
+
+        /// <summary>The apps signed in as the user of this request.</summary>
+        [HttpGet("devices")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiUserDeviceDto>>), StatusCodes.Status200OK)]
+        public IActionResult Devices()
+        {
+            var me = HttpContext.GetCurrentUser();
+            if (!(me.IsAdmin ? IsAuthorized() : IsSignedInUser(me))) return NotAuthenticated();
+            var current = _users.FindByToken(WebAccessMiddleware.ProvidedApiKey(Request))?.Device.Id;
+            var devices = _users.Get(me.Id)?.Devices ?? new List<WebUserDevice>();
+            return OkResult(devices.OrderByDescending(d => d.LastUsedUtc ?? d.CreatedUtc).Select(d => ApiUserDeviceDto.From(d, current)).ToList());
+        }
+
+        /// <summary>Signs an app of the user of this request out; <c>current</c> is the app making the request.</summary>
+        [HttpDelete("devices/{deviceId}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> RemoveDevice(string deviceId)
+        {
+            var me = HttpContext.GetCurrentUser();
+            if (deviceId == "current")
+            {
+                var found = _users.FindByToken(WebAccessMiddleware.ProvidedApiKey(Request));
+                if (found == null) return NotFoundResult("This request was not made with the key of an app");
+                await _users.RemoveDeviceAsync(found.Value.User.Id, found.Value.Device.Id);
+                return OkEmpty("Signed out");
+            }
+            if (!(me.IsAdmin ? IsAuthorized() : IsSignedInUser(me))) return NotAuthenticated();
+            return await _users.RemoveDeviceAsync(me.Id, deviceId)
+                ? OkEmpty("Signed out")
+                : NotFoundResult("Unknown device");
+        }
+
         // --- helpers -----------------------------------------------------------
+
+        private static bool IsAdminName(string? name) =>
+            string.IsNullOrWhiteSpace(name) || string.Equals(name.Trim(), WebUser.AdminName, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>A user (not the administrator) signed in with its cookie or one of its apps.</summary>
+        private bool IsSignedInUser(CurrentUser me)
+        {
+            var decision = HttpContext.GetWebAccess();
+            return !me.IsAdmin && !ReferenceEquals(me, CurrentUser.Nobody) && decision is { Allowed: true }
+                   && decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey;
+        }
+
+        private static WebAuthUserDto UserDto(CurrentUser user) => new()
+        {
+            Id = user.Id,
+            Name = user.Name,
+            IsAdmin = user.IsAdmin,
+            Permissions = user.IsAdmin ? null : ApiUserPermissionsDto.From(user.Permissions)
+        };
 
         private string ClientIp
         {
@@ -204,8 +345,9 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
         }
 
-        private WebAuthStatusDto BuildStatus(bool signedIn)
+        private WebAuthStatusDto BuildStatus(bool signedIn, CurrentUser? user = null)
         {
+            user ??= HttpContext.GetCurrentUser();
             var request = HttpContext.GetWebAccessRequest();
             var lanActive = request != null && WebAccessPolicy.LanBypassApplies(new WebAccessRequest
             {
@@ -230,7 +372,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                 LanBypassEnabled = _auth.LanBypassEnabled,
                 LanBypassActive = lanActive,
                 PasskeyCount = passkeyCount,
-                PasskeysAvailable = passkeyCount > 0 && RelyingParty().Supported
+                PasskeysAvailable = passkeyCount > 0 && RelyingParty().Supported,
+                User = ReferenceEquals(user, CurrentUser.Nobody) ? null : UserDto(user)
             };
         }
 
@@ -244,6 +387,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         {
             var decision = HttpContext.GetWebAccess();
             if (decision == null || !decision.Allowed) return false;
+            // Only the administrator manages the password, the LAN option and the passkeys.
+            if (!HttpContext.GetCurrentUser().IsAdmin) return false;
             if (_auth.PasswordSet)
                 return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey or AccessMethod.Lan;
             return decision.Method is AccessMethod.Cookie or AccessMethod.ApiKey

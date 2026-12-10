@@ -823,11 +823,12 @@ namespace TelegramDownloader.Services.Library
 
         private async Task LinkWatchAsync(IReadOnlyCollection<LibraryFile> files)
         {
-            var watches = (await _lib.GetWatchMany(files.Select(f => f.Key))).ToDictionary(w => w.Id);
+            // Every user's progress on those files follows them.
+            var watches = (await _lib.GetWatchOfFilesAllProfiles(files.Select(f => f.Key))).ToLookup(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
             if (watches.Count == 0) return;
             foreach (var file in files)
+            foreach (var watch in watches[file.Key])
             {
-                if (!watches.TryGetValue(file.Key, out var watch)) continue;
                 if (watch.ItemId == file.ItemId && watch.Season == file.Season && watch.Episode == file.Episode && watch.FileName == file.FileName) continue;
                 watch.ItemId = file.ItemId;
                 watch.Season = file.Season;

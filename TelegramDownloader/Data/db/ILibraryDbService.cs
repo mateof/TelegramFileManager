@@ -65,14 +65,20 @@ namespace TelegramDownloader.Data.db
         Task<long> DeleteFilesByChannel(long channelId);
 
         // Watch state
-        Task<WatchState?> GetWatch(long channelId, string fileId);
-        Task<List<WatchState>> GetWatchMany(IEnumerable<string> keys);
-        Task<List<WatchState>> GetWatchByItem(string itemId);
-        Task<List<WatchState>> GetWatchByItems(IEnumerable<string> itemIds);
-        Task<List<WatchState>> GetWatchInProgress();
-        Task<List<WatchState>> GetWatchCompleted();
+        // Watch state, of one profile (a user; "default" is the administrator)
+        Task<WatchState?> GetWatch(string profile, long channelId, string fileId);
+        /// <summary>By file key ("{channelId}:{fileId}").</summary>
+        Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys);
+        Task<List<WatchState>> GetWatchByItem(string profile, string itemId);
+        Task<List<WatchState>> GetWatchByItems(string profile, IEnumerable<string> itemIds);
+        Task<List<WatchState>> GetWatchInProgress(string profile);
+        Task<List<WatchState>> GetWatchCompleted(string profile);
         Task UpsertWatch(WatchState state);
-        Task DeleteWatch(long channelId, string fileId);
+        Task DeleteWatch(string profile, long channelId, string fileId);
+        /// <summary>The states of those files (by file key) in every profile.</summary>
+        Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys);
+        /// <summary>Removes everything a profile watched (its user was deleted).</summary>
+        Task DeleteWatchProfile(string profile);
 
         // Scan state
         Task<LibraryScanState?> GetScanState();

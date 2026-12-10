@@ -52,6 +52,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "transfers.autoExtract", // extractArchives, deleteArchivesAfterExtract, archivePassword in POST /api/v1/transfers/downloads and /messages
             "audiobooks",            // /api/v1/audiobooks/** (catalogue, scan, identification, progress, bookmarks), audiobook folder rules
             "library.nameCleanup",   // libraryCleanupPresets and libraryCleanupRules in the config, POST /api/v1/library/name-cleanup/test
+            "users",                 // users with their own password and library progress: POST /api/v1/web-auth/devices (app sign-in), username in /web-auth/login, user in /web-auth/status, /api/v1/users
             "library.extras",        // cast, crew, trailers, collection, recommendations, certification and missing episodes in GET /api/v1/library/items/{id}; GET /api/v1/library/people/{id}, /collections/{id}, /up-next, /random; minYear, maxYear, minRating, maxRuntime and watch in GET /api/v1/library/items
         };
 

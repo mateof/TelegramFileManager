@@ -311,6 +311,21 @@ namespace TelegramDownloader.Data.db
                     new ReplaceOptions { IsUpsert = true });
         }
 
+        // The users, next to the web password and for the same reason.
+        private const string WEB_USERS_COLLECTION = "webusers";
+
+        private IMongoCollection<WebUser> WebUsers() =>
+            getDatabase(CONFIG_DB_NAME).GetCollection<WebUser>(WEB_USERS_COLLECTION);
+
+        public async Task<List<WebUser>> LoadWebUsers() =>
+            await (await WebUsers().FindAsync(FilterDefinition<WebUser>.Empty)).ToListAsync();
+
+        public Task SaveWebUser(WebUser user) =>
+            WebUsers().ReplaceOneAsync(Builders<WebUser>.Filter.Eq(x => x.Id, user.Id), user, new ReplaceOptions { IsUpsert = true });
+
+        public Task DeleteWebUser(string id) =>
+            WebUsers().DeleteOneAsync(Builders<WebUser>.Filter.Eq(x => x.Id, id));
+
         public async Task<List<BsonFileManagerModel>> getAllDatabaseData(string dbName, string collectionName = "directory")
         {
             if (collectionName == null)

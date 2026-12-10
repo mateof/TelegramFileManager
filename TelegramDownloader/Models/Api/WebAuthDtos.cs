@@ -26,6 +26,9 @@ namespace TelegramDownloader.Models.Api
         /// an RP ID (not an IP address).
         /// </summary>
         public bool PasskeysAvailable { get; set; }
+
+        /// <summary>Who this request is; null when it is not authenticated.</summary>
+        public WebAuthUserDto? User { get; set; }
     }
 
     /// <summary>Body of <c>POST /api/v1/web-auth/setup</c>.</summary>
@@ -38,6 +41,9 @@ namespace TelegramDownloader.Models.Api
     /// <summary>Body of <c>POST /api/v1/web-auth/login</c>.</summary>
     public class WebAuthLoginRequest
     {
+        /// <summary>Empty or <c>admin</c>: the administrator (web password). Otherwise a user.</summary>
+        public string? Username { get; set; }
+
         public string? Password { get; set; }
 
         /// <summary>True: persistent cookie valid 30 days (sliding). False: browser-session cookie.</summary>

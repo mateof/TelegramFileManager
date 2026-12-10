@@ -190,6 +190,9 @@ builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebAuthServic
         sp.GetRequiredService<IDbService>(),
         sp.GetRequiredService<ILogger<TelegramDownloader.Services.WebAuth.WebAuthService>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IPasskeyService, TelegramDownloader.Services.WebAuth.PasskeyService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebUserService, TelegramDownloader.Services.WebAuth.WebUserService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<TelegramDownloader.Services.Library.ILibraryProfile, TelegramDownloader.Services.Library.HttpLibraryProfile>();
 TelegramDownloader.Services.WebAuth.WebAuthSession.AddWebAuthentication(builder.Services);
 
 // Modular v1 API: SignalR transfer hub + its supporting services
@@ -403,6 +406,7 @@ if (mongoAvailable)
 // Web password / LAN bypass (MongoDB, with a local copy so it fails closed
 // when the database is unreachable).
 await app.Services.GetRequiredService<TelegramDownloader.Services.WebAuth.IWebAuthService>().LoadAsync(mongoAvailable);
+await app.Services.GetRequiredService<TelegramDownloader.Services.WebAuth.IWebUserService>().LoadAsync(mongoAvailable);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

@@ -59,7 +59,9 @@ namespace TelegramDownloader.Data.db
                 await Watch.Indexes.CreateManyAsync(new[]
                 {
                     new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.ItemId), new CreateIndexOptions { Name = "item" }),
-                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Descending(x => x.LastPlayedAt), new CreateIndexOptions { Name = "last_played" })
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Descending(x => x.LastPlayedAt), new CreateIndexOptions { Name = "last_played" }),
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.FileId), new CreateIndexOptions { Name = "file" }),
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.Profile), new CreateIndexOptions { Name = "profile" })
                 });
                 await Cache.Indexes.CreateOneAsync(new CreateIndexModel<ProviderCacheEntry>(
                     Builders<ProviderCacheEntry>.IndexKeys.Ascending(x => x.ExpiresAt),
@@ -301,37 +303,61 @@ namespace TelegramDownloader.Data.db
 
         #region Watch
 
-        public Task<WatchState?> GetWatch(long channelId, string fileId) =>
-            Watch.Find(x => x.Id == LibraryFile.KeyOf(channelId, fileId)).FirstOrDefaultAsync()!;
-
-        public async Task<List<WatchState>> GetWatchMany(IEnumerable<string> keys)
+        /// <summary>The states of a profile. Those saved before there were users have no profile: the administrator's.</summary>
+        private static FilterDefinition<WatchState> OfProfile(string profile)
         {
-            var list = keys.Distinct().ToList();
-            if (list.Count == 0) return new List<WatchState>();
-            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.Id, list)).ToListAsync();
+            var f = Builders<WatchState>.Filter;
+            return profile == "default"
+                ? f.Or(f.Eq(x => x.Profile, profile), f.Exists(x => x.Profile, false), f.Eq(x => x.Profile, null))
+                : f.Eq(x => x.Profile, profile);
         }
 
-        public Task<List<WatchState>> GetWatchByItem(string itemId) =>
-            Watch.Find(x => x.ItemId == itemId).ToListAsync();
+        public Task<WatchState?> GetWatch(string profile, long channelId, string fileId) =>
+            Watch.Find(x => x.Id == WatchState.IdOf(profile, channelId, fileId)).FirstOrDefaultAsync()!;
 
-        public async Task<List<WatchState>> GetWatchByItems(IEnumerable<string> itemIds)
+        public async Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys)
+        {
+            var ids = keys.Distinct().Select(k => profile == "default" ? k : $"{profile}/{k}").ToList();
+            if (ids.Count == 0) return new List<WatchState>();
+            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.Id, ids)).ToListAsync();
+        }
+
+        public Task<List<WatchState>> GetWatchByItem(string profile, string itemId) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Eq(x => x.ItemId, itemId)).ToListAsync();
+
+        public async Task<List<WatchState>> GetWatchByItems(string profile, IEnumerable<string> itemIds)
         {
             var list = itemIds.Distinct().ToList();
             if (list.Count == 0) return new List<WatchState>();
-            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.ItemId, list)).ToListAsync();
+            return await Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.In(x => x.ItemId, list)).ToListAsync();
         }
 
-        public Task<List<WatchState>> GetWatchInProgress() =>
-            Watch.Find(x => !x.Completed && x.PositionMs > 0).SortByDescending(x => x.LastPlayedAt).ToListAsync();
+        public Task<List<WatchState>> GetWatchInProgress(string profile) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Where(x => !x.Completed && x.PositionMs > 0))
+                .SortByDescending(x => x.LastPlayedAt).ToListAsync();
 
-        public Task<List<WatchState>> GetWatchCompleted() =>
-            Watch.Find(x => x.Completed).SortByDescending(x => x.LastPlayedAt).ToListAsync();
+        public Task<List<WatchState>> GetWatchCompleted(string profile) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Where(x => x.Completed))
+                .SortByDescending(x => x.LastPlayedAt).ToListAsync();
 
         public Task UpsertWatch(WatchState state) =>
             Watch.ReplaceOneAsync(x => x.Id == state.Id, state, new ReplaceOptions { IsUpsert = true });
 
-        public Task DeleteWatch(long channelId, string fileId) =>
-            Watch.DeleteOneAsync(x => x.Id == LibraryFile.KeyOf(channelId, fileId));
+        public Task DeleteWatch(string profile, long channelId, string fileId) =>
+            Watch.DeleteOneAsync(x => x.Id == WatchState.IdOf(profile, channelId, fileId));
+
+        public async Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys)
+        {
+            var set = keys.ToHashSet();
+            if (set.Count == 0) return new List<WatchState>();
+            // By file id (unique enough), then exactly by channel and file.
+            var fileIds = set.Select(k => k[(k.IndexOf(':') + 1)..]).Distinct().ToList();
+            var found = await Watch.Find(Builders<WatchState>.Filter.In(x => x.FileId, fileIds)).ToListAsync();
+            return found.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList();
+        }
+
+        public Task DeleteWatchProfile(string profile) =>
+            profile == "default" ? Task.CompletedTask : Watch.DeleteManyAsync(x => x.Profile == profile);
 
         #endregion
 

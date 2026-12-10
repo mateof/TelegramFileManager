@@ -598,7 +598,7 @@ namespace Test
                     new Claim(WebAuthSession.StampClaim, _auth.SecurityStamp),
                     new Claim(WebAuthSession.ModeClaim, mode)
                 }, WebAuthSession.Scheme));
-            return new WebAuthController(_auth, _passkeys, NullLogger<WebAuthController>.Instance)
+            return new WebAuthController(_auth, _passkeys, new WebUserService(DispatchProxy.Create<IDbService, WebAuthServiceTest.FakeDb>(), NullLogger<WebUserService>.Instance), NullLogger<WebAuthController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = ctx }
             };

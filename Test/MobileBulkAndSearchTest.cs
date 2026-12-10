@@ -153,7 +153,7 @@ namespace Test
                 "events.hub", "search.v1", "files.thumbnails", "files.content", "files.preload", "local.copyMove",
                 "shares.browse", "setup.write", "transfers.remove", "system.admin", "webAuth.passkeys", "files.deleteOperations", "messages.content", "transfers.pauseUploads", "library.seriesFolders", "library.scanFolders", "messages.browse", "channels.refreshSequential",
                 "player.sync", "audio.transcode", "library.fileFilters", "files.cue", "files.audioInfo", "local.archives", "transfers.autoExtract",
-                "audiobooks", "library.nameCleanup", "library.extras"
+                "audiobooks", "library.nameCleanup", "users", "library.extras"
             }));
         }
     }
