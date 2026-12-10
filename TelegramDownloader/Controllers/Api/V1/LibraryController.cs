@@ -585,6 +585,94 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         #endregion
 
+        #region Lists
+
+        /// <summary>The lists of the user: "Mi lista" first (made the first time), its own lists and smart lists.</summary>
+        /// <remarks>Each one with how many titles it has now and the posters of the first ones.</remarks>
+        [HttpGet("lists")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibraryListDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Lists() => OkResult(await _library.ListsAsync(BaseUrl));
+
+        /// <summary>A list with its titles (only those the user may see). <c>watchlist</c> is "Mi lista".</summary>
+        [HttpGet("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> List(string id)
+        {
+            var dto = await _library.ListAsync(id, BaseUrl);
+            return dto == null ? NotFoundResult("List not found") : OkResult(dto);
+        }
+
+        /// <summary>Creates a list: <c>manual</c> (titles added by hand) or <c>smart</c> (a saved filter, always up to date).</summary>
+        [HttpPost("lists")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> CreateList([FromBody] LibraryListCreateRequest request)
+        {
+            if (request == null) return BadRequestResult("Body required");
+            var (list, error) = await _library.CreateListAsync(request);
+            if (list == null) return BadRequestResult(error ?? "Invalid list");
+            return OkResult(await _library.ListAsync(list.Id, BaseUrl), "List created");
+        }
+
+        /// <summary>Renames a list, changes its filter (smart lists) or whether watched movies leave it.</summary>
+        [HttpPatch("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateList(string id, [FromBody] LibraryListUpdateRequest request)
+        {
+            if (request == null) return BadRequestResult("Body required");
+            var (list, error) = await _library.UpdateListAsync(id, request);
+            if (error != null) return BadRequestResult(error);
+            if (list == null) return NotFoundResult("List not found");
+            return OkResult(await _library.ListAsync(list.Id, BaseUrl), "List saved");
+        }
+
+        /// <summary>Deletes a list ("Mi lista" cannot be deleted).</summary>
+        [HttpDelete("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> DeleteList(string id)
+        {
+            var error = await _library.DeleteListAsync(id);
+            return error == null ? OkEmpty("List deleted") : error == "not found" ? NotFoundResult("List not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Adds a title to a manual list (at the end). Adding it twice does nothing.</summary>
+        [HttpPut("lists/{id}/items/{itemId}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> AddToList(string id, string itemId)
+        {
+            var error = await _library.AddToListAsync(id, itemId);
+            return error == null ? OkEmpty("Added") : error == "not found" ? NotFoundResult("List or item not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Takes a title out of a list.</summary>
+        [HttpDelete("lists/{id}/items/{itemId}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> RemoveFromList(string id, string itemId)
+        {
+            var error = await _library.RemoveFromListAsync(id, itemId);
+            return error == null ? OkEmpty("Removed") : NotFoundResult("List not found");
+        }
+
+        /// <summary>Orders the titles of a manual list: <c>{ "ids": [itemId, ...] }</c>.</summary>
+        [HttpPut("lists/{id}/order")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ReorderList(string id, [FromBody] LibraryOrderRequest request)
+        {
+            var error = await _library.ReorderListAsync(id, request?.Ids ?? new());
+            return error == null ? OkEmpty("Order saved") : error == "not found" ? NotFoundResult("List not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Orders the lists of the user: <c>{ "ids": [listId, ...] }</c> ("Mi lista" stays first).</summary>
+        [HttpPut("lists/order")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ReorderLists([FromBody] LibraryOrderRequest request)
+        {
+            await _library.ReorderListsAsync(request?.Ids ?? new());
+            return OkEmpty("Order saved");
+        }
+
+        #endregion
+
         #region Watch state
 
         /// <summary>Playback progress of a file, or <c>data: null</c> when it was never played.</summary>

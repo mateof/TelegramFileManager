@@ -128,6 +128,12 @@ namespace Test.Library
         public Task UpsertWatch(WatchState state) { Watch[state.Id] = state; return Task.CompletedTask; }
         public Task DeleteWatch(string profile, long channelId, string fileId) { Watch.TryRemove(WatchState.IdOf(profile, channelId, fileId), out _); return Task.CompletedTask; }
         public Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Watch.Values.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }
+        public ConcurrentDictionary<string, LibraryList> ListStore { get; } = new();
+        public Task<List<LibraryList>> GetLists(string profile) => Task.FromResult(ListStore.Values.Where(l => l.Profile == profile).OrderBy(l => l.Order).ThenBy(l => l.CreatedAt).ToList());
+        public Task<LibraryList?> GetList(string id) => Task.FromResult(ListStore.GetValueOrDefault(id));
+        public Task UpsertList(LibraryList list) { ListStore[list.Id] = list; return Task.CompletedTask; }
+        public Task DeleteList(string id) { ListStore.TryRemove(id, out _); return Task.CompletedTask; }
+        public Task DeleteListsOfProfile(string profile) { foreach (var l in ListStore.Values.Where(l => l.Profile == profile).ToList()) ListStore.TryRemove(l.Id, out _); return Task.CompletedTask; }
         public Task DeleteWatchProfile(string profile) { foreach (var w in Of(profile).ToList()) Watch.TryRemove(w.Id, out _); return Task.CompletedTask; }
 
         public Task<LibraryScanState?> GetScanState() => Task.FromResult(ScanState);

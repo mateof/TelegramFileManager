@@ -80,6 +80,14 @@ namespace TelegramDownloader.Data.db
         /// <summary>Removes everything a profile watched (its user was deleted).</summary>
         Task DeleteWatchProfile(string profile);
 
+        // Lists of a profile ("Mi lista", own lists, smart lists)
+        Task<List<LibraryList>> GetLists(string profile);
+        Task<LibraryList?> GetList(string id);
+        Task UpsertList(LibraryList list);
+        Task DeleteList(string id);
+        /// <summary>Removes every list of a profile (its user was deleted).</summary>
+        Task DeleteListsOfProfile(string profile);
+
         // Scan state
         Task<LibraryScanState?> GetScanState();
         Task SaveScanState(LibraryScanState state);

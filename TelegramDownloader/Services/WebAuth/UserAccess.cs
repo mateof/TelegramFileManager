@@ -72,6 +72,8 @@ namespace TelegramDownloader.Services.WebAuth
             new[] { "recent" },
             new[] { "genres" },
             new[] { "stats" },
+            new[] { "lists" },
+            new[] { "lists", "*" },
             new[] { "images", "*" },
             new[] { "watch", "history" },
             new[] { "watch", "#", "*" },
@@ -86,6 +88,14 @@ namespace TelegramDownloader.Services.WebAuth
             ("POST", new[] { "watch", "#", "*", "watched" }),
             ("DELETE", new[] { "watch", "#", "*", "watched" }),
             ("POST", new[] { "items", "*", "watched" }),
+            // Its own lists
+            ("POST", new[] { "lists" }),
+            ("PUT", new[] { "lists", "order" }),
+            ("PATCH", new[] { "lists", "*" }),
+            ("DELETE", new[] { "lists", "*" }),
+            ("PUT", new[] { "lists", "*", "items", "*" }),
+            ("DELETE", new[] { "lists", "*", "items", "*" }),
+            ("PUT", new[] { "lists", "*", "order" }),
             ("DELETE", new[] { "items", "*", "watched" })
         };
 

@@ -234,6 +234,11 @@ namespace Test
                 Assert.That(await Can("/api/v1/channels/5/files/fx/content"), Is.False, "age unknown");
                 Assert.That(await Can("/api/v1/channels/5/files/other/content"), Is.False, "not in the library");
                 Assert.That(await Can("/api/v1/channels/5/files"), Is.False, "the channel itself stays closed");
+                Assert.That(await Can("/api/v1/library/lists"), Is.True, "its own lists");
+                Assert.That(await Can("/api/v1/library/lists", "POST"), Is.True);
+                Assert.That(await Can("/api/v1/library/lists/watchlist/items/kids", "PUT"), Is.True);
+                Assert.That(await Can("/api/v1/library/lists/abc", "PATCH"), Is.True);
+                Assert.That(await Can("/api/v1/library/lists/order", "PUT"), Is.True);
                 Assert.That(await Can("/api/v1/library/scan", "POST"), Is.False);
                 Assert.That(await Can("/api/v1/library/stats"), Is.True, "reduced to what it sees");
                 Assert.That(await Can("/api/v1/library/files"), Is.False);

@@ -18,6 +18,9 @@ import type {
   LibraryFilesQuery,
   LibraryIdentifyItemRequest,
   LibraryItemsQuery,
+  ApiLibraryListDto,
+  LibraryListCreateRequest,
+  LibraryListUpdateRequest,
   LibraryItemWatchedRequest,
   LibraryKind,
   LibraryLimitQuery,
@@ -130,6 +133,17 @@ export function createLibraryApi(http: HttpClient) {
       http.post<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/refresh`, undefined, { signal }),
     /** PUT /api/v1/library/items/{id}/age (administrator): minimum age by hand; null goes back to the ratings. */
     setItemAge: (id: string, age: number | null) => http.put<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/age`, { age }),
+
+    // ----- lists (of the user; `watchlist` is "Mi lista") -----
+    lists: (signal?: AbortSignal) => http.get<ApiLibraryListDto[]>(`${BASE}/lists`, { signal }),
+    list: (id: string, signal?: AbortSignal) => http.get<ApiLibraryListDto>(`${BASE}/lists/${enc(id)}`, { signal }),
+    createList: (body: LibraryListCreateRequest) => http.post<ApiLibraryListDto>(`${BASE}/lists`, body),
+    updateList: (id: string, body: LibraryListUpdateRequest) => http.patch<ApiLibraryListDto>(`${BASE}/lists/${enc(id)}`, body),
+    deleteList: (id: string) => http.delete<void>(`${BASE}/lists/${enc(id)}`),
+    addToList: (id: string, itemId: string) => http.put<void>(`${BASE}/lists/${enc(id)}/items/${enc(itemId)}`),
+    removeFromList: (id: string, itemId: string) => http.delete<void>(`${BASE}/lists/${enc(id)}/items/${enc(itemId)}`),
+    reorderList: (id: string, itemIds: string[]) => http.put<void>(`${BASE}/lists/${enc(id)}/order`, { ids: itemIds }),
+    reorderLists: (listIds: string[]) => http.put<void>(`${BASE}/lists/order`, { ids: listIds }),
 
     // ----- watch state -----
     /** GET /api/v1/library/watch/{channelId}/{fileId}: null when never played. */

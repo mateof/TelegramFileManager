@@ -9,7 +9,7 @@ namespace TelegramDownloader.Services.Library
     /// Read side of the library (catalogue, detail, continue watching) plus the
     /// user actions: playback progress and manual identification.
     /// </summary>
-    public class LibraryService
+    public partial class LibraryService
     {
         private readonly ILibraryDbService _lib;
         private readonly LibraryScanService _scan;
@@ -133,6 +133,8 @@ namespace TelegramDownloader.Services.Library
             var watchByKey = watches.ToDictionary(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
             var summary = Summarize(item, watches);
             var dto = ApiLibraryItemDetailDto.From(item, baseUrl, summary);
+            dto.InLists = await ListsWithItemAsync(id);
+            dto.InWatchlist = dto.InLists.Contains(LibraryList.WatchlistId(Profile));
             await AddRelatedAsync(item, dto, baseUrl);
 
             if (item.Kind == LibraryKind.Movie)
@@ -611,6 +613,7 @@ namespace TelegramDownloader.Services.Library
             if (completed && !wasCompleted) state.PlayCount++;
             state.LastPlayedAt = DateTime.UtcNow;
             await _lib.UpsertWatch(state);
+            if (completed && !wasCompleted) await LeaveListsWhenWatchedAsync(state.ItemId);
             return state;
         }
 
@@ -620,6 +623,7 @@ namespace TelegramDownloader.Services.Library
             if (state == null) return null;
             Apply(state, watched);
             await _lib.UpsertWatch(state);
+            if (watched) await LeaveListsWhenWatchedAsync(state.ItemId);
             return state;
         }
 
@@ -640,6 +644,7 @@ namespace TelegramDownloader.Services.Library
                 await _lib.UpsertWatch(state);
                 count++;
             }
+            if (watched) await LeaveListsWhenWatchedAsync(item.Id);
             return count;
         }
 

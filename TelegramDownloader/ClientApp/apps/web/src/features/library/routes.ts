@@ -8,6 +8,8 @@ export const routes: RouteObject[] = [
   { path: 'library/items/:id', lazy: lazyPage(() => import('./pages/LibraryItemPage')) },
   { path: 'library/people/:id', lazy: lazyPage(() => import('./pages/LibraryPersonPage')) },
   { path: 'library/collections/:id', lazy: lazyPage(() => import('./pages/LibraryCollectionPage')) },
+  { path: 'library/lists', lazy: lazyPage(() => import('./pages/LibraryListsPage')) },
+  { path: 'library/lists/:id', lazy: lazyPage(() => import('./pages/LibraryListPage')) },
   // movies | series (anything else redirects to the home page)
   { path: 'library/:section', lazy: lazyPage(() => import('./pages/LibrarySectionPage')) }
 ];
