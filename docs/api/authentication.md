@@ -409,7 +409,9 @@ POST /api/v1/web-auth/devices
 } }
 ```
 
-The key is shown only in that answer (the server keeps a hash). With the
+Like every state-changing web-auth call made without the API key, it needs
+the header `X-Requested-With: tfm`. The key is shown only in that answer (the
+server keeps a hash). With the
 administrator's name and password the app is the administrator. A key that no
 longer works (revoked, user disabled or deleted) answers `401 unauthorized`
 ("Invalid API key"), so the app can ask to sign in again. Errors:
