@@ -40,6 +40,11 @@ function mockServer(passwordSet = true) {
     if (path === '/api/v1/web-auth/status') return envelope({ passwordSet, authenticated: true, lanBypassEnabled: false, lanBypassActive: false });
     if (path === '/api/v1/users' && method === 'GET') return envelope([ana]);
     if (path === '/api/v1/users' && method === 'POST') return envelope({ ...ana, id: 'u2', name: 'Luis', devices: [] });
+    if (path === '/api/v1/channels')
+      return new Response(
+        JSON.stringify({ success: true, data: [{ id: 9, name: 'Pelis', isOwner: true, isFavorite: false, hasDatabase: true, type: 'channel' }], page: { hasNext: false } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
     if (path.startsWith('/api/v1/users/')) return envelope(ana);
     if (path === '/api/v1/web-auth/login') return envelope(null);
     return envelope(null, 404);
@@ -100,4 +105,18 @@ describe('users', { timeout: 30_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/web-auth/login').at(-1)?.body).not.toHaveProperty('username'));
   });
+
+  it('gives the library with an age limit and some channels', async () => {
+    const calls = mockServer();
+    const user = renderWith(<UsersSection />);
+    expect(await screen.findByText('No access')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Permissions' }));
+    await user.click(await screen.findByRole('switch', { name: 'Movies and series' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Pelis' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/users/u1/permissions')?.body).toEqual({ sections: ['library'], channels: [9], maxAge: null })
+    );
+  });
 });
+

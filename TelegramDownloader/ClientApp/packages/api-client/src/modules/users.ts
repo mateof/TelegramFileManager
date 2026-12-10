@@ -1,5 +1,5 @@
 import type { HttpClient } from '../http';
-import type { ApiUserDto, UserCreateRequest, UserUpdateRequest } from '../types/users';
+import type { ApiUserDto, ApiUserPermissionsDto, UserCreateRequest, UserUpdateRequest } from '../types/users';
 
 const BASE = '/api/v1/users';
 
@@ -12,6 +12,9 @@ export function createUsersApi(http: HttpClient) {
     create: (body: UserCreateRequest) => http.post<ApiUserDto>(BASE, body),
     update: (id: string, body: UserUpdateRequest) => http.patch<ApiUserDto>(`${BASE}/${encodeURIComponent(id)}`, body),
     setPassword: (id: string, password: string) => http.put<ApiUserDto>(`${BASE}/${encodeURIComponent(id)}/password`, { password }),
+    /** What the user may see: sections (`library`), channels and the highest age. */
+    setPermissions: (id: string, permissions: ApiUserPermissionsDto) =>
+      http.put<ApiUserDto>(`${BASE}/${encodeURIComponent(id)}/permissions`, permissions),
     removeDevice: (id: string, deviceId: string) =>
       http.delete<ApiUserDto>(`${BASE}/${encodeURIComponent(id)}/devices/${encodeURIComponent(deviceId)}`),
     remove: (id: string) => http.delete<void>(`${BASE}/${encodeURIComponent(id)}`)

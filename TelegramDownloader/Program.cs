@@ -191,6 +191,7 @@ builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebAuthServic
         sp.GetRequiredService<ILogger<TelegramDownloader.Services.WebAuth.WebAuthService>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IPasskeyService, TelegramDownloader.Services.WebAuth.PasskeyService>();
 builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebUserService, TelegramDownloader.Services.WebAuth.WebUserService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IUserAccess, TelegramDownloader.Services.WebAuth.UserAccess>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<TelegramDownloader.Services.Library.ILibraryProfile, TelegramDownloader.Services.Library.HttpLibraryProfile>();
 TelegramDownloader.Services.WebAuth.WebAuthSession.AddWebAuthentication(builder.Services);

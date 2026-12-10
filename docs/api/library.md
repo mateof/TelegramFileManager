@@ -475,6 +475,13 @@ PUT    /api/v1/library/items/{id}/identify                { "provider": "tmdb", 
 POST   /api/v1/library/items/{id}/refresh                 -> re-download metadata and episodes
 ```
 
+`PUT /api/v1/library/items/{id}/age` `{ "age": 12 }` (administrator) sets the
+minimum age of a title by hand; `null` goes back to the TMDB ratings. The item
+detail has `age` (the one used for users with an age limit; `null` when it is
+not known, and then they do not see it) and `ageOverride`. Users only get the
+titles they may see in every list, and their own progress (see
+[Users](authentication.md#users)).
+
 `match` assigns **one file**; `identify` moves **every file of an item** to
 another title (the fix for "it picked the other movie with the same name"). Both
 mark the result `locked` so scans leave it alone. `season` and `episode` are

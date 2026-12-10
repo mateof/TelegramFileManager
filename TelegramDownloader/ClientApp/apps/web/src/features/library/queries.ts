@@ -143,9 +143,9 @@ export function useReviewFacets(status: LibraryFileStatus, search: string, filte
  * State of the library scan: the REST state, kept fresh by the `LibraryScan`
  * event of /hubs/events. When a scan ends the catalogue is refetched.
  */
-export function useScanState() {
+export function useScanState(enabled = true) {
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: libraryKeys.scan, queryFn: ({ signal }) => api.library.scanState(signal), staleTime: 30_000 });
+  const query = useQuery({ queryKey: libraryKeys.scan, queryFn: ({ signal }) => api.library.scanState(signal), staleTime: 30_000, enabled });
   useEventsMessage('LibraryScan', (e) => {
     const previous = qc.getQueryData<ApiLibraryScanStateDto | null>(libraryKeys.scan);
     const next: ApiLibraryScanStateDto | null = e.progress ?? (previous ? { ...previous, running: e.running } : null);

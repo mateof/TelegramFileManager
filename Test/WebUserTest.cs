@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Middleware;
 using TelegramDownloader.Models;
+using TelegramDownloader.Models.Api;
 using TelegramDownloader.Models.Library;
 using TelegramDownloader.Services.Library;
 using TelegramDownloader.Services.WebAuth;
@@ -99,10 +100,10 @@ namespace Test
             public Task<bool> UpdatePasskeysAsync(Func<WebAuthSettings, bool> change) => throw new NotSupportedException();
         }
 
-        private static async Task<(HttpContext Ctx, bool NextCalled)> Run(WebUserService users, string path, string? key)
+        private static async Task<(HttpContext Ctx, bool NextCalled)> Run(WebUserService users, string path, string? key, string method = "GET", FakeLibraryDb? library = null)
         {
             var ctx = new DefaultHttpContext();
-            ctx.Request.Method = "GET";
+            ctx.Request.Method = method;
             ctx.Request.Scheme = "https";
             ctx.Request.Host = new HostString("tfm.example.com");
             ctx.Request.Path = path;
@@ -113,7 +114,7 @@ namespace Test
             var next = false;
             await new ConnectionInfoCaptureMiddleware(_ => Task.CompletedTask).InvokeAsync(ctx);
             var mw = new WebAccessMiddleware(_ => { next = true; return Task.CompletedTask; }, NullLogger<WebAccessMiddleware>.Instance);
-            await mw.InvokeAsync(ctx, new PasswordAuth(), users);
+            await mw.InvokeAsync(ctx, new PasswordAuth(), users, new UserAccess(library ?? new FakeLibraryDb()));
             return (ctx, next);
         }
 
@@ -161,6 +162,130 @@ namespace Test
             (ctx, next) = await Run(users, "/api/v1/channels", token);
             Assert.That(next, Is.False);
             Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+        }
+
+        // --- permissions -----------------------------------------------------------
+
+        private static LibraryItem Rated(FakeLibraryDb db, string id, string? esRating, long channelId, string fileId)
+        {
+            var item = new LibraryItem { Id = id, Title = id, Kind = LibraryKind.Movie };
+            if (esRating != null) item.Certifications["ES"] = esRating;
+            db.Items[id] = item;
+            db.Files[LibraryFile.KeyOf(channelId, fileId)] = new LibraryFile { ChannelId = channelId, FileId = fileId, FileName = id + ".mkv", ItemId = id, Status = LibraryFileStatus.Matched };
+            return item;
+        }
+
+        private static async Task<(WebUserService Users, string Token)> UserWith(WebUserPermissions permissions)
+        {
+            var users = NewUsers();
+            var (ana, _) = await users.CreateAsync("Ana", "contraseña-ana");
+            await users.SetPermissionsAsync(ana!.Id, permissions);
+            var (_, token) = await users.AddDeviceAsync(ana.Id, "Fire TV");
+            return (users, token);
+        }
+
+        [TestCase("ES", "12", 12)]
+        [TestCase("ES", "A", 0)]
+        [TestCase("ES", "18", 18)]
+        [TestCase("US", "PG-13", 13)]
+        [TestCase("US", "TV-MA", 17)]
+        [TestCase("GB", "12A", 12)]
+        [TestCase("DE", "FSK 16", 16)]
+        [TestCase("US", "NR", null)]
+        [TestCase("US", "", null)]
+        public void AgeOfARating(string country, string rating, int? age)
+        {
+            Assert.That(LibraryAgeRating.AgeOf(country, rating), Is.EqualTo(age));
+        }
+
+        [Test]
+        public void AgeOfATitle()
+        {
+            var item = new LibraryItem { Certifications = { ["US"] = "R", ["FR"] = "12" } };
+            Assert.That(LibraryAgeRating.AgeOf(item), Is.EqualTo(17), "the US one when the library country has none");
+            item.Certifications["US"] = "NR";
+            Assert.That(LibraryAgeRating.AgeOf(item), Is.EqualTo(12), "else the highest known");
+            item.AgeOverride = 7;
+            Assert.That(LibraryAgeRating.AgeOf(item), Is.EqualTo(7), "the one set by hand wins");
+            Assert.That(LibraryAgeRating.Allows(null, new LibraryItem()), Is.True, "no limit");
+            Assert.That(LibraryAgeRating.Allows(12, new LibraryItem()), Is.False, "unknown age with a limit: hidden");
+        }
+
+        [Test]
+        public async Task TheLibrarySectionOpensTheCatalogueAndItsFilesWithinTheAge()
+        {
+            var db = new FakeLibraryDb();
+            Rated(db, "kids", "7", 5, "f7");
+            Rated(db, "adults", "16", 5, "f16");
+            Rated(db, "unknown", null, 5, "fx");
+            var (users, token) = await UserWith(new WebUserPermissions { Sections = { UserSections.Library }, MaxAge = 12 });
+
+            async Task<bool> Can(string path, string method = "GET") => (await Run(users, path, token, method, db)).NextCalled;
+            Assert.Multiple(async () =>
+            {
+                Assert.That(await Can("/api/v1/library/items"), Is.True);
+                Assert.That(await Can("/api/v1/library/items/kids"), Is.True);
+                Assert.That(await Can("/api/v1/library/images/abc"), Is.True);
+                Assert.That(await Can("/api/v1/library/watch/5/f7", "PUT"), Is.True, "its own progress");
+                Assert.That(await Can("/api/v1/library/items/kids/watched", "POST"), Is.True);
+                Assert.That(await Can("/api/v1/channels/5/files/f7/content"), Is.True, "a title it may see, in a channel it was not given");
+                Assert.That(await Can("/api/v1/channels/5/files/f7/transcoded"), Is.True);
+                Assert.That(await Can("/api/v1/channels/5/files/f16/content"), Is.False, "above its age");
+                Assert.That(await Can("/api/v1/channels/5/files/fx/content"), Is.False, "age unknown");
+                Assert.That(await Can("/api/v1/channels/5/files/other/content"), Is.False, "not in the library");
+                Assert.That(await Can("/api/v1/channels/5/files"), Is.False, "the channel itself stays closed");
+                Assert.That(await Can("/api/v1/library/scan", "POST"), Is.False);
+                Assert.That(await Can("/api/v1/library/stats"), Is.True, "reduced to what it sees");
+                Assert.That(await Can("/api/v1/library/files"), Is.False);
+                Assert.That(await Can("/api/v1/library/items/kids/identify", "PUT"), Is.False);
+                Assert.That(await Can("/api/v1/library/items/kids/age", "PUT"), Is.False);
+                Assert.That(await Can("/api/v1/channels"), Is.False, "no channels given");
+                Assert.That(await Can("/api/v1/config"), Is.False);
+                Assert.That(await Can("/api/mobile/capabilities"), Is.True);
+            });
+        }
+
+        [Test]
+        public async Task GivenChannelsCanOnlyBeRead()
+        {
+            var (users, token) = await UserWith(new WebUserPermissions { Channels = { 9 } });
+            async Task<bool> Can(string path, string method = "GET") => (await Run(users, path, token, method)).NextCalled;
+            Assert.Multiple(async () =>
+            {
+                Assert.That(await Can("/api/v1/channels"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/files"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/files/abc/content"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/messages"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/messages/12/thumbnail"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/refresh"), Is.False, "a GET that changes things");
+                Assert.That(await Can("/api/v1/channels/9/files/export"), Is.True, "files/{id} shape, answered by the files controller");
+                Assert.That(await Can("/api/v1/channels/9/files", "POST"), Is.False);
+                Assert.That(await Can("/api/v1/channels/9/files/abc", "DELETE"), Is.False);
+                Assert.That(await Can("/api/v1/channels/8/files"), Is.False, "another channel");
+                Assert.That(await Can("/api/v1/channels/favorites"), Is.False);
+                Assert.That(await Can("/api/v1/library/items"), Is.False, "no library section");
+            });
+        }
+
+        [Test]
+        public async Task TheCatalogueOfAUserStopsAtItsAge()
+        {
+            var db = new FakeLibraryDb();
+            Rated(db, "kids", "7", 5, "f7");
+            Rated(db, "adults", "16", 5, "f16");
+            Rated(db, "unknown", null, 5, "fx");
+            var source = new FakeProviderSource();
+            var scan = new LibraryScanService(db, source, NullLogger<LibraryScanService>.Instance);
+            LibraryService As(string profile, int? maxAge = null) => new(db, scan, source, null!, NullLogger<LibraryService>.Instance, new FixedLibraryProfile(profile, maxAge));
+
+            var ana = As("ana", 12);
+            Assert.That((await ana.ListItemsAsync(new LibraryItemsFilter(), null, false, "http://x")).Select(i => i.Id), Is.EqualTo(new[] { "kids" }));
+            Assert.That(await ana.GetItemDetailAsync("adults", "http://x"), Is.Null);
+            Assert.That(await ana.CanSeeFileAsync(5, "f7"), Is.True);
+            Assert.That(await ana.CanSeeFileAsync(5, "f16"), Is.False);
+            Assert.That((await As("luis").ListItemsAsync(new LibraryItemsFilter(), null, false, "http://x")).Count, Is.EqualTo(3), "a user without a limit sees all");
+            Assert.That((await As(WebUser.AdminId).ListItemsAsync(new LibraryItemsFilter(), null, false, "http://x")).Count, Is.EqualTo(3));
         }
 
         // --- profiles ------------------------------------------------------------

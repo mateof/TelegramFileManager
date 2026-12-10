@@ -1,5 +1,5 @@
-import { Navigate, type RouteObject } from 'react-router';
-import { TelegramGate, WebAuthGate } from '@/auth/gates';
+import type { RouteObject } from 'react-router';
+import { AdminOnly, HomeRedirect, TelegramGate, WebAuthGate } from '@/auth/gates';
 import { routes as appsRoutes } from '@/features/apps/routes';
 import { routes as audiobooksRoutes } from '@/features/audiobooks/routes';
 import { routes as channelsRoutes } from '@/features/channels/routes';
@@ -36,26 +36,32 @@ export const appRoutes: RouteObject[] = [
         element: <TelegramGate />,
         errorElement: <RouteError />,
         children: [
-          { index: true, element: <Navigate to="/channels" replace /> },
+          { index: true, element: <HomeRedirect /> },
           {
             errorElement: <RouteError />,
             children: [
+              // What a user may open (the server answers only for what it was given)
               ...channelsRoutes,
-              ...localRoutes,
-              ...tempRoutes,
-              ...sharedRoutes,
-              ...transfersRoutes,
-              ...playlistsRoutes,
               ...libraryRoutes,
-              ...audiobooksRoutes,
-              ...searchRoutes,
-              ...chatRoutes,
-              ...settingsRoutes,
-              ...logsRoutes,
-              ...systemRoutes,
-              ...maintenanceRoutes,
-              ...appsRoutes,
-              ...devUiRoutes,
+              {
+                element: <AdminOnly />,
+                children: [
+                  ...localRoutes,
+                  ...tempRoutes,
+                  ...sharedRoutes,
+                  ...transfersRoutes,
+                  ...playlistsRoutes,
+                  ...audiobooksRoutes,
+                  ...searchRoutes,
+                  ...chatRoutes,
+                  ...settingsRoutes,
+                  ...logsRoutes,
+                  ...systemRoutes,
+                  ...maintenanceRoutes,
+                  ...appsRoutes,
+                  ...devUiRoutes
+                ]
+              },
               { path: '*', element: <NotFoundPage /> }
             ]
           }

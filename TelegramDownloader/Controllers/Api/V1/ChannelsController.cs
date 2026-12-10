@@ -3,6 +3,7 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.WebAuth;
 using TL;
 
 namespace TelegramDownloader.Controllers.Api.V1
@@ -91,9 +92,13 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (favoritesOnly)
                     items = items.Where(c => c.IsFavorite).ToList();
 
+                // A user sees exactly the channels it was given (hidden or not).
+                var me = HttpContext.GetCurrentUser();
+                if (!me.IsAdmin)
+                    items = items.Where(c => me.Permissions.Channels.Contains(c.Id)).ToList();
                 // Hidden channels are excluded unless explicitly requested or the
                 // "show hidden channels" setting is on.
-                if (hiddenOnly)
+                else if (hiddenOnly)
                     items = items.Where(c => c.IsHidden).ToList();
                 else if (!includeHidden && !GeneralConfigStatic.config.ShowHiddenChannels)
                     items = items.Where(c => !c.IsHidden).ToList();

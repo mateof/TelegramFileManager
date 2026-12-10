@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useMe } from '@/auth/useMe';
 import { containingFolderRoute } from '@/features/search/fileMedia';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -152,11 +153,20 @@ function useItemMutations(item: ApiLibraryItemDetailDto) {
     },
     onError: (error) => toast.error(t('Could not refresh the metadata'), { description: errorMessage(error) })
   });
-  return { watched, refresh };
+  const age = useMutation({
+    mutationFn: (value: number | null) => api.library.setItemAge(item.id, value),
+    onSuccess: () => {
+      toast.success(t('Age saved'));
+      void invalidate();
+    },
+    onError: (error) => toast.error(t('Could not save the age'), { description: errorMessage(error) })
+  });
+  return { watched, refresh, age };
 }
 
 function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIdentify: () => void }) {
-  const { watched, refresh } = useItemMutations(item);
+  const { watched, refresh, age } = useItemMutations(item);
+  const isAdmin = useMe().isAdmin;
   const trailers = trailersFor(item);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const play = primaryFile(item);
@@ -255,12 +265,30 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={onIdentify}>
-                    <WandSparkles /> {t('Identify as another title')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => refresh.mutate()} disabled={refresh.isPending}>
-                    <RefreshCw /> {t('Refresh metadata')}
-                  </DropdownMenuItem>
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuItem onSelect={onIdentify}>
+                        <WandSparkles /> {t('Identify as another title')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => refresh.mutate()} disabled={refresh.isPending}>
+                        <RefreshCw /> {t('Refresh metadata')}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>
+                        {t('Minimum age for users: {age}', { age: item.age == null ? t('unknown') : String(item.age) })}
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem onSelect={() => age.mutate(null)} disabled={item.ageOverride == null}>
+                        {t('From the age rating')}
+                      </DropdownMenuItem>
+                      {[0, 7, 12, 16, 18].map((value) => (
+                        <DropdownMenuItem key={value} onSelect={() => age.mutate(value)}>
+                          {item.ageOverride === value ? <Check /> : <span className="size-4" />}
+                          {value === 0 ? t('All ages') : t('{age} and over', { age: value })}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   {item.watch.completed || item.watch.inProgress ? (
                     <DropdownMenuItem onSelect={() => watched.mutate({ value: false })}>
                       <CircleDashed /> {t('Mark as not watched')}
@@ -305,6 +333,7 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
 }
 
 function FileMenu({ file, onIdentify }: { file: ApiLibraryFileDto; onIdentify: () => void }) {
+  const me = useMe();
   const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   const toggle = useMutation({
@@ -349,16 +378,22 @@ function FileMenu({ file, onIdentify }: { file: ApiLibraryFileDto; onIdentify: (
             <RotateCcw /> {t('Forget the progress')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onIdentify}>
-          <WandSparkles /> {t('Identify this file')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => ignore.mutate()}>
-          <CircleDashed /> {t('Ignore this file')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void navigate(containingFolderRoute(String(file.channelId), file.folderPath))}>
-          <FolderOpen /> {t('Open containing folder')}
-        </DropdownMenuItem>
+        {me.isAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onIdentify}>
+              <WandSparkles /> {t('Identify this file')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => ignore.mutate()}>
+              <CircleDashed /> {t('Ignore this file')}
+            </DropdownMenuItem>
+          </>
+        )}
+        {(me.isAdmin || me.channels.includes(file.channelId)) && (
+          <DropdownMenuItem onSelect={() => void navigate(containingFolderRoute(String(file.channelId), file.folderPath))}>
+            <FolderOpen /> {t('Open containing folder')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -128,6 +128,8 @@ export function createLibraryApi(http: HttpClient) {
     /** POST /api/v1/library/items/{id}/refresh: re-reads the metadata from the provider. */
     refreshItem: (id: string, signal?: AbortSignal) =>
       http.post<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/refresh`, undefined, { signal }),
+    /** PUT /api/v1/library/items/{id}/age (administrator): minimum age by hand; null goes back to the ratings. */
+    setItemAge: (id: string, age: number | null) => http.put<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/age`, { age }),
 
     // ----- watch state -----
     /** GET /api/v1/library/watch/{channelId}/{fileId}: null when never played. */

@@ -484,6 +484,22 @@ const settings: Record<string, string> = {
   'Only you (the administrator) can sign in.': 'Só podes entrar ti (o administrador).',
   'New user': 'Novo usuario',
   'The local network rule and the server API key always enter as the administrator: do not enable that rule where restricted users are.': 'A regra da rede local e a API key do servidor entran sempre como administrador: non actives esa regra onde haxa usuarios restrinxidos.',
+  'All ages only': 'Só todos os públicos',
+  'Highest age': 'Idade máxima',
+  'It may browse and play the files of these channels, without changing anything.': 'Poderá ver e reproducir os ficheiros destas canles, sen cambiar nada.',
+  'Library (all ages)': 'Biblioteca (todos os públicos)',
+  'Library (up to {age})': 'Biblioteca (ata {age})',
+  'Movies and series': 'Películas e series',
+  'No access': 'Sen acceso',
+  'No limit': 'Sen límite',
+  'Nothing is open by default. Its apps and browsers get the change on their next request.': 'Por defecto non hai nada aberto. As súas apps e navegadores verán o cambio na súa próxima petición.',
+  'Permissions': 'Permisos',
+  'Permissions saved': 'Permisos gardados',
+  'The library, its own progress, and playing the files of its titles (whatever their channel).': 'A biblioteca, o seu propio progreso e reproducir os ficheiros dos seus títulos (estean na canle que estean).',
+  'Titles whose age rating is not known are not shown when there is a limit. You can set it by hand in each title.': 'Cun límite, non se amosan os títulos sen cualificación por idade coñecida. Podes fixala a man en cada título.',
+  'Up to {age}': 'Ata {age}',
+  'What {name} may see': 'Que pode ver {name}',
+  '{count} channels': '{count} canles',
 };
 
 export default settings;

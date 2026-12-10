@@ -36,6 +36,27 @@ namespace TelegramDownloader.Services.Library
         /// <summary>Whose progress: the user of the request.</summary>
         private string Profile => _profile.Current;
 
+        /// <summary>
+        /// Whether the user of the request may see the title: the administrator
+        /// sees everything; a user, no title of a hidden channel and none above
+        /// its age limit (nor one whose age is not known).
+        /// </summary>
+        public bool CanSee(LibraryItem item) =>
+            !_profile.Restricted || (!IsHidden(item) && LibraryAgeRating.Allows(_profile.MaxAge, item));
+
+        /// <summary>Whether the user of the request may play this file through the library.</summary>
+        public async Task<bool> CanSeeFileAsync(long channelId, string fileId)
+        {
+            if (!_profile.Restricted) return true;
+            var file = await _lib.GetFile(channelId, fileId);
+            if (file?.ItemId == null || file.Status == LibraryFileStatus.Ignored) return false;
+            var item = await _lib.GetItem(file.ItemId);
+            return item != null && CanSee(item);
+        }
+
+        /// <summary>A user never gets the titles of hidden channels, whatever it asks.</summary>
+        private bool WithHidden(bool includeHidden) => !_profile.Restricted && (includeHidden || Config.ShowHiddenChannels);
+
         #region Catalogue
 
         public Task<List<ApiLibraryItemDto>> ListItemsAsync(string? kind, string? search, string? genre, string? status,
@@ -61,9 +82,9 @@ namespace TelegramDownloader.Services.Library
         /// <summary>The items that pass <paramref name="filter"/>, with their watch state, in no particular order.</summary>
         private async Task<List<ApiLibraryItemDto>> FilterItemsAsync(LibraryItemsFilter filter, string baseUrl)
         {
-            var items = await _lib.GetAllItems();
+            var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
             if (LibraryKind.IsValid(filter.Kind)) items = items.Where(i => i.Kind == filter.Kind).ToList();
-            if (!filter.IncludeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
+            if (!WithHidden(filter.IncludeHidden)) items = items.Where(i => !IsHidden(i)).ToList();
             if (!string.IsNullOrWhiteSpace(filter.Genre))
                 items = items.Where(i => i.Genres.Any(g => g.Equals(filter.Genre, StringComparison.OrdinalIgnoreCase))).ToList();
             if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -106,7 +127,7 @@ namespace TelegramDownloader.Services.Library
         public async Task<ApiLibraryItemDetailDto?> GetItemDetailAsync(string id, string baseUrl)
         {
             var item = await _lib.GetItem(id);
-            if (item == null) return null;
+            if (item == null || !CanSee(item)) return null;
             var files = (await _lib.GetFilesByItem(id)).Where(f => f.Status != LibraryFileStatus.Ignored).ToList();
             var watches = await _lib.GetWatchByItem(Profile, id);
             var watchByKey = watches.ToDictionary(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
@@ -217,14 +238,14 @@ namespace TelegramDownloader.Services.Library
                 {
                     var order = item.Recommendations.Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i);
                     var recs = (await _lib.FindItemsByExternalIds("tmdb", item.Recommendations, item.Kind))
-                        .Where(i => i.Id != item.Id && (Config.ShowHiddenChannels || !IsHidden(i)))
+                        .Where(i => i.Id != item.Id && (WithHidden(false) || !IsHidden(i)) && CanSee(i))
                         .OrderBy(i => order.GetValueOrDefault(i.TmdbId!, int.MaxValue))
                         .ToList();
                     var watches = (await _lib.GetWatchByItems(Profile, recs.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
                     dto.Recommendations = recs.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
                 }
                 if (dto.Collection != null)
-                    dto.Collection.Owned = (await _lib.FindItemsByCollection(dto.Collection.Id)).Count(i => Config.ShowHiddenChannels || !IsHidden(i));
+                    dto.Collection.Owned = (await _lib.FindItemsByCollection(dto.Collection.Id)).Count(i => (WithHidden(false) || !IsHidden(i)) && CanSee(i));
             }
             catch (Exception ex)
             {
@@ -237,8 +258,8 @@ namespace TelegramDownloader.Services.Library
         /// <summary>A person (TMDB id) and the titles of the library they are in. Null when they are in none and TMDB does not know them.</summary>
         public async Task<ApiLibraryPersonDto?> PersonAsync(string personId, string baseUrl, bool includeHidden, CancellationToken ct)
         {
-            var items = await _lib.FindItemsByPerson(personId);
-            if (!includeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
+            var items = (await _lib.FindItemsByPerson(personId)).Where(CanSee).ToList();
+            if (!WithHidden(includeHidden)) items = items.Where(i => !IsHidden(i)).ToList();
             LibraryPersonDetails? details = null;
             if (Extras is IMetadataExtrasProvider extras)
             {
@@ -280,8 +301,8 @@ namespace TelegramDownloader.Services.Library
         /// <summary>A collection (saga): every movie of it from TMDB, each with the library one when there is. Null when unknown.</summary>
         public async Task<ApiLibraryCollectionDto?> CollectionAsync(string collectionId, string baseUrl, bool includeHidden, CancellationToken ct)
         {
-            var owned = await _lib.FindItemsByCollection(collectionId);
-            if (!includeHidden && !Config.ShowHiddenChannels) owned = owned.Where(i => !IsHidden(i)).ToList();
+            var owned = (await _lib.FindItemsByCollection(collectionId)).Where(CanSee).ToList();
+            if (!WithHidden(includeHidden)) owned = owned.Where(i => !IsHidden(i)).ToList();
             LibraryCollectionDetails? details = null;
             if (Extras is IMetadataExtrasProvider extras)
             {
@@ -352,7 +373,7 @@ namespace TelegramDownloader.Services.Library
                 .Take(Math.Max(limit * 2, 20)).ToList();
             if (ids.Count == 0) return new List<ApiLibraryFileDto>();
 
-            var items = (await _lib.GetItems(ids)).Where(i => i.Kind == LibraryKind.Series && (includeHidden || Config.ShowHiddenChannels || !IsHidden(i))).ToDictionary(i => i.Id);
+            var items = (await _lib.GetItems(ids)).Where(i => i.Kind == LibraryKind.Series && (WithHidden(includeHidden) || !IsHidden(i)) && CanSee(i)).ToDictionary(i => i.Id);
             var files = (await _lib.GetFilesByItems(items.Keys)).Where(f => f.Status != LibraryFileStatus.Ignored && f.Episode.HasValue).ToLookup(f => f.ItemId!);
             var watches = (await _lib.GetWatchByItems(Profile, items.Keys)).ToLookup(w => w.ItemId!);
             var result = new List<ApiLibraryFileDto>();
@@ -402,7 +423,7 @@ namespace TelegramDownloader.Services.Library
         public async Task<List<ApiLibraryFileDto>> ContinueAsync(string baseUrl, int limit, bool includeHidden)
         {
             var watches = await _lib.GetWatchInProgress(Profile);
-            var hidden = includeHidden || Config.ShowHiddenChannels ? new List<long>() : Config.HiddenChannels ?? new List<long>();
+            var hidden = WithHidden(includeHidden) ? new List<long>() : Config.HiddenChannels ?? new List<long>();
             watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
         }
@@ -410,7 +431,7 @@ namespace TelegramDownloader.Services.Library
         public async Task<List<ApiLibraryFileDto>> HistoryAsync(string baseUrl, int limit, bool includeHidden)
         {
             var watches = await _lib.GetWatchCompleted(Profile);
-            var hidden = includeHidden || Config.ShowHiddenChannels ? new List<long>() : Config.HiddenChannels ?? new List<long>();
+            var hidden = WithHidden(includeHidden) ? new List<long>() : Config.HiddenChannels ?? new List<long>();
             watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
         }
@@ -424,6 +445,8 @@ namespace TelegramDownloader.Services.Library
                 var file = await _lib.GetFile(w.ChannelId, w.FileId) ?? await FileFromChannelAsync(w.ChannelId, w.FileId, w.FileName);
                 if (file == null) continue;
                 var item = file.ItemId != null ? items.GetValueOrDefault(file.ItemId) : null;
+                // A user only gets what it may still see (a title may have changed, or the limit).
+                if (_profile.Restricted && (item == null || !CanSee(item))) continue;
                 result.Add(ApiLibraryFileDto.From(file, baseUrl, w, item == null ? null : ApiLibraryItemDto.From(item, baseUrl)));
             }
             return result;
@@ -431,9 +454,9 @@ namespace TelegramDownloader.Services.Library
 
         public async Task<List<ApiLibraryItemDto>> RecentAsync(string? kind, int limit, string baseUrl, bool includeHidden)
         {
-            var items = await _lib.GetAllItems();
+            var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
             if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
-            if (!includeHidden && !Config.ShowHiddenChannels) items = items.Where(i => !IsHidden(i)).ToList();
+            if (!WithHidden(includeHidden)) items = items.Where(i => !IsHidden(i)).ToList();
             items = items.OrderByDescending(i => i.CreatedAt).Take(limit).ToList();
             var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             return items.Select(i => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()))).ToList();
@@ -441,7 +464,7 @@ namespace TelegramDownloader.Services.Library
 
         public async Task<List<ApiLibraryGenreDto>> GenresAsync(string? kind)
         {
-            var items = await _lib.GetAllItems();
+            var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
             if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
             return items.SelectMany(i => i.Genres).GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new ApiLibraryGenreDto { Name = g.Key, Count = g.Count() })
@@ -482,6 +505,7 @@ namespace TelegramDownloader.Services.Library
             var file = await _lib.GetFile(channelId, fileId);
             if (file == null) return null;
             var item = file.ItemId != null ? await _lib.GetItem(file.ItemId) : null;
+            if (_profile.Restricted && (item == null || !CanSee(item))) return null;
             var watch = await _lib.GetWatch(Profile, channelId, fileId);
             return ApiLibraryFileDto.From(file, baseUrl, watch, item == null ? null : ApiLibraryItemDto.From(item, baseUrl));
         }
@@ -500,6 +524,16 @@ namespace TelegramDownloader.Services.Library
                 Providers = providers,
                 Ready = config.LibraryEnabled && _providers.GetEnabled().Count > 0
             };
+            if (_profile.Restricted)
+            {
+                // A user gets what it sees, nothing about providers, files or scans.
+                stats.Providers = new();
+                var mine = (await _lib.GetAllItems()).Where(CanSee).ToList();
+                stats.Movies = mine.Count(i => i.Kind == LibraryKind.Movie);
+                stats.Series = mine.Count(i => i.Kind == LibraryKind.Series);
+                stats.InProgress = (await _lib.GetWatchInProgress(Profile)).Count;
+                return stats;
+            }
             try
             {
                 var items = await _lib.GetAllItems();

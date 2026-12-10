@@ -112,7 +112,7 @@ namespace TelegramDownloader.Middleware
             };
         }
 
-        public async Task InvokeAsync(HttpContext context, IWebAuthService auth, IWebUserService users)
+        public async Task InvokeAsync(HttpContext context, IWebAuthService auth, IWebUserService users, IUserAccess access)
         {
             var request = BuildRequest(context, auth, users);
             var decision = WebAccessPolicy.Evaluate(request);
@@ -123,7 +123,7 @@ namespace TelegramDownloader.Middleware
             {
                 var user = ResolveUser(context, decision, request, users);
                 context.Items[CurrentUserHttpContextExtensions.ItemKey] = user;
-                if (!UserAccess.Allows(user, decision.Kind, request.Path, request.Method))
+                if (!await access.AllowsAsync(user, decision.Kind, request.Path, request.Method))
                 {
                     _logger.LogInformation("User {User} may not reach {Method} {Path}", user.Name, request.Method, request.Path);
                     await WriteError(context, StatusCodes.Status403Forbidden, ApiErrorCodes.Forbidden, "Not allowed for this user", null);

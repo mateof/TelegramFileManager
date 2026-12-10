@@ -81,6 +81,8 @@ namespace TelegramDownloader.Models.Library
         public List<string> Recommendations { get; set; } = new();
         /// <summary>Age rating by country (ISO 3166-1: <c>ES</c>, <c>US</c>...).</summary>
         public Dictionary<string, string> Certifications { get; set; } = new();
+        /// <summary>Minimum age set by the administrator; it wins over <see cref="Certifications"/>.</summary>
+        public int? AgeOverride { get; set; }
         /// <summary>
         /// Version of the extras stored; items below <see cref="LibraryExtras.Version"/>
         /// get them (again) from TMDB in the background.
