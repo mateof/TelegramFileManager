@@ -158,6 +158,7 @@ builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Player.Playe
 // Task persistence services
 builder.Services.AddSingleton<ITaskPersistenceService, TaskPersistenceService>();
 // Single code path for resuming persisted transfers (startup and the UI/API).
+builder.Services.AddSingleton<TelegramDownloader.Services.Transfers.IUploadPartCleaner, TelegramDownloader.Services.Transfers.UploadPartCleaner>();
 builder.Services.AddSingleton<TelegramDownloader.Services.Transfers.TaskResumeCoordinator>();
 // Waits for TelegramService.WhenSessionReady, so registration order does not matter.
 builder.Services.AddHostedService<TaskResumeService>();

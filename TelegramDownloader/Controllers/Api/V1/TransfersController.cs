@@ -6,6 +6,8 @@ using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Api;
 using TelegramDownloader.Services.Archives;
+using TelegramDownloader.Services.Transfers;
+using TelegramDownloader.Models.Persistence;
 using TelegramDownloader.Services.Upload;
 using TelegramDownloader.Models.FileSystem;
 
@@ -30,6 +32,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         private readonly ITelegramService _telegram;
         private readonly ITaskPersistenceService _persistence;
         private readonly ILogger<TransfersController> _logger;
+        private readonly IUploadPartCleaner _partCleaner;
 
         public TransfersController(
             TransactionInfoService tis,
@@ -37,8 +40,10 @@ namespace TelegramDownloader.Controllers.Api.V1
             IDbService db,
             ITelegramService telegram,
             ITaskPersistenceService persistence,
-            ILogger<TransfersController> logger)
+            ILogger<TransfersController> logger,
+            IUploadPartCleaner partCleaner)
         {
+            _partCleaner = partCleaner;
             _tis = tis;
             _files = files;
             _db = db;
@@ -704,14 +709,32 @@ namespace TelegramDownloader.Controllers.Api.V1
             public string? Message { get; set; }
         }
 
-        /// <summary>Deletes one persisted transfer.</summary>
+        /// <summary>
+        /// Parts a deleted record had sent for its unfinished file. A task still
+        /// loaded in memory keeps them: it can be retried, and canceling it
+        /// deletes them.
+        /// </summary>
+        private Task<int> DeleteAbandonedPartsAsync(PersistedTaskModel task)
+        {
+            if (task.CurrentFile == null || _tis.FindTask(task.InternalId) != null)
+                return Task.FromResult(0);
+            return _partCleaner.DeleteUnusedAsync(task.ChannelId, task.CurrentFile, "the task was deleted");
+        }
+
+        /// <summary>
+        /// Deletes one persisted transfer. Parts already sent to the channel for
+        /// a file the upload had not finished are deleted with it.
+        /// </summary>
         [HttpDelete("persisted/{internalId}")]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
         public async Task<IActionResult> DeletePersisted(string internalId)
         {
             try
             {
+                var task = await _db.GetTaskByInternalId(internalId);
                 await _db.DeleteTask(internalId);
+                if (task != null)
+                    await DeleteAbandonedPartsAsync(task);
                 return OkEmpty("Persisted task deleted");
             }
             catch (Exception ex)
@@ -721,14 +744,20 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
         }
 
-        /// <summary>Deletes every persisted transfer.</summary>
+        /// <summary>
+        /// Deletes every persisted transfer, and the parts their unfinished files
+        /// had already sent to the channel.
+        /// </summary>
         [HttpDelete("persisted")]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
         public async Task<IActionResult> ClearPersisted()
         {
             try
             {
+                var tasks = await _db.GetAllPendingTasks();
                 await _db.ClearAllTasks();
+                foreach (var task in tasks)
+                    await DeleteAbandonedPartsAsync(task);
                 return OkEmpty("Persisted tasks cleared");
             }
             catch (Exception ex)
