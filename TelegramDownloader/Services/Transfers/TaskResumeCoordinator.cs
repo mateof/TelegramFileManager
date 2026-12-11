@@ -31,6 +31,7 @@ namespace TelegramDownloader.Services.Transfers
         private readonly TransactionInfoService _tis;
         private readonly ITelegramService _telegram;
         private readonly ILogger<TaskResumeCoordinator> _logger;
+        private readonly IUploadPartCleaner _partCleaner;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly object _scopeLock = new object();
         private IServiceScope _scope;
@@ -41,8 +42,10 @@ namespace TelegramDownloader.Services.Transfers
             ITaskPersistenceService persistence,
             TransactionInfoService tis,
             ITelegramService telegram,
-            ILogger<TaskResumeCoordinator> logger)
+            ILogger<TaskResumeCoordinator> logger,
+            IUploadPartCleaner partCleaner = null)
         {
+            _partCleaner = partCleaner;
             _serviceProvider = serviceProvider;
             _persistence = persistence;
             _tis = tis;
@@ -225,7 +228,8 @@ namespace TelegramDownloader.Services.Transfers
 
         /// <summary>
         /// Parts recorded for the file in progress are only reused while they
-        /// still exist in the channel and the local file is unchanged.
+        /// still exist in the channel and the local file is unchanged. When they
+        /// are not, the file is uploaded again and the old parts are deleted.
         /// </summary>
         private async Task<PersistedUploadProgress> ValidateUploadedPartsAsync(PersistedTaskModel task)
         {
@@ -237,8 +241,9 @@ namespace TelegramDownloader.Services.Transfers
                 var info = new FileInfo(progress.FilePath);
                 if (!info.Exists || !progress.Matches(info.FullName, info.Length, info.LastWriteTimeUtc.Ticks, progress.Mode, progress.ChunkSize))
                 {
-                    _logger.LogWarning("Batch upload {InternalId}: {File} changed since its parts were sent; it is uploaded again (orphan messages: {Ids})",
+                    _logger.LogWarning("Batch upload {InternalId}: {File} changed since its parts were sent; it is uploaded again (old parts: {Ids})",
                         task.InternalId, progress.FilePath, string.Join(",", progress.Parts.Select(p => p.MessageId)));
+                    await _partCleaner.DeleteUnusedAsync(task.ChannelId, progress, "the file changed before the resume");
                     return null;
                 }
                 foreach (var part in progress.Parts)
@@ -247,6 +252,7 @@ namespace TelegramDownloader.Services.Transfers
                     {
                         _logger.LogWarning("Batch upload {InternalId}: part {Index} of {File} no longer exists in the channel; the file is uploaded again",
                             task.InternalId, part.Index, progress.FilePath);
+                        await _partCleaner.DeleteUnusedAsync(task.ChannelId, progress, "a part was missing on resume");
                         return null;
                     }
                 }
@@ -257,6 +263,7 @@ namespace TelegramDownloader.Services.Transfers
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Batch upload {InternalId}: could not check the parts already sent; the file is uploaded again", task.InternalId);
+                await _partCleaner.DeleteUnusedAsync(task.ChannelId, progress, "the parts could not be checked on resume");
                 return null;
             }
         }

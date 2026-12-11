@@ -14,6 +14,7 @@ using TelegramDownloader.Models.Persistence;
 using TelegramDownloader.Services;
 using TelegramDownloader.Services.Deletes;
 using TelegramDownloader.Services.Upload;
+using TelegramDownloader.Services.Transfers;
 using TL;
 using TelegramDownloader.Models.FileSystem;
 
@@ -242,6 +243,7 @@ namespace TelegramDownloader.Data
         protected ILogger<IFileService> _logger { get; set; }
         protected TransactionInfoService _tis { get; set; }
         protected ITaskPersistenceService _persistence { get; set; }
+        private readonly IUploadPartCleaner _partCleaner;
 
         // User-facing messages: forwarded to the web app on /hubs/events.
         private static readonly NotificationModel notifier = new NotificationModel();
@@ -255,8 +257,9 @@ namespace TelegramDownloader.Data
         const int MaxSize = 1024 * 1024 * 1000; // 1GB
 
 
-        public FileService(ITelegramService ts, IDbService db, ILogger<IFileService> logger, TransactionInfoService tis, ITaskPersistenceService persistence)
+        public FileService(ITelegramService ts, IDbService db, ILogger<IFileService> logger, TransactionInfoService tis, ITaskPersistenceService persistence, IUploadPartCleaner partCleaner = null)
         {
+            _partCleaner = partCleaner;
             _ts = ts;
             _db = db;
             _tis = tis;
@@ -1081,6 +1084,7 @@ namespace TelegramDownloader.Data
             // handler that needs to await this exact upload); otherwise create one.
             idt ??= new InfoDownloadTaksModel();
             idt.tis = _tis;
+            idt.PartCleaner = _partCleaner;
             idt.id = Guid.NewGuid().ToString();
             idt.total = 0;
             idt.totalSize = 0;
