@@ -426,7 +426,10 @@ namespace TelegramDownloader.Services.Library
         {
             var watches = await _lib.GetWatchInProgress(Profile);
             var hidden = WithHidden(includeHidden) ? new List<long>() : Config.HiddenChannels ?? new List<long>();
-            watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
+            // One entry per title: the last episode played of a series, not every one with some progress
+            watches = watches.Where(w => !hidden.Contains(w.ChannelId))
+                .DistinctBy(w => w.ItemId ?? LibraryFile.KeyOf(w.ChannelId, w.FileId))
+                .Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
         }
 
