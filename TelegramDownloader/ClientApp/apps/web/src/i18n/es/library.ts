@@ -284,6 +284,15 @@ const library: Record<string, string> = {
   'rating {value}+': 'nota {value}+',
   'up to {minutes} min': 'hasta {minutes} min',
   'watched': 'vistos',
+  'Could not load the sagas': 'No se pudieron cargar las sagas',
+  'Movies that belong to a saga (like Alien or Shrek) appear here once identified.': 'Las películas que pertenecen a una saga (como Alien o Shrek) aparecen aquí al identificarlas.',
+  'No sagas': 'No hay sagas',
+  'Sagas': 'Sagas',
+  'Search sagas': 'Buscar sagas',
+  'Search sagas...': 'Buscar sagas…',
+  '{count} movies': '{count} películas',
+  '{count} sagas': '{count} sagas',
+  '{watched} of {owned} watched': '{watched} de {owned} vistas',
 };
 
 export default library;

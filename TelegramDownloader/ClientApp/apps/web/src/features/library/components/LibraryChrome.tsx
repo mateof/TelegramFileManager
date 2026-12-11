@@ -1,6 +1,6 @@
 import type { ApiLibraryItemDto, ApiLibraryScanStateDto } from '@tfm/api-client';
 import { Badge, Button, Card, cn, EmptyState, Progress } from '@tfm/ui';
-import { Clapperboard, Film, Info, ListVideo, Play, RefreshCw, ScanSearch, Settings, Square, Tv, WandSparkles } from 'lucide-react';
+import { Clapperboard, Film, Info, Layers, ListVideo, Play, RefreshCw, ScanSearch, Settings, Square, Tv, WandSparkles } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { useMe } from '@/auth/useMe';
 import { t } from '@/i18n';
@@ -16,6 +16,7 @@ export function LibraryNav({ reviewCount, className }: { reviewCount?: number; c
     { to: '/library', label: t('Home'), icon: Clapperboard, end: true },
     { to: '/library/movies', label: t('Movies'), icon: Film },
     { to: '/library/series', label: t('Series'), icon: Tv },
+    { to: '/library/sagas', label: t('Sagas'), icon: Layers },
     { to: '/library/lists', label: t('Lists'), icon: ListVideo },
     // Identifying files is the administrator's job
     ...(isAdmin ? [{ to: '/library/review', label: t('Needs review'), icon: WandSparkles, count: reviewCount }] : [])

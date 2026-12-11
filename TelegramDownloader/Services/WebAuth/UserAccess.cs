@@ -67,6 +67,7 @@ namespace TelegramDownloader.Services.WebAuth
             new[] { "random" },
             new[] { "up-next" },
             new[] { "people", "*" },
+            new[] { "collections" },
             new[] { "collections", "*" },
             new[] { "continue" },
             new[] { "recent" },

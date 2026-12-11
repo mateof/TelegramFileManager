@@ -357,6 +357,22 @@ namespace TelegramDownloader.Models.Api
     }
 
     /// <summary>The collection (saga) of a movie.</summary>
+    /// <summary>A saga of the library: a TMDB collection with at least one of its movies in it.</summary>
+    public class ApiLibrarySagaDto
+    {
+        /// <summary>TMDB collection id: <c>GET /api/v1/library/collections/{id}</c>.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+        /// <summary>Movies of the saga in the library (that the user may see).</summary>
+        public int Owned { get; set; }
+        /// <summary>Of those, watched to the end.</summary>
+        public int Watched { get; set; }
+        public int? FirstYear { get; set; }
+        public int? LastYear { get; set; }
+    }
+
     public class ApiLibraryCollectionRefDto
     {
         /// <summary>TMDB collection id: <c>GET /api/v1/library/collections/{id}</c>.</summary>

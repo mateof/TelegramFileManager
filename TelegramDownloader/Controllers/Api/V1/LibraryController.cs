@@ -162,6 +162,15 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         /// <summary>A collection (saga): every movie of it, each with the library title when there is one.</summary>
         /// <remarks>The list of movies comes from TMDB (cached for a week); without TMDB only the owned ones are listed.</remarks>
+        /// <summary>The sagas of the library: TMDB collections with at least one of their movies in it, by name.</summary>
+        [HttpGet("collections")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibrarySagaDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Sagas([FromQuery] bool includeHidden = false)
+        {
+            if (Disabled() is IActionResult r) return r;
+            return OkResult(await _library.SagasAsync(BaseUrl, includeHidden));
+        }
+
         [HttpGet("collections/{collectionId}")]
         [ProducesResponseType(typeof(ApiResult<ApiLibraryCollectionDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
