@@ -19,6 +19,7 @@ import type {
   LibraryIdentifyItemRequest,
   LibraryItemsQuery,
   ApiLibraryListDto,
+  ApiLibrarySagaDto,
   LibraryListCreateRequest,
   LibraryListUpdateRequest,
   LibraryItemWatchedRequest,
@@ -133,6 +134,9 @@ export function createLibraryApi(http: HttpClient) {
       http.post<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/refresh`, undefined, { signal }),
     /** PUT /api/v1/library/items/{id}/age (administrator): minimum age by hand; null goes back to the ratings. */
     setItemAge: (id: string, age: number | null) => http.put<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/age`, { age }),
+
+    /** GET /api/v1/library/collections: the sagas of the library, by name (`library.sagas`). */
+    sagas: (signal?: AbortSignal) => http.get<ApiLibrarySagaDto[]>(`${BASE}/collections`, { signal }),
 
     // ----- lists (of the user; `watchlist` is "Mi lista") -----
     lists: (signal?: AbortSignal) => http.get<ApiLibraryListDto[]>(`${BASE}/lists`, { signal }),

@@ -300,6 +300,33 @@ namespace TelegramDownloader.Services.Library
             };
         }
 
+        /// <summary>The sagas of the library (TMDB collections with movies in it), by name.</summary>
+        public async Task<List<ApiLibrarySagaDto>> SagasAsync(string baseUrl, bool includeHidden)
+        {
+            var items = (await _lib.GetAllItems())
+                .Where(i => i.Collection != null && !string.IsNullOrEmpty(i.Collection.Id) && CanSee(i))
+                .Where(i => WithHidden(includeHidden) || !IsHidden(i))
+                .ToList();
+            if (items.Count == 0) return new List<ApiLibrarySagaDto>();
+            var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
+            return items.GroupBy(i => i.Collection!.Id).Select(g =>
+            {
+                var reference = g.Select(i => i.Collection!).FirstOrDefault(c => c.PosterUrl != null) ?? g.First().Collection!;
+                var years = g.Select(i => i.Year).OfType<int>().ToList();
+                return new ApiLibrarySagaDto
+                {
+                    Id = g.Key,
+                    Name = reference.Name,
+                    PosterUrl = LibraryImageService.ProxyUrl(baseUrl, reference.PosterUrl ?? g.Select(i => i.PosterUrl).FirstOrDefault(p => p != null), "w342"),
+                    BackdropUrl = LibraryImageService.ProxyUrl(baseUrl, reference.BackdropUrl, "w1280"),
+                    Owned = g.Count(),
+                    Watched = g.Count(i => Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()).Completed),
+                    FirstYear = years.Count > 0 ? years.Min() : null,
+                    LastYear = years.Count > 0 ? years.Max() : null
+                };
+            }).OrderBy(s => MediaNameParser.SortTitle(s.Name)).ToList();
+        }
+
         /// <summary>A collection (saga): every movie of it from TMDB, each with the library one when there is. Null when unknown.</summary>
         public async Task<ApiLibraryCollectionDto?> CollectionAsync(string collectionId, string baseUrl, bool includeHidden, CancellationToken ct)
         {
@@ -426,7 +453,10 @@ namespace TelegramDownloader.Services.Library
         {
             var watches = await _lib.GetWatchInProgress(Profile);
             var hidden = WithHidden(includeHidden) ? new List<long>() : Config.HiddenChannels ?? new List<long>();
-            watches = watches.Where(w => !hidden.Contains(w.ChannelId)).Take(limit).ToList();
+            // One entry per title: the last episode played of a series, not every one with some progress
+            watches = watches.Where(w => !hidden.Contains(w.ChannelId))
+                .DistinctBy(w => w.ItemId ?? LibraryFile.KeyOf(w.ChannelId, w.FileId))
+                .Take(limit).ToList();
             return await FilesForWatchesAsync(watches, baseUrl);
         }
 

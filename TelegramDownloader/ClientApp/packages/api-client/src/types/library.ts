@@ -664,3 +664,18 @@ export interface LibraryListUpdateRequest {
   filter?: LibraryListFilter;
   removeWatched?: boolean;
 }
+
+/** A saga of the library: a TMDB collection with movies in it (`library.sagas`). */
+export interface ApiLibrarySagaDto {
+  /** TMDB collection id: `GET /api/v1/library/collections/{id}`. */
+  id: string;
+  name: string;
+  posterUrl?: string | null;
+  backdropUrl?: string | null;
+  /** Movies of the saga in the library. */
+  owned: number;
+  /** Of those, watched to the end. */
+  watched: number;
+  firstYear?: number | null;
+  lastYear?: number | null;
+}

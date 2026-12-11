@@ -515,6 +515,14 @@ and keyed by channel and file, so it survives rescans and re-identifications.
   "firstPlayedAt": "…", "lastPlayedAt": "…" }
 ```
 
+## Sagas
+
+`GET /api/v1/library/collections` (capability `library.sagas`) lists the sagas
+of the library: TMDB collections with at least one of their movies in it, by
+name, each with `owned` (movies in the library the user may see), `watched`,
+`firstYear`, `lastYear` and the poster of the collection. Each one opens with
+`GET /api/v1/library/collections/{id}` (every movie of the saga, owned or not).
+
 ## Lists
 
 Every user has its own lists (capability `library.lists`): **Mi lista** (to
