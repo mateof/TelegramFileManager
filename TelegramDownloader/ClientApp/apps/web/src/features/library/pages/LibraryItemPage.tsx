@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useMe } from '@/auth/useMe';
+import { mayBrowse, useMe } from '@/auth/useMe';
 import { containingFolderRoute } from '@/features/search/fileMedia';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -396,7 +396,7 @@ function FileMenu({ file, onIdentify }: { file: ApiLibraryFileDto; onIdentify: (
             </DropdownMenuItem>
           </>
         )}
-        {(me.isAdmin || me.channels.includes(file.channelId)) && (
+        {mayBrowse(me, file.channelId) && (
           <DropdownMenuItem onSelect={() => void navigate(containingFolderRoute(String(file.channelId), file.folderPath))}>
             <FolderOpen /> {t('Open containing folder')}
           </DropdownMenuItem>

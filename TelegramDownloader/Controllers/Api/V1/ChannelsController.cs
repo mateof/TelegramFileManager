@@ -92,10 +92,11 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (favoritesOnly)
                     items = items.Where(c => c.IsFavorite).ToList();
 
-                // A user sees exactly the channels it was given (hidden or not).
+                // A user sees the channels it was given (hidden or not), or with
+                // "all channels" every one that is not hidden.
                 var me = HttpContext.GetCurrentUser();
                 if (!me.IsAdmin)
-                    items = items.Where(c => me.Permissions.Channels.Contains(c.Id)).ToList();
+                    items = items.Where(c => me.MayBrowseChannel(c.Id)).ToList();
                 // Hidden channels are excluded unless explicitly requested or the
                 // "show hidden channels" setting is on.
                 else if (hiddenOnly)

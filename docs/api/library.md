@@ -509,6 +509,12 @@ stops. The file becomes `completed` when the position passes
 is sent (the player reached the end). The state is **global** (one profile)
 and keyed by channel and file, so it survives rescans and re-identifications.
 
+Progress saved offline (capability `library.offline`) is sent later with
+`"playedAt": "2026-12-10T21:30:00Z"`, the time it was played (a time in the
+future counts as now). It becomes `lastPlayedAt`. When the saved progress is
+newer, the position is kept; only `completed: true` still marks the file as
+watched.
+
 ```json
 { "channelId": 1290586824, "fileId": "66f1…", "fileName": "…", "itemId": "66f2…", "season": 2, "episode": 5,
   "positionMs": 1250000, "durationMs": 2800000, "progress": 0.4464, "completed": false, "playCount": 0,

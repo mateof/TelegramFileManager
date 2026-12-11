@@ -7,14 +7,20 @@ namespace TelegramDownloader.Models.Api
         public List<string> Sections { get; set; } = new();
         /// <summary>Channels whose files it may browse and play. Empty: none.</summary>
         public List<long> Channels { get; set; } = new();
+        /// <summary>Every channel, also future ones, except the hidden ones (those only when listed in <c>channels</c>).</summary>
+        public bool AllChannels { get; set; }
         /// <summary>Highest age rating of the library it may see; null: no limit.</summary>
         public int? MaxAge { get; set; }
+        /// <summary>May download files, also to watch them offline in its apps.</summary>
+        public bool CanDownload { get; set; }
 
         public static ApiUserPermissionsDto From(WebUserPermissions p) => new()
         {
             Sections = p.Sections.ToList(),
             Channels = p.Channels.ToList(),
-            MaxAge = p.MaxAge
+            AllChannels = p.AllChannels,
+            MaxAge = p.MaxAge,
+            CanDownload = p.CanDownload
         };
     }
 
@@ -25,6 +31,8 @@ namespace TelegramDownloader.Models.Api
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public bool IsAdmin { get; set; }
+        /// <summary>May download files and keep them offline (always for the administrator).</summary>
+        public bool CanDownload { get; set; }
         /// <summary>Null for the administrator, who sees everything.</summary>
         public ApiUserPermissionsDto? Permissions { get; set; }
     }

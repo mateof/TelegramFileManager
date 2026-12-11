@@ -2,7 +2,7 @@ import { Avatar, CommandPalette, Kbd, useAppearance, type CommandGroup } from '@
 import { FolderTree, LayoutGrid, PanelLeft, Search, SunMoon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useMe } from '@/auth/useMe';
+import { hasChannels, useMe } from '@/auth/useMe';
 import { t } from '@/i18n';
 import { useUi } from '@/stores/ui';
 import { useCommandRegistry } from './commands';
@@ -26,7 +26,7 @@ export default function CommandPaletteContent() {
       id: 'pages',
       heading: t('Pages'),
       items: [
-        ...(me.isAdmin || me.channels.length > 0
+        ...(hasChannels(me)
           ? [{ id: 'channels', label: t('Channels'), icon: <FolderTree />, onSelect: () => navigate('/channels') }]
           : []),
         ...navSections(me).flatMap((s) =>

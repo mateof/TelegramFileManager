@@ -4,7 +4,7 @@ import { useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'r
 import { NavLink } from 'react-router';
 import { t } from '@/i18n';
 import { useUi } from '@/stores/ui';
-import { homeOf, useMe } from '@/auth/useMe';
+import { hasChannels, homeOf, useMe } from '@/auth/useMe';
 import { ChannelList } from './ChannelList';
 import { Logo } from './Logo';
 import { navSections, type NavItem } from './nav';
@@ -205,7 +205,7 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
           )}
         </>
       )}
-      {(me.isAdmin || me.channels.length > 0) && (
+      {hasChannels(me) && (
         <ChannelList
           collapsed={collapsed}
           onNavigate={onNavigate}

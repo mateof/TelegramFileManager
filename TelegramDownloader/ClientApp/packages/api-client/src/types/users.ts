@@ -6,8 +6,12 @@ export interface ApiUserPermissionsDto {
   sections: string[];
   /** Channels whose files it may browse and play. */
   channels: number[];
+  /** Every channel, also those added later, except the hidden ones (those only when listed in `channels`). */
+  allChannels?: boolean;
   /** Highest age rating of the library it may see; null: no limit. */
   maxAge?: number | null;
+  /** May download files, also to keep them offline in its apps. */
+  canDownload?: boolean;
 }
 
 /** The user of the request, in `GET /api/v1/web-auth/status`. */
@@ -16,6 +20,8 @@ export interface WebAuthUserDto {
   id: string;
   name: string;
   isAdmin: boolean;
+  /** May download files and keep them offline (always true for the administrator). */
+  canDownload?: boolean;
   /** Null for the administrator, who sees everything. */
   permissions?: ApiUserPermissionsDto | null;
 }

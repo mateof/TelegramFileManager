@@ -810,6 +810,12 @@ namespace TelegramDownloader.Models.Api
         public long DurationMs { get; set; }
         /// <summary>Force the watched flag (e.g. the player reached the end).</summary>
         public bool? Completed { get; set; }
+        /// <summary>
+        /// When it was played, for progress saved offline and sent later. Older
+        /// than the saved progress: only a finished file still counts as watched.
+        /// Null: now.
+        /// </summary>
+        public DateTime? PlayedAt { get; set; }
     }
 
     /// <summary>A list of the user ("Mi lista", its own, or a smart one).</summary>

@@ -333,6 +333,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             Id = user.Id,
             Name = user.Name,
             IsAdmin = user.IsAdmin,
+            CanDownload = user.CanDownload,
             Permissions = user.IsAdmin ? null : ApiUserPermissionsDto.From(user.Permissions)
         };
 

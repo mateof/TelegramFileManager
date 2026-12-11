@@ -9,6 +9,7 @@ using TelegramDownloader.Services;
 using TelegramDownloader.Services.Api;
 using TelegramDownloader.Services.Audio;
 using TelegramDownloader.Services.Playback;
+using TelegramDownloader.Services.WebAuth;
 using TL;
 
 namespace TelegramDownloader.Controllers.Api.V1
@@ -30,6 +31,9 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         /// <summary>Thumbnails are cached here (next to the channel image cache).</summary>
         public static readonly string ThumbnailCacheFolder = Path.Combine(Path.GetTempPath(), "TFM_Thumbnails");
+
+        /// <summary>Answer to a user without the download permission asking for an attachment.</summary>
+        public const string NoDownloads = "This user may not download files";
 
         private static readonly SemaphoreSlim ThumbnailLock = new SemaphoreSlim(2, 2);
 
@@ -56,6 +60,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// is fetched from Telegram once while it plays. Everything else is
         /// streamed straight from Telegram (photos are cached first).
         /// Pass <c>collectionId</c> for entries of a shared collection.
+        /// <c>attachment</c> answers <c>403</c> to a user without the download
+        /// permission (<c>canDownload</c>).
         /// </remarks>
         /// <param name="channelId">Channel that holds the file.</param>
         /// <param name="fileId">Entry id.</param>
@@ -76,6 +82,8 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] string? collectionId = null)
         {
             var attachment = string.Equals(disposition, "attachment", StringComparison.OrdinalIgnoreCase);
+            if (attachment && !HttpContext.GetCurrentUser().CanDownload)
+                return ForbiddenResult(NoDownloads);
             collectionId = FilesController.NormalizeCollection(collectionId);
 
             BsonFileManagerModel? entry;
@@ -282,6 +290,8 @@ namespace TelegramDownloader.Controllers.Api.V1
             if (!long.TryParse(channelId, out _))
                 return BadRequestResult("channelId must be numeric");
             var attachment = string.Equals(disposition, "attachment", StringComparison.OrdinalIgnoreCase);
+            if (attachment && !HttpContext.GetCurrentUser().CanDownload)
+                return ForbiddenResult(NoDownloads);
 
             Message? message;
             try

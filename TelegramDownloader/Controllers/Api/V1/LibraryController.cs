@@ -769,7 +769,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         private async Task<bool> MayTouchFileAsync(long channelId, string fileId)
         {
             var user = HttpContext.GetCurrentUser();
-            if (user.IsAdmin || user.Permissions.Channels.Contains(channelId)) return true;
+            if (user.MayBrowseChannel(channelId)) return true;
             return await _library.CanSeeFileAsync(channelId, fileId);
         }
 
