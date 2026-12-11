@@ -108,6 +108,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             {
                 Sections = (request.Sections ?? new()).Distinct().ToList(),
                 Channels = (request.Channels ?? new()).Distinct().ToList(),
+                AllChannels = request.AllChannels,
                 MaxAge = request.MaxAge,
                 CanDownload = request.CanDownload
             };

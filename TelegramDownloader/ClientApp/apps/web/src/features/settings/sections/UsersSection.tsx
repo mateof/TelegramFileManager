@@ -95,7 +95,8 @@ function permissionsSummary(user: ApiUserDto): string {
   const parts: string[] = [];
   if (p.sections.includes('library'))
     parts.push(p.maxAge == null ? t('Library') : p.maxAge === 0 ? t('Library (all ages)') : t('Library (up to {age})', { age: p.maxAge }));
-  if (p.channels.length > 0) parts.push(t('{count} channels', { count: p.channels.length }));
+  if (p.allChannels) parts.push(t('All channels'));
+  else if (p.channels.length > 0) parts.push(t('{count} channels', { count: p.channels.length }));
   if (p.canDownload && parts.length > 0) parts.push(t('Downloads'));
   return parts.length ? parts.join(' · ') : t('No access');
 }
@@ -106,6 +107,7 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
   const [library, setLibrary] = useState(user.permissions.sections.includes('library'));
   const [maxAge, setMaxAge] = useState<string>(user.permissions.maxAge == null ? 'none' : String(user.permissions.maxAge));
   const [canDownload, setCanDownload] = useState(user.permissions.canDownload === true);
+  const [allChannels, setAllChannels] = useState(user.permissions.allChannels === true);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(user.permissions.channels));
   const [filter, setFilter] = useState('');
   const list = useMemo(() => {
@@ -118,6 +120,7 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
       api.users.setPermissions(user.id, {
         sections: library ? ['library'] : [],
         channels: [...selected],
+        allChannels,
         maxAge: maxAge === 'none' ? null : Number(maxAge),
         canDownload
       }),
@@ -187,6 +190,13 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
               {t('Channels')} <span className="text-fg-muted">({selected.size})</span>
             </p>
             <p className="text-xs text-fg-muted">{t('It may browse and play the files of these channels, without changing anything.')}</p>
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="block font-medium">{t('All channels')}</span>
+                <span className="block text-xs text-fg-muted">{t('Also the ones added later. Hidden channels only if you tick them below.')}</span>
+              </span>
+              <Switch checked={allChannels} onCheckedChange={setAllChannels} aria-label={t('All channels')} />
+            </label>
             <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Filter channels')} aria-label={t('Filter channels')} leading={<Search />} />
             <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
               {channels.isPending ? (

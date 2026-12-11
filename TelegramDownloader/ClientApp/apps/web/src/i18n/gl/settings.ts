@@ -502,6 +502,8 @@ const settings: Record<string, string> = {
   '{count} channels': '{count} canles',
   'Downloads': 'Descargas',
   'It may save the files it can play, and keep movies and episodes in its apps to watch offline.': 'Pode gardar os ficheiros que reproduce e levar películas e capítulos nas súas apps para velos sen conexión.',
+  'All channels': 'Todas as canles',
+  'Also the ones added later. Hidden channels only if you tick them below.': 'Tamén as que se engadan máis adiante. As canles ocultas, só se as marcas abaixo.',
 };
 
 export default settings;

@@ -78,6 +78,12 @@ namespace TelegramDownloader.Models
         /// <summary>Channels whose files it may browse and play.</summary>
         public List<long> Channels { get; set; } = new();
 
+        /// <summary>
+        /// Every channel, also those added later, except the hidden ones (a
+        /// hidden channel is only open when it is in <see cref="Channels"/>).
+        /// </summary>
+        public bool AllChannels { get; set; }
+
         /// <summary>Highest age rating of the library it may see; null: no limit.</summary>
         public int? MaxAge { get; set; }
 
@@ -88,6 +94,7 @@ namespace TelegramDownloader.Models
         {
             Sections = Sections.ToList(),
             Channels = Channels.ToList(),
+            AllChannels = AllChannels,
             MaxAge = MaxAge,
             CanDownload = CanDownload
         };

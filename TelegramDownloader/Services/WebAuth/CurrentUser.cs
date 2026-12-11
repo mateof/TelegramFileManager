@@ -21,6 +21,18 @@ namespace TelegramDownloader.Services.WebAuth
         /// <summary>The profile its progress in the library is kept under.</summary>
         public string Profile => Id;
 
+        /// <summary>Whether it may browse some channel.</summary>
+        public bool HasChannels => IsAdmin || Permissions.AllChannels || Permissions.Channels.Count > 0;
+
+        /// <summary>
+        /// May browse and play the files of the channel: one it was given, or
+        /// with "all channels" any that is not hidden.
+        /// </summary>
+        public bool MayBrowseChannel(long channelId) =>
+            IsAdmin
+            || Permissions.Channels.Contains(channelId)
+            || (Permissions.AllChannels && GeneralConfigStatic.config?.HiddenChannels?.Contains(channelId) != true);
+
         /// <summary>May download files (attachments) and keep them offline.</summary>
         public bool CanDownload => IsAdmin || Permissions.CanDownload;
     }

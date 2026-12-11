@@ -130,11 +130,11 @@ namespace TelegramDownloader.Services.WebAuth
         /// <summary><c>/api/v1/channels/...</c>: the list (filtered by the controller), its channels, and library files.</summary>
         private async Task<bool> ChannelAsync(CurrentUser user, string[] rest)
         {
-            if (rest.Length == 0) return user.Permissions.Channels.Count > 0;
+            if (rest.Length == 0) return user.HasChannels;
             if (!long.TryParse(rest[0], out var channelId)) return false;
             var inside = rest[1..];
 
-            if (user.Permissions.Channels.Contains(channelId) && ChannelReads.Any(r => Matches(r, inside)))
+            if (user.MayBrowseChannel(channelId) && ChannelReads.Any(r => Matches(r, inside)))
                 return true;
 
             // A title of the library may live in a channel the user was not given.

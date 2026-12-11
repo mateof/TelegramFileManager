@@ -11,6 +11,8 @@ export interface Me {
   library: boolean;
   /** Channels it may browse (empty: none). */
   channels: number[];
+  /** Every channel that is not hidden, plus those in `channels`. */
+  allChannels: boolean;
   /** Highest age of the library it sees; null: no limit. */
   maxAge: number | null;
   /** May download files. */
@@ -22,6 +24,7 @@ const ADMIN: Me = {
   isAdmin: true,
   library: true,
   channels: [],
+  allChannels: true,
   maxAge: null,
   canDownload: true,
 };
@@ -35,6 +38,7 @@ export function meOf(user?: WebAuthUserDto | null): Me {
     isAdmin: false,
     library: p?.sections.includes("library") ?? false,
     channels: p?.channels ?? [],
+    allChannels: p?.allChannels ?? false,
     maxAge: p?.maxAge ?? null,
     canDownload: user.canDownload ?? p?.canDownload ?? false,
   };
@@ -42,7 +46,17 @@ export function meOf(user?: WebAuthUserDto | null): Me {
 
 /** Whether a user can open anything at all. */
 export function hasAccess(me: Me): boolean {
-  return me.isAdmin || me.library || me.channels.length > 0;
+  return me.isAdmin || me.library || hasChannels(me);
+}
+
+/** Whether it may browse some channel. */
+export function hasChannels(me: Me): boolean {
+  return me.isAdmin || me.allChannels || me.channels.length > 0;
+}
+
+/** Whether it may browse this channel (a hidden one with "all channels" answers 403 on the server). */
+export function mayBrowse(me: Me, channelId: number): boolean {
+  return me.isAdmin || me.allChannels || me.channels.includes(channelId);
 }
 
 /** Where the app starts for this user. */

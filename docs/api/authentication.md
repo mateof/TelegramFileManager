@@ -432,7 +432,7 @@ longer works (revoked, user disabled or deleted) answers `401 unauthorized`
 #### Permissions
 
 `PUT /api/v1/users/{id}/permissions` (administrator)
-`{ "sections": ["library"], "channels": [-1001234567890], "maxAge": 12, "canDownload": true }`
+`{ "sections": ["library"], "channels": [-1001234567890], "allChannels": false, "maxAge": 12, "canDownload": true }`
 decides what a user may reach. Everything else answers `403 forbidden`.
 
 | Given | It may |
@@ -440,6 +440,7 @@ decides what a user may reach. Everything else answers `403 forbidden`.
 | nothing | only its session (`/web-auth/**`) and `GET /api/mobile/capabilities` |
 | section `library` | `GET /api/v1/library/` `items`, `items/{id}`, `random`, `up-next`, `people/{id}`, `collections/{id}`, `continue`, `recent`, `genres`, `stats` (only its counts), `images/{key}`, `watch/history`, `watch/{ch}/{file}`, `files/{ch}/{file}`; save its own progress (`PUT/DELETE watch/{ch}/{file}`, `POST/DELETE watch/{ch}/{file}/watched`, `POST/DELETE items/{id}/watched`); and play the files of the titles it sees (`GET /api/v1/channels/{ch}/files/{file}[/content\|/stream\|/transcoded]`) **whatever their channel** |
 | `maxAge` | with the library, only titles whose age is known and not higher (TMDB rating of the library country, else the US one, else the highest known; or the one set with `PUT /api/v1/library/items/{id}/age` `{ "age": 12 }`) |
+| `allChannels` | the same as `channels` for every channel, also those added later, except the hidden ones (a hidden channel only when it is also in `channels`) |
 | `canDownload` | save what it may play: `disposition=attachment` of `files/{file}/content` and `messages/{id}/content` (without it, `403 forbidden`). Apps use it to keep movies and episodes offline (capability `library.offline`). The administrator always may |
 | `channels` | `GET /api/v1/channels` (only those), and read-only views of each: the channel, its files and messages (list, search, counts, window), file details and content, message content and thumbnails, the channel image. Not its refresh, export of messages, favourites or anything that changes |
 

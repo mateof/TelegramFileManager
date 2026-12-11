@@ -7,6 +7,8 @@ namespace TelegramDownloader.Models.Api
         public List<string> Sections { get; set; } = new();
         /// <summary>Channels whose files it may browse and play. Empty: none.</summary>
         public List<long> Channels { get; set; } = new();
+        /// <summary>Every channel, also future ones, except the hidden ones (those only when listed in <c>channels</c>).</summary>
+        public bool AllChannels { get; set; }
         /// <summary>Highest age rating of the library it may see; null: no limit.</summary>
         public int? MaxAge { get; set; }
         /// <summary>May download files, also to watch them offline in its apps.</summary>
@@ -16,6 +18,7 @@ namespace TelegramDownloader.Models.Api
         {
             Sections = p.Sections.ToList(),
             Channels = p.Channels.ToList(),
+            AllChannels = p.AllChannels,
             MaxAge = p.MaxAge,
             CanDownload = p.CanDownload
         };

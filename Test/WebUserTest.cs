@@ -274,6 +274,39 @@ namespace Test
         }
 
         [Test]
+        public async Task AllChannelsOpensEveryChannelButTheHiddenOnes()
+        {
+            var config = GeneralConfigStatic.config ??= new GeneralConfig();
+            var before = config.HiddenChannels;
+            config.HiddenChannels = new List<long> { 7 };
+            try
+            {
+                var (users, token) = await UserWith(new WebUserPermissions { AllChannels = true });
+                async Task<bool> Can(string path, string method = "GET") => (await Run(users, path, token, method)).NextCalled;
+                Assert.Multiple(async () =>
+                {
+                    Assert.That(await Can("/api/v1/channels"), Is.True);
+                    Assert.That(await Can("/api/v1/channels/9/files"), Is.True);
+                    Assert.That(await Can("/api/v1/channels/123/files/abc/content"), Is.True, "also channels added later");
+                    Assert.That(await Can("/api/v1/channels/9/files", "POST"), Is.False, "still read-only");
+                    Assert.That(await Can("/api/v1/channels/7/files"), Is.False, "a hidden channel");
+                    Assert.That(await Can("/api/v1/library/items"), Is.False, "no library section");
+                });
+
+                // A hidden channel given by name is open.
+                var given = CurrentUser.From(new WebUser { Name = "eva", Permissions = { AllChannels = true, Channels = { 7 } } });
+                Assert.That(given.MayBrowseChannel(7), Is.True);
+                Assert.That(given.HasChannels, Is.True);
+                Assert.That(CurrentUser.From(new WebUser { Name = "ana" }).HasChannels, Is.False);
+                Assert.That(ApiUserPermissionsDto.From(given.Permissions).AllChannels, Is.True);
+            }
+            finally
+            {
+                config.HiddenChannels = before;
+            }
+        }
+
+        [Test]
         public async Task TheCatalogueOfAUserStopsAtItsAge()
         {
             var db = new FakeLibraryDb();
