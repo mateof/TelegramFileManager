@@ -13,6 +13,8 @@ export interface Me {
   channels: number[];
   /** Highest age of the library it sees; null: no limit. */
   maxAge: number | null;
+  /** May download files. */
+  canDownload: boolean;
 }
 
 const ADMIN: Me = {
@@ -21,6 +23,7 @@ const ADMIN: Me = {
   library: true,
   channels: [],
   maxAge: null,
+  canDownload: true,
 };
 
 /** The administrator unless the server says otherwise (servers without users, open mode). */
@@ -33,6 +36,7 @@ export function meOf(user?: WebAuthUserDto | null): Me {
     library: p?.sections.includes("library") ?? false,
     channels: p?.channels ?? [],
     maxAge: p?.maxAge ?? null,
+    canDownload: user.canDownload ?? p?.canDownload ?? false,
   };
 }
 

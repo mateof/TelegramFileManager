@@ -627,8 +627,25 @@ namespace TelegramDownloader.Services.Library
 
         public async Task<WatchState?> UpdateWatchAsync(long channelId, string fileId, LibraryWatchUpdateRequest request)
         {
+            var known = request.PlayedAt.HasValue && await _lib.GetWatch(Profile, channelId, fileId) != null;
             var state = await GetOrCreateWatchAsync(channelId, fileId);
             if (state == null) return null;
+            var now = DateTime.UtcNow;
+            var playedAt = PlayedAtOf(request.PlayedAt, now);
+            if (known && state.LastPlayedAt > playedAt)
+            {
+                // Progress saved offline that arrives after a newer one: the
+                // position stays, but a file watched to the end still counts.
+                if (request.Completed == true && !state.Completed)
+                {
+                    state.Completed = true;
+                    state.PlayCount++;
+                    await _lib.UpsertWatch(state);
+                    await LeaveListsWhenWatchedAsync(state.ItemId);
+                }
+                return state;
+            }
+            if (!known && request.PlayedAt.HasValue) state.FirstPlayedAt = playedAt;
             var wasCompleted = state.Completed;
             state.PositionMs = Math.Max(0, request.PositionMs);
             if (request.DurationMs > 0) state.DurationMs = request.DurationMs;
@@ -641,10 +658,23 @@ namespace TelegramDownloader.Services.Library
             }
             state.Completed = completed;
             if (completed && !wasCompleted) state.PlayCount++;
-            state.LastPlayedAt = DateTime.UtcNow;
+            state.LastPlayedAt = playedAt;
             await _lib.UpsertWatch(state);
             if (completed && !wasCompleted) await LeaveListsWhenWatchedAsync(state.ItemId);
             return state;
+        }
+
+        /// <summary>The time a client says it played a file: UTC, never in the future.</summary>
+        public static DateTime PlayedAtOf(DateTime? playedAt, DateTime now)
+        {
+            if (playedAt == null) return now;
+            var utc = playedAt.Value.Kind switch
+            {
+                DateTimeKind.Utc => playedAt.Value,
+                DateTimeKind.Local => playedAt.Value.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(playedAt.Value, DateTimeKind.Utc)
+            };
+            return utc > now ? now : utc;
         }
 
         public async Task<WatchState?> SetWatchedAsync(long channelId, string fileId, bool watched)

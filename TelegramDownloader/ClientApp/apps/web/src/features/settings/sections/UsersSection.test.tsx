@@ -106,16 +106,17 @@ describe('users', { timeout: 30_000 }, () => {
     await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/web-auth/login').at(-1)?.body).not.toHaveProperty('username'));
   });
 
-  it('gives the library with an age limit and some channels', async () => {
+  it('gives the library with an age limit, some channels and downloads', async () => {
     const calls = mockServer();
     const user = renderWith(<UsersSection />);
     expect(await screen.findByText('No access')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Permissions' }));
     await user.click(await screen.findByRole('switch', { name: 'Movies and series' }));
     await user.click(await screen.findByRole('checkbox', { name: 'Pelis' }));
+    await user.click(screen.getByRole('switch', { name: 'Downloads' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/users/u1/permissions')?.body).toEqual({ sections: ['library'], channels: [9], maxAge: null })
+      expect(calls.find((c) => c.method === 'PUT' && c.path === '/api/v1/users/u1/permissions')?.body).toEqual({ sections: ['library'], channels: [9], maxAge: null, canDownload: true })
     );
   });
 });

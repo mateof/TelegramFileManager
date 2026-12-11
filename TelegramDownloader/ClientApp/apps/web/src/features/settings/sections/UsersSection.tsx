@@ -1,7 +1,7 @@
 import type { ApiUserDto } from '@tfm/api-client';
 import { Avatar, Badge, Button, Checkbox, confirm, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clapperboard, KeyRound, LogOut, Search, ShieldCheck, Smartphone, Trash2, User, UserPlus, Users } from 'lucide-react';
+import { Clapperboard, Download, KeyRound, LogOut, Search, ShieldCheck, Smartphone, Trash2, User, UserPlus, Users } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -96,6 +96,7 @@ function permissionsSummary(user: ApiUserDto): string {
   if (p.sections.includes('library'))
     parts.push(p.maxAge == null ? t('Library') : p.maxAge === 0 ? t('Library (all ages)') : t('Library (up to {age})', { age: p.maxAge }));
   if (p.channels.length > 0) parts.push(t('{count} channels', { count: p.channels.length }));
+  if (p.canDownload && parts.length > 0) parts.push(t('Downloads'));
   return parts.length ? parts.join(' · ') : t('No access');
 }
 
@@ -104,6 +105,7 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
   const channels = useChannels();
   const [library, setLibrary] = useState(user.permissions.sections.includes('library'));
   const [maxAge, setMaxAge] = useState<string>(user.permissions.maxAge == null ? 'none' : String(user.permissions.maxAge));
+  const [canDownload, setCanDownload] = useState(user.permissions.canDownload === true);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(user.permissions.channels));
   const [filter, setFilter] = useState('');
   const list = useMemo(() => {
@@ -116,7 +118,8 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
       api.users.setPermissions(user.id, {
         sections: library ? ['library'] : [],
         channels: [...selected],
-        maxAge: maxAge === 'none' ? null : Number(maxAge)
+        maxAge: maxAge === 'none' ? null : Number(maxAge),
+        canDownload
       }),
     onSuccess: () => {
       toast.success(t('Permissions saved'));
@@ -170,6 +173,14 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
                 )}
               </Field>
             )}
+          </div>
+          <div className="flex items-center gap-3 rounded-xl border border-border p-4">
+            <Download className="size-5 text-fg-muted" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{t('Downloads')}</p>
+              <p className="text-xs text-fg-muted">{t('It may save the files it can play, and keep movies and episodes in its apps to watch offline.')}</p>
+            </div>
+            <Switch checked={canDownload} onCheckedChange={setCanDownload} aria-label={t('Downloads')} />
           </div>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">

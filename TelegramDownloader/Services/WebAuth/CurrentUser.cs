@@ -20,6 +20,9 @@ namespace TelegramDownloader.Services.WebAuth
 
         /// <summary>The profile its progress in the library is kept under.</summary>
         public string Profile => Id;
+
+        /// <summary>May download files (attachments) and keep them offline.</summary>
+        public bool CanDownload => IsAdmin || Permissions.CanDownload;
     }
 
     public static class CurrentUserHttpContextExtensions
