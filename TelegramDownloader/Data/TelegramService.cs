@@ -185,14 +185,8 @@ namespace TelegramDownloader.Data
             // QR login flow (LoginWithQRCode) asks for the 2FA password through
             // Config("password") - with the default config that prompt would go
             // to the console. Route it to the web UI instead.
-            client = new WTelegram.Client(what => what switch
-            {
-                "api_id" => apiId,
-                "api_hash" => apiHash,
-                "session_pathname" => UserService.USERDATAFOLDER + "/WTelegram.session",
-                "password" => RequestLoginPassword(),
-                _ => null
-            });
+            string sessionPath = UserService.USERDATAFOLDER + "/WTelegram.session";
+            client = new WTelegram.Client(what => LoginConfig(what, apiId, apiHash, sessionPath, qrLoginActive, RequestLoginPassword));
             ApplyConfiguredParallelTransfers(client);
             // The WTelegram log goes to the terminal only when asked, but the
             // waits Telegram imposes are always watched (see TelegramThrottleMonitor).
@@ -1116,6 +1110,22 @@ namespace TelegramDownloader.Data
         private static TaskCompletionSource<string> qrPasswordRequest;
         public static event EventHandler QrPasswordNeeded;
 
+        // True while a QR login runs: only then is the 2FA password asked through
+        // the QR bridge. The phone login (client.Login) must get null instead, so
+        // that WTelegram returns the "password" step to the web; answering from
+        // the bridge there blocked the request until the 5 minute timeout.
+        private static volatile bool qrLoginActive;
+
+        /// <summary>The values the WTelegram client asks for through its config callback.</summary>
+        public static string LoginConfig(string what, string apiId, string apiHash, string sessionPath, bool qrLogin, Func<string> askQrPassword) => what switch
+        {
+            "api_id" => apiId,
+            "api_hash" => apiHash,
+            "session_pathname" => sessionPath,
+            "password" => qrLogin ? askQrPassword() : null,
+            _ => null
+        };
+
         private static string RequestLoginPassword()
         {
             TaskCompletionSource<string> tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1141,7 +1151,16 @@ namespace TelegramDownloader.Data
         public async Task<User> CallQrGenerator(Action<string> func, CancellationToken ct, bool logoutFirst = false)
         {
             // WTelegramClient 4.4.11+ also passes the QR code expiration time; callers only need the tg:// URL.
-            User user = await client.LoginWithQRCode((url, _expires) => func(url), logoutFirst: logoutFirst, ct: ct);
+            User user;
+            qrLoginActive = true;
+            try
+            {
+                user = await client.LoginWithQRCode((url, _expires) => func(url), logoutFirst: logoutFirst, ct: ct);
+            }
+            finally
+            {
+                qrLoginActive = false;
+            }
             if (user != null)
                 await CompleteLogin();
             return user;
