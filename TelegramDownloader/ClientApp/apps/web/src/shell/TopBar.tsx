@@ -24,7 +24,7 @@ import {
   useAppearance,
   useResolvedTheme
 } from '@tfm/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowDownUp,
@@ -40,10 +40,14 @@ import {
   Moon,
   Palette,
   Search,
+  Send,
   Settings,
   Sun
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { useMe } from '@/auth/useMe';
+import { useSignOut } from '@/auth/useSignOut';
+import { useTelegramSignOut } from '@/auth/useTelegramSignOut';
 import { useTelegramStatus } from '@/auth/useTelegramStatus';
 import { ArchiveOperationsSummary } from '@/features/files/archives/ArchiveOperationsSummary';
 import { DeleteOperationsSummary } from '@/features/files/deletes/DeleteOperationsSummary';
@@ -52,7 +56,7 @@ import { LanguageFlag } from './LanguageFlag';
 import { api } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
-import { stopRealtime, useRealtime } from '@/lib/realtime';
+import { useRealtime } from '@/lib/realtime';
 import { useInstallMode } from '@/pwa/install';
 import { installApp } from '@/pwa/installApp';
 import { useUi } from '@/stores/ui';
@@ -220,7 +224,6 @@ function ThemeToggle() {
 }
 
 function UserMenu() {
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const telegram = useTelegramStatus();
   const webAuth = useQuery({ queryKey: queryKeys.webAuthStatus, queryFn: ({ signal }) => api.webAuth.status(signal), enabled: false });
@@ -229,14 +232,9 @@ function UserMenu() {
   const user = telegram.data?.user;
   const name = user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || '' : '';
 
-  const logout = useMutation({
-    mutationFn: () => api.webAuth.logout(),
-    onSettled: async () => {
-      await stopRealtime();
-      qc.clear();
-      await qc.invalidateQueries({ queryKey: queryKeys.webAuthStatus });
-    }
-  });
+  const { signOut } = useSignOut();
+  const telegramSignOut = useTelegramSignOut();
+  const isAdmin = useMe().isAdmin;
   const canSignOut = webAuth.data ? webAuth.data.passwordSet && !webAuth.data.lanBypassActive : true;
   const installMode = useInstallMode();
 
@@ -297,13 +295,16 @@ function UserMenu() {
             {t('Install app')}
           </DropdownMenuItem>
         )}
+        {(canSignOut || (isAdmin && user)) && <DropdownMenuSeparator />}
+        {isAdmin && user && (
+          <DropdownMenuItem icon={<Send />} destructive onSelect={() => void telegramSignOut.signOut()}>
+            {t('Sign out of Telegram')}
+          </DropdownMenuItem>
+        )}
         {canSignOut && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem icon={<LogOut />} destructive onSelect={() => logout.mutate()}>
-              {t('Sign out')}
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem icon={<LogOut />} destructive onSelect={() => void signOut()}>
+            {t('Sign out')}
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1382,9 +1382,33 @@ namespace TelegramDownloader.Data
         public async Task logOff()
         {
             _logger.LogInformation("User logging off");
-            await client.Auth_LogOut();
+            try
+            {
+                await client.Auth_LogOut();
+            }
+            catch (Exception ex)
+            {
+                // A session already closed from another device still has to be
+                // cleared here, or the sign-out could never finish.
+                _logger.LogWarning(ex, "Telegram refused the sign-out, clearing the local session anyway");
+            }
             UserService.deleteUserDataToFile();
             client.Dispose();
+            // Start the next login from a fresh session file: the old one keeps the
+            // signed-out user id, and the status check would try to restore it.
+            string sessionPath = UserService.USERDATAFOLDER + "/WTelegram.session";
+            foreach (string path in new[] { sessionPath, sessionPath + ".snapshot" })
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Could not delete the session file {Path}", path);
+                }
+            }
+            chats = null;
             newClient();
             _logger.LogInformation("User logged off successfully");
         }

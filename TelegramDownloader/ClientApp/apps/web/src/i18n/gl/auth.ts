@@ -56,6 +56,13 @@ const auth: Record<string, string> = {
   'Wrong name or password': 'Usuario ou contrasinal incorrectos',
   'User': 'Usuario',
   'Leave it empty to sign in as the administrator.': 'Déixao baleiro para entrar como administrador.',
+  'Sign out?': 'Pechar sesión?',
+  'You will need the password or a passkey to get back in on this browser.': 'Para volver entrar neste navegador precisarás o contrasinal ou unha passkey.',
+  'Sign out of Telegram?': 'Pechar a sesión de Telegram?',
+  'Sign out of Telegram': 'Pechar sesión de Telegram',
+  'Could not sign out of Telegram': 'Non se puido pechar a sesión de Telegram',
+  'The server closes its Telegram session: every browser and app loses access to the channels, and transfers in progress stop, until you sign in to Telegram again with the QR code or the phone number.': 'O servidor pecha a súa sesión de Telegram: todos os navegadores e apps perden o acceso ás canles e páranse as transferencias en curso, ata que volvas entrar en Telegram co código QR ou o número de teléfono.',
+  'Closes the Telegram session of the server for every browser and app. You will have to sign in to Telegram again.': 'Pecha a sesión de Telegram do servidor para todos os navegadores e apps. Terás que volver entrar en Telegram.',
 };
 
 export default auth;
