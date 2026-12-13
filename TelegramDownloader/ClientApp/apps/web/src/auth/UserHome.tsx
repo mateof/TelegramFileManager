@@ -1,12 +1,12 @@
 import type { WebAuthUserDto } from '@tfm/api-client';
 import { Button, Field, Input, toast } from '@tfm/ui';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { KeyRound, LogOut, ShieldOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
-import { queryKeys } from '@/lib/queryKeys';
 import { AuthShell } from './AuthShell';
+import { useSignOut } from './useSignOut';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -15,16 +15,9 @@ const MIN_PASSWORD_LENGTH = 8;
  * who it is, its password and signing out.
  */
 export function UserHome({ user }: { user: WebAuthUserDto }) {
-  const qc = useQueryClient();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
-  const logout = useMutation({
-    mutationFn: () => api.webAuth.logout(),
-    onSuccess: () => {
-      qc.clear();
-      void qc.invalidateQueries({ queryKey: queryKeys.webAuthStatus });
-    }
-  });
+  const logout = useSignOut();
   const change = useMutation({
     mutationFn: () => api.webAuth.changePassword({ currentPassword: current, newPassword: next }),
     onSuccess: () => {
@@ -62,7 +55,7 @@ export function UserHome({ user }: { user: WebAuthUserDto }) {
             {t('Change password')}
           </Button>
         </form>
-        <Button variant="ghost" icon={<LogOut />} loading={logout.isPending} onClick={() => logout.mutate()}>
+        <Button variant="ghost" icon={<LogOut />} loading={logout.isPending} onClick={() => void logout.signOut()}>
           {t('Sign out')}
         </Button>
       </div>

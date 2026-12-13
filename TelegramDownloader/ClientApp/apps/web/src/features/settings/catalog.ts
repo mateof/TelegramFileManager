@@ -217,6 +217,7 @@ export function settingDefs(): SettingDef[] {
     { id: 'passkeys', section: 'security', label: t('Passkeys'), keywords: 'passkey webauthn fido bitwarden biometric windows hello touch id security key' },
     { id: 'lanBypass', section: 'security', label: t('No password on the local network'), keywords: 'lan bypass local' },
     { id: 'signOut', section: 'security', label: t('Sessions'), keywords: 'sign out logout' },
+    { id: 'telegramSignOut', section: 'security', label: t('Sign out of Telegram'), keywords: 'telegram session logout' },
 
     // apps
     { id: 'apiKey', section: 'apps', label: t('API key for apps'), keywords: 'mobile api key token qr' },
