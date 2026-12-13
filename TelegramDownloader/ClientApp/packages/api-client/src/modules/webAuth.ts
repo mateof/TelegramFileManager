@@ -13,6 +13,7 @@ import type {
   WebPasskeyRegisterFinishRequest,
   WebPasskeySettingsRequest
 } from '../types/webAuth';
+import type { ApiUserDeviceDto, WebAuthDeviceLoginRequest, WebAuthDeviceTokenDto } from '../types/users';
 
 const BASE = '/api/v1/web-auth';
 
@@ -31,6 +32,12 @@ export function createWebAuthApi(http: HttpClient) {
     changePassword: (body: WebAuthChangePasswordRequest) => http.post<void>(`${BASE}/password`, body, quiet),
     updateSettings: (body: WebAuthSettingsRequest) => http.put<void>(`${BASE}/settings`, body),
     removePassword: (body: WebAuthRemovePasswordRequest) => http.delete<void>(`${BASE}/password`, body, quiet),
+    /** Apps signed in as the caller; `signIn` gives an app a key of its own (shown once). */
+    devices: {
+      list: (signal?: AbortSignal) => http.get<ApiUserDeviceDto[]>(`${BASE}/devices`, { signal }),
+      signIn: (body: WebAuthDeviceLoginRequest) => http.post<WebAuthDeviceTokenDto>(`${BASE}/devices`, body, quiet),
+      remove: (id: string) => http.delete<void>(`${BASE}/devices/${encodeURIComponent(id)}`)
+    },
     /**
      * Passkeys. Login calls work signed out; the rest need a browser session
      * (`403 session_required` otherwise) and `registerBegin` the current

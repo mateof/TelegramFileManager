@@ -1,9 +1,12 @@
 import { ApiErrorCodes, isApiError } from '@tfm/api-client';
 import { Badge, Button, confirm, Field, Input, Skeleton, Switch, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, LogOut, Network, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { KeyRound, LogOut, Network, Send, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
+import { useMe } from '@/auth/useMe';
+import { useSignOut } from '@/auth/useSignOut';
+import { useTelegramSignOut } from '@/auth/useTelegramSignOut';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { SettingRow, SettingsGroup } from '../components/SettingRow';
@@ -135,10 +138,9 @@ export function SecuritySection() {
     onSuccess: (_d, enabled) => toast.success(enabled ? t('Local network access without password enabled') : t('The password is now required on the local network too')),
     onSettled: () => void qc.invalidateQueries({ queryKey: queryKeys.webAuthStatus })
   });
-  const logout = useMutation({
-    mutationFn: () => api.webAuth.logout(),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.webAuthStatus })
-  });
+  const logout = useSignOut();
+  const telegramLogout = useTelegramSignOut();
+  const isAdmin = useMe().isAdmin;
   const lanId = useId();
 
   if (status.isPending) return <Skeleton className="h-64" />;
@@ -191,10 +193,21 @@ export function SecuritySection() {
             </p>
           }
         >
-          <Button variant="outline" size="sm" icon={<LogOut />} disabled={!s.passwordSet || s.lanBypassActive} loading={logout.isPending} onClick={() => logout.mutate()}>
+          <Button variant="outline" size="sm" icon={<LogOut />} disabled={!s.passwordSet || s.lanBypassActive} loading={logout.isPending} onClick={() => void logout.signOut()}>
             {t('Sign out')}
           </Button>
         </SettingRow>
+        {isAdmin && (
+          <SettingRow
+            id="telegramSignOut"
+            label={t('Sign out of Telegram')}
+            extra={<p className="mt-1 text-xs text-fg-muted">{t('Closes the Telegram session of the server for every browser and app. You will have to sign in to Telegram again.')}</p>}
+          >
+            <Button variant="outline" size="sm" icon={<Send />} loading={telegramLogout.isPending} onClick={() => void telegramLogout.signOut()}>
+              {t('Sign out of Telegram')}
+            </Button>
+          </SettingRow>
+        )}
       </SettingsGroup>
     </>
   );

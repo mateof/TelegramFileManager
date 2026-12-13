@@ -8,7 +8,7 @@ namespace TelegramDownloader.Services.Library
     /// Remembers searches and IMDb lookups in MongoDB so rescans and manual
     /// corrections don't burn the provider quota on the same titles.
     /// </summary>
-    public class CachedMetadataProvider : IMetadataProvider
+    public class CachedMetadataProvider : IMetadataProvider, IMetadataExtrasProvider
     {
         private static readonly TimeSpan Ttl = TimeSpan.FromDays(7);
         private readonly IMetadataProvider _inner;
@@ -54,5 +54,28 @@ namespace TelegramDownloader.Services.Library
         }
 
         public Task EnrichAsync(LibraryItem item, CancellationToken ct) => _inner.EnrichAsync(item, ct);
+
+        /// <summary>The wrapped provider describes people and collections.</summary>
+        public bool HasExtras => _inner is IMetadataExtrasProvider;
+
+        public Task<LibraryPersonDetails?> GetPersonAsync(string personId, CancellationToken ct) =>
+            _inner is IMetadataExtrasProvider extras
+                ? CachedAsync($"{Id}:{_scope}:person:{personId}", () => extras.GetPersonAsync(personId, ct))
+                : Task.FromResult<LibraryPersonDetails?>(null);
+
+        public Task<LibraryCollectionDetails?> GetCollectionAsync(string collectionId, CancellationToken ct) =>
+            _inner is IMetadataExtrasProvider extras
+                ? CachedAsync($"{Id}:{_scope}:collection:{collectionId}", () => extras.GetCollectionAsync(collectionId, ct))
+                : Task.FromResult<LibraryCollectionDetails?>(null);
+
+        private async Task<T?> CachedAsync<T>(string key, Func<Task<T?>> fetch) where T : class
+        {
+            var cached = await _cache.GetCached(key);
+            if (cached != null)
+                return cached == "null" ? null : JsonSerializer.Deserialize<T>(cached);
+            var result = await fetch();
+            await _cache.SetCached(key, result == null ? "null" : JsonSerializer.Serialize(result), Ttl);
+            return result;
+        }
     }
 }

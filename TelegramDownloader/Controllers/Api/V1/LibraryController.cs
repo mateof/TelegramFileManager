@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.WebAuth;
 using TelegramDownloader.Models.Library;
 using TelegramDownloader.Services.Library;
 
@@ -72,6 +73,9 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <c>sortBy</c> accepts <c>title</c> (default), <c>year</c>, <c>added</c>,
         /// <c>rating</c> and <c>lastPlayed</c>. <c>status=review</c> keeps only
         /// items that have a file whose identification deserves a look.
+        /// <c>minYear</c>/<c>maxYear</c>, <c>minRating</c> (0-10), <c>maxRuntime</c>
+        /// (minutes; per episode for series) and <c>watch</c> (<c>unwatched</c>,
+        /// <c>inProgress</c>, <c>watched</c>) narrow the list.
         /// </remarks>
         [HttpGet("items")]
         [ProducesResponseType(typeof(ApiResult<List<ApiLibraryItemDto>>), StatusCodes.Status200OK)]
@@ -81,12 +85,101 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] string? search = null,
             [FromQuery] string? genre = null,
             [FromQuery] string? status = null,
-            [FromQuery] bool includeHidden = false)
+            [FromQuery] bool includeHidden = false,
+            [FromQuery] int? minYear = null,
+            [FromQuery] int? maxYear = null,
+            [FromQuery] double? minRating = null,
+            [FromQuery] int? maxRuntime = null,
+            [FromQuery] string? watch = null)
         {
             if (Disabled() is IActionResult r) return r;
-            var items = await _library.ListItemsAsync(kind, search, genre, status, includeHidden, query.SortBy, query.SortDescending, BaseUrl);
+            var filter = new LibraryItemsFilter
+            {
+                Kind = kind, Search = search, Genre = genre, Status = status, IncludeHidden = includeHidden,
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+            };
+            var items = await _library.ListItemsAsync(filter, query.SortBy, query.SortDescending, BaseUrl);
             var (page, info) = Paginate(items, query);
             return OkPaged(page, info);
+        }
+
+        /// <summary>A title picked at random, for "surprise me".</summary>
+        /// <remarks>
+        /// Takes the filters of <c>GET items</c>; <c>watch</c> defaults to
+        /// <c>unwatched</c> (send <c>any</c> for every title). <c>exclude</c> is the
+        /// id of the title picked before, so "another one" gives another one.
+        /// Answers <c>404</c> when no title passes the filters.
+        /// </remarks>
+        [HttpGet("random")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Random(
+            [FromQuery] string? kind = null,
+            [FromQuery] string? genre = null,
+            [FromQuery] bool includeHidden = false,
+            [FromQuery] int? minYear = null,
+            [FromQuery] int? maxYear = null,
+            [FromQuery] double? minRating = null,
+            [FromQuery] int? maxRuntime = null,
+            [FromQuery] string? watch = LibraryWatchFilter.Unwatched,
+            [FromQuery] string? exclude = null)
+        {
+            if (Disabled() is IActionResult r) return r;
+            var filter = new LibraryItemsFilter
+            {
+                Kind = kind, Genre = genre, IncludeHidden = includeHidden,
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+            };
+            var item = await _library.RandomAsync(filter, BaseUrl, exclude);
+            return item == null ? NotFoundResult("No title passes the filters") : OkResult(item);
+        }
+
+        /// <summary>The next episode of each series being followed (a watched episode, nothing in progress), most recently watched first.</summary>
+        [HttpGet("up-next")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibraryFileDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpNext([FromQuery] int limit = 30, [FromQuery] bool includeHidden = false)
+        {
+            if (Disabled() is IActionResult r) return r;
+            return OkResult(await _library.UpNextAsync(BaseUrl, Math.Clamp(limit, 1, 200), includeHidden));
+        }
+
+        /// <summary>A person of the cast or the crew and the titles of the library they are in.</summary>
+        /// <remarks>
+        /// <c>personId</c> is the TMDB id of the credits of an item. The biography,
+        /// dates and place of birth come from TMDB (cached for a week); without
+        /// TMDB only the name, the photo and the titles are known.
+        /// </remarks>
+        [HttpGet("people/{personId}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryPersonDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Person(string personId, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+        {
+            if (Disabled() is IActionResult r) return r;
+            if (!personId.All(char.IsAsciiDigit)) return BadRequestResult("personId must be a TMDB person id");
+            var dto = await _library.PersonAsync(personId, BaseUrl, includeHidden, ct);
+            return dto == null ? NotFoundResult("Person not found") : OkResult(dto);
+        }
+
+        /// <summary>A collection (saga): every movie of it, each with the library title when there is one.</summary>
+        /// <remarks>The list of movies comes from TMDB (cached for a week); without TMDB only the owned ones are listed.</remarks>
+        /// <summary>The sagas of the library: TMDB collections with at least one of their movies in it, by name.</summary>
+        [HttpGet("collections")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibrarySagaDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Sagas([FromQuery] bool includeHidden = false)
+        {
+            if (Disabled() is IActionResult r) return r;
+            return OkResult(await _library.SagasAsync(BaseUrl, includeHidden));
+        }
+
+        [HttpGet("collections/{collectionId}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryCollectionDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> Collection(string collectionId, [FromQuery] bool includeHidden = false, CancellationToken ct = default)
+        {
+            if (Disabled() is IActionResult r) return r;
+            if (!collectionId.All(char.IsAsciiDigit)) return BadRequestResult("collectionId must be a TMDB collection id");
+            var dto = await _library.CollectionAsync(collectionId, BaseUrl, includeHidden, ct);
+            return dto == null ? NotFoundResult("Collection not found") : OkResult(dto);
         }
 
         /// <summary>One item with its files (movies) or seasons and episodes (series), each with its watch state.</summary>
@@ -259,6 +352,44 @@ namespace TelegramDownloader.Controllers.Api.V1
             return Accepted(ApiResult.Done("Library scan started"));
         }
 
+        /// <summary>Tries name cleanup rules on a file name.</summary>
+        /// <remarks>
+        /// Cleans <c>name</c> with the given rules (the saved ones when omitted)
+        /// and parses it as the scan would: which rules changed it, and the
+        /// title, year, season and episode the library will look for. Works
+        /// with the library disabled, so rules can be prepared first.
+        /// </remarks>
+        [HttpPost("name-cleanup/test")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryNameTestDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        public IActionResult TestNameCleanup([FromBody] LibraryNameTestRequest? request)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Name)) return BadRequestResult("name is required");
+            if (request.Rules?.Count > NameCleaner.MaxRules) return BadRequestResult($"At most {NameCleaner.MaxRules} name cleanup rules");
+            var config = GeneralConfigStatic.config;
+            var presets = request.Presets ?? config.LibraryCleanupPresets;
+            var rules = request.Rules ?? config.LibraryCleanupRules ?? new List<LibraryCleanupRule>();
+            var cleaner = NameCleaner.Create(presets, rules);
+
+            var dto = new ApiLibraryNameTestDto();
+            for (var i = 0; i < rules.Count; i++)
+                if (rules[i] is { Enabled: true } rule && NameCleaner.Validate(rule) is string error)
+                    dto.Errors.Add(new ApiLibraryNameStepDto { Rule = $"custom:{i + 1}", Result = error });
+
+            var trace = cleaner.Run(MediaNameParser.StripExtension(request.Name));
+            dto.Cleaned = trace.Result;
+            dto.Steps = trace.Changes.Select(c => new ApiLibraryNameStepDto { Rule = c.Rule, Result = c.Result }).ToList();
+            var parsed = MediaNameParser.Parse(request.Name, request.FolderPath, null, null, cleaner);
+            dto.Title = parsed.Title;
+            dto.Year = parsed.Year;
+            dto.IsSeries = parsed.IsSeries;
+            dto.Season = parsed.Season;
+            dto.Episode = parsed.Episode;
+            dto.EpisodeEnd = parsed.EpisodeEnd;
+            dto.Source = parsed.Source;
+            return OkResult(dto);
+        }
+
         /// <summary>State of the current or last scan. Persisted, so it survives restarts.</summary>
         [HttpGet("scan")]
         [ProducesResponseType(typeof(ApiResult<ApiLibraryScanStateDto>), StatusCodes.Status200OK)]
@@ -429,6 +560,20 @@ namespace TelegramDownloader.Controllers.Api.V1
             return await _library.UnassignFolderAsync(channelId, path) ? OkEmpty("Folder rule removed") : NotFoundResult("The folder has no rule");
         }
 
+        /// <summary>Sets the minimum age of a title by hand (it wins over the ratings of TMDB); <c>null</c> goes back to them.</summary>
+        /// <remarks>Users with an age limit only see titles whose age is known and within it.</remarks>
+        [HttpPut("items/{id}/age")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDetailDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SetItemAge(string id, [FromBody] LibraryItemAgeRequest request)
+        {
+            if (request?.Age is < 0 or > 21) return BadRequestResult("age must be between 0 and 21, or null");
+            var item = await _db.GetItem(id);
+            if (item == null) return NotFoundResult("Item not found");
+            item.AgeOverride = request?.Age;
+            await _db.UpsertItem(item);
+            return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Age saved");
+        }
+
         /// <summary>Downloads the metadata of an item again (new poster, new episodes...).</summary>
         [HttpPost("items/{id}/refresh")]
         [ProducesResponseType(typeof(ApiResult<ApiLibraryItemDetailDto>), StatusCodes.Status200OK)]
@@ -449,6 +594,94 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         #endregion
 
+        #region Lists
+
+        /// <summary>The lists of the user: "Mi lista" first (made the first time), its own lists and smart lists.</summary>
+        /// <remarks>Each one with how many titles it has now and the posters of the first ones.</remarks>
+        [HttpGet("lists")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiLibraryListDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Lists() => OkResult(await _library.ListsAsync(BaseUrl));
+
+        /// <summary>A list with its titles (only those the user may see). <c>watchlist</c> is "Mi lista".</summary>
+        [HttpGet("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> List(string id)
+        {
+            var dto = await _library.ListAsync(id, BaseUrl);
+            return dto == null ? NotFoundResult("List not found") : OkResult(dto);
+        }
+
+        /// <summary>Creates a list: <c>manual</c> (titles added by hand) or <c>smart</c> (a saved filter, always up to date).</summary>
+        [HttpPost("lists")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> CreateList([FromBody] LibraryListCreateRequest request)
+        {
+            if (request == null) return BadRequestResult("Body required");
+            var (list, error) = await _library.CreateListAsync(request);
+            if (list == null) return BadRequestResult(error ?? "Invalid list");
+            return OkResult(await _library.ListAsync(list.Id, BaseUrl), "List created");
+        }
+
+        /// <summary>Renames a list, changes its filter (smart lists) or whether watched movies leave it.</summary>
+        [HttpPatch("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<ApiLibraryListDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateList(string id, [FromBody] LibraryListUpdateRequest request)
+        {
+            if (request == null) return BadRequestResult("Body required");
+            var (list, error) = await _library.UpdateListAsync(id, request);
+            if (error != null) return BadRequestResult(error);
+            if (list == null) return NotFoundResult("List not found");
+            return OkResult(await _library.ListAsync(list.Id, BaseUrl), "List saved");
+        }
+
+        /// <summary>Deletes a list ("Mi lista" cannot be deleted).</summary>
+        [HttpDelete("lists/{id}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> DeleteList(string id)
+        {
+            var error = await _library.DeleteListAsync(id);
+            return error == null ? OkEmpty("List deleted") : error == "not found" ? NotFoundResult("List not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Adds a title to a manual list (at the end). Adding it twice does nothing.</summary>
+        [HttpPut("lists/{id}/items/{itemId}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> AddToList(string id, string itemId)
+        {
+            var error = await _library.AddToListAsync(id, itemId);
+            return error == null ? OkEmpty("Added") : error == "not found" ? NotFoundResult("List or item not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Takes a title out of a list.</summary>
+        [HttpDelete("lists/{id}/items/{itemId}")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> RemoveFromList(string id, string itemId)
+        {
+            var error = await _library.RemoveFromListAsync(id, itemId);
+            return error == null ? OkEmpty("Removed") : NotFoundResult("List not found");
+        }
+
+        /// <summary>Orders the titles of a manual list: <c>{ "ids": [itemId, ...] }</c>.</summary>
+        [HttpPut("lists/{id}/order")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ReorderList(string id, [FromBody] LibraryOrderRequest request)
+        {
+            var error = await _library.ReorderListAsync(id, request?.Ids ?? new());
+            return error == null ? OkEmpty("Order saved") : error == "not found" ? NotFoundResult("List not found") : BadRequestResult(error);
+        }
+
+        /// <summary>Orders the lists of the user: <c>{ "ids": [listId, ...] }</c> ("Mi lista" stays first).</summary>
+        [HttpPut("lists/order")]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ReorderLists([FromBody] LibraryOrderRequest request)
+        {
+            await _library.ReorderListsAsync(request?.Ids ?? new());
+            return OkEmpty("Order saved");
+        }
+
+        #endregion
+
         #region Watch state
 
         /// <summary>Playback progress of a file, or <c>data: null</c> when it was never played.</summary>
@@ -456,7 +689,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Watch(long channelId, string fileId)
         {
-            var state = await _db.GetWatch(channelId, fileId);
+            var state = await _db.GetWatch(HttpContext.GetCurrentUser().Profile, channelId, fileId);
             return OkResult(state == null ? null : ApiWatchStateDto.From(state));
         }
 
@@ -472,6 +705,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> UpdateWatch(long channelId, string fileId, [FromBody] LibraryWatchUpdateRequest request)
         {
             if (request == null) return BadRequestResult("positionMs and durationMs are required");
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.UpdateWatchAsync(channelId, fileId, request);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state));
@@ -482,6 +716,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status200OK)]
         public async Task<IActionResult> DeleteWatch(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             await _library.DeleteWatchAsync(channelId, fileId);
             return OkEmpty("Progress removed");
         }
@@ -491,6 +726,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> MarkWatched(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.SetWatchedAsync(channelId, fileId, true);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state), "Marked as watched");
@@ -501,6 +737,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<ApiWatchStateDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> MarkUnwatched(long channelId, string fileId)
         {
+            if (!await MayTouchFileAsync(channelId, fileId)) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             var state = await _library.SetWatchedAsync(channelId, fileId, false);
             if (state == null) return NotFoundResult("File not found", ApiErrorCodes.FileNotFound);
             return OkResult(ApiWatchStateDto.From(state), "Marked as not watched");
@@ -512,7 +749,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> MarkItemWatched(string id, [FromBody] LibraryItemWatchedRequest? request)
         {
             var item = await _db.GetItem(id);
-            if (item == null) return NotFoundResult("Item not found");
+            if (item == null || !_library.CanSee(item)) return NotFoundResult("Item not found");
             await _library.SetItemWatchedAsync(item, request?.Season, true);
             return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Marked as watched");
         }
@@ -523,9 +760,17 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> MarkItemUnwatched(string id, [FromQuery] int? season = null)
         {
             var item = await _db.GetItem(id);
-            if (item == null) return NotFoundResult("Item not found");
+            if (item == null || !_library.CanSee(item)) return NotFoundResult("Item not found");
             await _library.SetItemWatchedAsync(item, season, false);
             return OkResult(await _library.GetItemDetailAsync(id, BaseUrl), "Marked as not watched");
+        }
+
+        /// <summary>A user saves progress only for files it may play: those of its channels and of the titles it sees.</summary>
+        private async Task<bool> MayTouchFileAsync(long channelId, string fileId)
+        {
+            var user = HttpContext.GetCurrentUser();
+            if (user.MayBrowseChannel(channelId)) return true;
+            return await _library.CanSeeFileAsync(channelId, fileId);
         }
 
         /// <summary>Files watched to the end, most recent first.</summary>

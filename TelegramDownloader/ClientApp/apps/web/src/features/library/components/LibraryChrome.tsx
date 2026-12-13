@@ -1,7 +1,8 @@
 import type { ApiLibraryItemDto, ApiLibraryScanStateDto } from '@tfm/api-client';
 import { Badge, Button, Card, cn, EmptyState, Progress } from '@tfm/ui';
-import { Clapperboard, Film, Info, Play, RefreshCw, ScanSearch, Settings, Square, Tv, WandSparkles } from 'lucide-react';
+import { Clapperboard, Film, Info, Layers, ListVideo, Play, RefreshCw, ScanSearch, Settings, Square, Tv, WandSparkles } from 'lucide-react';
 import { NavLink } from 'react-router';
+import { useMe } from '@/auth/useMe';
 import { t } from '@/i18n';
 import { formatRuntime, scanPercent } from '../libraryModel';
 import { useScanActions, useScanState } from '../queries';
@@ -10,11 +11,15 @@ import { LibraryImage } from './LibraryImage';
 
 /** Tabs of the library (home, movies, series, review). */
 export function LibraryNav({ reviewCount, className }: { reviewCount?: number; className?: string }) {
+  const isAdmin = useMe().isAdmin;
   const tabs = [
     { to: '/library', label: t('Home'), icon: Clapperboard, end: true },
     { to: '/library/movies', label: t('Movies'), icon: Film },
     { to: '/library/series', label: t('Series'), icon: Tv },
-    { to: '/library/review', label: t('Needs review'), icon: WandSparkles, count: reviewCount }
+    { to: '/library/sagas', label: t('Sagas'), icon: Layers },
+    { to: '/library/lists', label: t('Lists'), icon: ListVideo },
+    // Identifying files is the administrator's job
+    ...(isAdmin ? [{ to: '/library/review', label: t('Needs review'), icon: WandSparkles, count: reviewCount }] : [])
   ];
   return (
     <nav aria-label={t('Library')} className={cn('flex gap-1 overflow-x-auto [scrollbar-width:none]', className)}>
@@ -75,10 +80,13 @@ function scanSummary(s: ApiLibraryScanStateDto) {
 
 /** Live scan state (LibraryScan events) with start / cancel. */
 export function ScanStatus({ compact }: { compact?: boolean }) {
-  const scan = useScanState();
+  const isAdmin = useMe().isAdmin;
+  const scan = useScanState(isAdmin);
   const { start, cancel } = useScanActions();
   const s = scan.data;
   const running = !!s?.running;
+  // Scans are the administrator's
+  if (!isAdmin) return null;
 
   if (compact && !running) {
     return (

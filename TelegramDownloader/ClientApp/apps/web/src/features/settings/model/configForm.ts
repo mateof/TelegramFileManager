@@ -180,6 +180,7 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
   if (v.enableMultiConnectionUploads) range(e, 'uploadConnections', v.uploadConnections, 2, 8);
   if (v.playbackMode === 'buffer' || v.audioPlaybackMode === 'buffer') {
     range(e, 'playbackBufferSeconds', v.playbackBufferSeconds ?? 120, 10, 900);
+    range(e, 'playbackBufferRefillPercent', v.playbackBufferRefillPercent ?? 50, 10, 100);
     range(e, 'playbackBufferMaxMB', v.playbackBufferMaxMB ?? 256, 16, 4096);
   }
   if (v.enableMultiConnectionDownloads || v.enableMultiConnectionUploads) {
@@ -206,6 +207,7 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
     e.libraryProviders = t('Priorities must be whole numbers between 0 and 100');
   }
   if (hasDuplicateRules(v.libraryFolderRules)) e.libraryFolderRules = t('Two rules point to the same folder');
+  if (v.libraryCleanupRules?.some((r) => r.pattern.trim().length === 0)) e.libraryCleanupRules = t('Every rule needs a regular expression');
   return e;
 }
 

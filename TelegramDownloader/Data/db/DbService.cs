@@ -311,6 +311,21 @@ namespace TelegramDownloader.Data.db
                     new ReplaceOptions { IsUpsert = true });
         }
 
+        // The users, next to the web password and for the same reason.
+        private const string WEB_USERS_COLLECTION = "webusers";
+
+        private IMongoCollection<WebUser> WebUsers() =>
+            getDatabase(CONFIG_DB_NAME).GetCollection<WebUser>(WEB_USERS_COLLECTION);
+
+        public async Task<List<WebUser>> LoadWebUsers() =>
+            await (await WebUsers().FindAsync(FilterDefinition<WebUser>.Empty)).ToListAsync();
+
+        public Task SaveWebUser(WebUser user) =>
+            WebUsers().ReplaceOneAsync(Builders<WebUser>.Filter.Eq(x => x.Id, user.Id), user, new ReplaceOptions { IsUpsert = true });
+
+        public Task DeleteWebUser(string id) =>
+            WebUsers().DeleteOneAsync(Builders<WebUser>.Filter.Eq(x => x.Id, id));
+
         public async Task<List<BsonFileManagerModel>> getAllDatabaseData(string dbName, string collectionName = "directory")
         {
             if (collectionName == null)
@@ -953,6 +968,29 @@ namespace TelegramDownloader.Data.db
         }
 
 
+
+        /// <summary>
+        /// The root folder of the index. A channel whose index was never opened,
+        /// or one rebuilt by an import, may have none: it is created then. A root
+        /// kept under another name (an imported shared sub-folder) is used as is.
+        /// </summary>
+        public async Task<BsonFileManagerModel> EnsureRootFolder(string dbName, string collectionName = "directory")
+        {
+            collectionName ??= "directory";
+            BsonFileManagerModel root = await getRootFolder(dbName, collectionName);
+            if (root != null)
+                return root;
+            var collection = getDatabase(dbName).GetCollection<BsonFileManagerModel>(collectionName);
+            root = await collection
+                .Find(x => !x.IsFile && (x.ParentId == "" || x.ParentId == null) && (x.FilePath == "" || x.FilePath == null))
+                .FirstOrDefaultAsync();
+            if (root != null)
+                return root;
+            root = getDefaultEntry();
+            await collection.InsertOneAsync(root);
+            _logger.LogInformation("Root folder created - DbName: {DbName}, Collection: {Collection}", dbName, collectionName);
+            return root;
+        }
 
         public async Task<BsonFileManagerModel> toBasonFile(string Path, string FolderName, FsEntry ParentFolder)
         {

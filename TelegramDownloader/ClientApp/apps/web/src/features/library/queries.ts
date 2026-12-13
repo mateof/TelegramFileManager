@@ -17,6 +17,9 @@ export const libraryKeys = {
   genres: (kind?: LibraryKind) => ['library', 'genres', kind ?? 'all'] as const,
   items: (query: LibraryItemsQuery) => ['library', 'items', query] as const,
   item: (id: string) => ['library', 'item', id] as const,
+  person: (id: string) => ['library', 'person', id] as const,
+  collection: (id: string) => ['library', 'collection', id] as const,
+  upNext: ['library', 'up-next'] as const,
   files: (status: string, search: string, filters: ReviewFilters = {}) => ['library', 'files', status, search, filters] as const,
   facets: (status: string, search: string, filters: ReviewFilters = {}) => ['library', 'facets', status, search, filters] as const,
   folder: (channelId: number | string, path: string) => ['library', 'folder', String(channelId), path] as const,
@@ -74,6 +77,30 @@ export function useItem(id: string) {
   return useQuery({ queryKey: libraryKeys.item(id), queryFn: ({ signal }) => api.library.item(id, signal), enabled: !!id });
 }
 
+export function usePerson(id: string) {
+  return useQuery({ queryKey: libraryKeys.person(id), queryFn: ({ signal }) => api.library.person(id, signal), enabled: !!id, staleTime: 5 * 60_000 });
+}
+
+export function useCollection(id: string) {
+  return useQuery({ queryKey: libraryKeys.collection(id), queryFn: ({ signal }) => api.library.collection(id, signal), enabled: !!id, staleTime: 5 * 60_000 });
+}
+
+/** The next episode of each series being followed. Empty on servers without it. */
+export function useUpNext(enabled = true) {
+  return useQuery({
+    queryKey: libraryKeys.upNext,
+    queryFn: async ({ signal }) => {
+      try {
+        return await api.library.upNext({ limit: 30 }, signal);
+      } catch (error) {
+        if (isApiError(error) && error.status === 404) return [];
+        throw error;
+      }
+    },
+    enabled
+  });
+}
+
 /** Filters of the review queue (`library.fileFilters`): `rule` goes with its `channelId`. */
 export interface ReviewFilters {
   kind?: LibraryKind;
@@ -116,9 +143,9 @@ export function useReviewFacets(status: LibraryFileStatus, search: string, filte
  * State of the library scan: the REST state, kept fresh by the `LibraryScan`
  * event of /hubs/events. When a scan ends the catalogue is refetched.
  */
-export function useScanState() {
+export function useScanState(enabled = true) {
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: libraryKeys.scan, queryFn: ({ signal }) => api.library.scanState(signal), staleTime: 30_000 });
+  const query = useQuery({ queryKey: libraryKeys.scan, queryFn: ({ signal }) => api.library.scanState(signal), staleTime: 30_000, enabled });
   useEventsMessage('LibraryScan', (e) => {
     const previous = qc.getQueryData<ApiLibraryScanStateDto | null>(libraryKeys.scan);
     const next: ApiLibraryScanStateDto | null = e.progress ?? (previous ? { ...previous, running: e.running } : null);

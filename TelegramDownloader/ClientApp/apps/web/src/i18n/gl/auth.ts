@@ -48,7 +48,21 @@ const auth: Record<string, string> = {
   'The passkey request was cancelled or timed out.': 'A solicitude de passkey cancelouse ou caducou.',
   'This authenticator already has a passkey for this server.': 'Este autenticador xa ten unha passkey para este servidor.',
   'The browser refused the request for this domain. Passkeys need HTTPS (or localhost) and the domain they were created on.': 'O navegador rexeitou a solicitude para este dominio. As passkeys necesitan HTTPS (ou localhost) e o dominio no que se crearon.',
-  'This browser or authenticator does not support the requested passkey type.': 'Este navegador ou autenticador non admite o tipo de passkey solicitado.'
+  'This browser or authenticator does not support the requested passkey type.': 'Este navegador ou autenticador non admite o tipo de passkey solicitado.',
+  'Password changed': 'Contrasinal cambiado',
+  'Hello, {name}': 'Ola, {name}',
+  'The administrator has not given you access to anything yet.': 'O administrador aínda non che deu acceso a nada.',
+  'When you are given access, sign in again or reload this page.': 'Cando che dean acceso, volve entrar ou recarga esta páxina.',
+  'Wrong name or password': 'Usuario ou contrasinal incorrectos',
+  'User': 'Usuario',
+  'Leave it empty to sign in as the administrator.': 'Déixao baleiro para entrar como administrador.',
+  'Sign out?': 'Pechar sesión?',
+  'You will need the password or a passkey to get back in on this browser.': 'Para volver entrar neste navegador precisarás o contrasinal ou unha passkey.',
+  'Sign out of Telegram?': 'Pechar a sesión de Telegram?',
+  'Sign out of Telegram': 'Pechar sesión de Telegram',
+  'Could not sign out of Telegram': 'Non se puido pechar a sesión de Telegram',
+  'The server closes its Telegram session: every browser and app loses access to the channels, and transfers in progress stop, until you sign in to Telegram again with the QR code or the phone number.': 'O servidor pecha a súa sesión de Telegram: todos os navegadores e apps perden o acceso ás canles e páranse as transferencias en curso, ata que volvas entrar en Telegram co código QR ou o número de teléfono.',
+  'Closes the Telegram session of the server for every browser and app. You will have to sign in to Telegram again.': 'Pecha a sesión de Telegram do servidor para todos os navegadores e apps. Terás que volver entrar en Telegram.',
 };
 
 export default auth;

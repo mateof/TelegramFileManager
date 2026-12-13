@@ -7,7 +7,7 @@ namespace TelegramDownloader.Services.Library
     /// The Movie Database (api.themoviedb.org v3). Accepts either a v3 API key
     /// or a v4 read access token (a long JWT, sent as a bearer token).
     /// </summary>
-    public class TmdbProvider : HttpMetadataProviderBase
+    public class TmdbProvider : HttpMetadataProviderBase, IMetadataExtrasProvider
     {
         public const string ProviderId = "tmdb";
         public const string ImageBase = "https://image.tmdb.org/t/p/original";
@@ -96,7 +96,12 @@ namespace TelegramDownloader.Services.Library
         {
             var isMovie = kind == LibraryKind.Movie;
             var path = (isMovie ? "movie/" : "tv/") + providerId;
-            using var doc = await GetJsonAsync(Url(path, ("language", _language), ("append_to_response", "external_ids")), ct);
+            // One request brings the extras too: cast and crew, trailers, age ratings, recommendations
+            var append = isMovie
+                ? "external_ids,credits,videos,release_dates,recommendations"
+                : "external_ids,aggregate_credits,videos,content_ratings,recommendations";
+            using var doc = await GetJsonAsync(Url(path, ("language", _language), ("append_to_response", append),
+                ("include_video_language", VideoLanguages)), ct);
             if (doc == null) return null;
             var root = doc.RootElement;
 
@@ -153,6 +158,8 @@ namespace TelegramDownloader.Services.Library
             else if (Blank(Str(root, "imdb_id")) is string imdb2) item.ExternalIds["imdb"] = imdb2;
             if (Int(externalIds, "tvdb_id") is int tvdb) item.ExternalIds["tvdb"] = tvdb.ToString();
 
+            ReadExtras(root, item, isMovie);
+
             // Texts missing in the configured language: fall back to English
             if (item.Overview == null && !_language.StartsWith("en", StringComparison.OrdinalIgnoreCase))
             {
@@ -205,16 +212,23 @@ namespace TelegramDownloader.Services.Library
         public override async Task EnrichAsync(LibraryItem item, CancellationToken ct)
         {
             if (item.Provider == ProviderId) return;
-            if (item.PosterUrl != null && item.BackdropUrl != null && item.Overview != null && item.ExternalIds.ContainsKey("tmdb")) return;
-            var imdb = item.ImdbId;
-            if (imdb == null) return;
+            if (item.PosterUrl != null && item.BackdropUrl != null && item.Overview != null && item.ExternalIds.ContainsKey("tmdb")
+                && item.ExtrasVersion >= LibraryExtras.Version) return;
 
-            var candidate = await FindByImdbAsync(imdb, item.Kind, ct);
-            if (candidate == null) return;
-            var full = await GetItemAsync(item.Kind, candidate.ProviderId, ct);
+            string? tmdbId = item.ExternalIds.GetValueOrDefault("tmdb");
+            if (tmdbId == null)
+            {
+                var imdb = item.ImdbId;
+                if (imdb == null) return;
+                var candidate = await FindByImdbAsync(imdb, item.Kind, ct);
+                if (candidate == null) return;
+                tmdbId = candidate.ProviderId;
+            }
+            var full = await GetItemAsync(item.Kind, tmdbId, ct);
             if (full == null) return;
 
-            item.ExternalIds.TryAdd("tmdb", candidate.ProviderId);
+            item.ExternalIds.TryAdd("tmdb", tmdbId);
+            CopyExtras(full, item);
             item.PosterUrl ??= full.PosterUrl;
             item.BackdropUrl ??= full.BackdropUrl;
             item.Overview ??= full.Overview;
@@ -227,5 +241,221 @@ namespace TelegramDownloader.Services.Library
             foreach (var s in item.Seasons)
                 s.PosterUrl ??= full.Seasons.FirstOrDefault(x => x.Number == s.Number)?.PosterUrl;
         }
+
+        #region Extras
+
+        /// <summary>
+        /// Languages of the trailers kept: the one of the library and those of
+        /// the apps (Galician, Spanish, English), plus the ones without a language.
+        /// </summary>
+        private string VideoLanguages =>
+            string.Join(",", new[] { _language.Split('-')[0].ToLowerInvariant(), "gl", "es", "en" }.Distinct().Append("null"));
+
+        /// <summary>Copies the extras of <paramref name="from"/> (fetched from TMDB) to <paramref name="to"/>.</summary>
+        public static void CopyExtras(LibraryItem from, LibraryItem to)
+        {
+            to.Credits = from.Credits;
+            to.Videos = from.Videos;
+            to.Collection = from.Collection;
+            to.Recommendations = from.Recommendations;
+            to.Certifications = from.Certifications;
+            to.ExtrasVersion = from.ExtrasVersion;
+        }
+
+        private static void ReadExtras(JsonElement root, LibraryItem item, bool isMovie)
+        {
+            item.Credits = ReadCredits(root, isMovie);
+            item.Videos = ReadVideos(root);
+            item.Certifications = ReadCertifications(root, isMovie);
+            if (root.TryGetProperty("recommendations", out var recs) && recs.TryGetProperty("results", out var recResults))
+                item.Recommendations = recResults.EnumerateArray().Select(r => Int(r, "id")?.ToString()).OfType<string>().Take(20).ToList();
+            if (isMovie && root.TryGetProperty("belongs_to_collection", out var col) && col.ValueKind == JsonValueKind.Object && Int(col, "id") is int colId)
+                item.Collection = new LibraryCollectionRef
+                {
+                    Id = colId.ToString(),
+                    Name = Str(col, "name") ?? string.Empty,
+                    PosterUrl = Str(col, "poster_path") is string cp ? ImageBase + cp : null,
+                    BackdropUrl = Str(col, "backdrop_path") is string cb ? ImageBase + cb : null
+                };
+            item.ExtrasVersion = LibraryExtras.Version;
+        }
+
+        private static string? Profile(JsonElement e) => Str(e, "profile_path") is string p ? ImageBase + p : null;
+
+        private static List<LibraryCredit> ReadCredits(JsonElement root, bool isMovie)
+        {
+            var list = new List<LibraryCredit>();
+            if (root.TryGetProperty(isMovie ? "credits" : "aggregate_credits", out var credits))
+            {
+                if (credits.TryGetProperty("cast", out var cast))
+                    foreach (var c in cast.EnumerateArray().OrderBy(c => Int(c, "order") ?? int.MaxValue).Take(LibraryExtras.MaxCast))
+                    {
+                        if (Int(c, "id") is not int id) continue;
+                        string? character = Blank(Str(c, "character"));
+                        int? episodes = null;
+                        if (c.TryGetProperty("roles", out var roles) && roles.ValueKind == JsonValueKind.Array)
+                        {
+                            // A series: every character the actor played, the main one first
+                            var names = roles.EnumerateArray()
+                                .OrderByDescending(r => Int(r, "episode_count") ?? 0)
+                                .Select(r => Blank(Str(r, "character"))).OfType<string>().Distinct().Take(3).ToList();
+                            character = names.Count > 0 ? string.Join(" / ", names) : null;
+                            episodes = Int(c, "total_episode_count");
+                        }
+                        list.Add(new LibraryCredit
+                        {
+                            PersonId = id.ToString(),
+                            Name = Str(c, "name") ?? string.Empty,
+                            Role = LibraryCreditRole.Actor,
+                            Character = character,
+                            ProfileUrl = Profile(c),
+                            Order = list.Count,
+                            EpisodeCount = episodes
+                        });
+                    }
+                if (isMovie && credits.TryGetProperty("crew", out var crew))
+                {
+                    AddCrew(list, crew.EnumerateArray().Where(c => Str(c, "job") == "Director"), LibraryCreditRole.Director, 4);
+                    AddCrew(list, crew.EnumerateArray().Where(c => Str(c, "department") == "Writing"), LibraryCreditRole.Writer, 6);
+                }
+            }
+            if (!isMovie && root.TryGetProperty("created_by", out var creators))
+                AddCrew(list, creators.EnumerateArray(), LibraryCreditRole.Creator, 6);
+            return list;
+        }
+
+        /// <summary>One credit per person and role, with every job they had (<c>Screenplay, Novel</c>).</summary>
+        private static void AddCrew(List<LibraryCredit> list, IEnumerable<JsonElement> people, string role, int max)
+        {
+            int order = 0;
+            foreach (var group in people.Where(p => Int(p, "id") != null).GroupBy(p => Int(p, "id")!.Value).Take(max))
+            {
+                var first = group.First();
+                var jobs = group.Select(p => Blank(Str(p, "job"))).OfType<string>().Distinct().ToList();
+                list.Add(new LibraryCredit
+                {
+                    PersonId = group.Key.ToString(),
+                    Name = Str(first, "name") ?? string.Empty,
+                    Role = role,
+                    Job = jobs.Count > 0 ? string.Join(", ", jobs) : null,
+                    ProfileUrl = Profile(first),
+                    Order = order++
+                });
+            }
+        }
+
+        private static List<LibraryVideo> ReadVideos(JsonElement root)
+        {
+            var list = new List<LibraryVideo>();
+            if (!root.TryGetProperty("videos", out var videos) || !videos.TryGetProperty("results", out var results))
+                return list;
+            foreach (var v in results.EnumerateArray())
+            {
+                var site = Str(v, "site");
+                var type = Str(v, "type");
+                var key = Blank(Str(v, "key"));
+                if (key == null || site is not ("YouTube" or "Vimeo") || type is not ("Trailer" or "Teaser"))
+                    continue;
+                list.Add(new LibraryVideo
+                {
+                    Key = key,
+                    Site = site,
+                    Name = Blank(Str(v, "name")),
+                    Type = type,
+                    Language = Blank(Str(v, "iso_639_1"))?.ToLowerInvariant(),
+                    Country = Blank(Str(v, "iso_3166_1"))?.ToUpperInvariant(),
+                    Official = v.TryGetProperty("official", out var o) && o.ValueKind == JsonValueKind.True,
+                    PublishedAt = DateOf(Str(v, "published_at"))
+                });
+            }
+            return list.Take(30).ToList();
+        }
+
+        private static Dictionary<string, string> ReadCertifications(JsonElement root, bool isMovie)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!root.TryGetProperty(isMovie ? "release_dates" : "content_ratings", out var ratings) || !ratings.TryGetProperty("results", out var results))
+                return map;
+            foreach (var r in results.EnumerateArray())
+            {
+                var country = Blank(Str(r, "iso_3166_1"))?.ToUpperInvariant();
+                if (country == null) continue;
+                string? rating = null;
+                if (isMovie && r.TryGetProperty("release_dates", out var dates))
+                {
+                    // The theatrical release (type 3) decides; else any release that has one
+                    var all = dates.EnumerateArray().Where(d => Blank(Str(d, "certification")) != null).ToList();
+                    if (all.Count > 0)
+                    {
+                        var theatrical = all.Where(d => Int(d, "type") == 3).ToList();
+                        rating = Blank(Str(theatrical.Count > 0 ? theatrical[0] : all[0], "certification"));
+                    }
+                }
+                else if (!isMovie)
+                {
+                    rating = Blank(Str(r, "rating"));
+                }
+                if (rating != null) map[country] = rating;
+            }
+            return map;
+        }
+
+        public async Task<LibraryPersonDetails?> GetPersonAsync(string personId, CancellationToken ct)
+        {
+            using var doc = await GetJsonAsync(Url($"person/{personId}", ("language", _language)), ct);
+            if (doc == null) return null;
+            var root = doc.RootElement;
+            var person = new LibraryPersonDetails
+            {
+                Id = personId,
+                Name = Str(root, "name") ?? string.Empty,
+                Biography = Blank(Str(root, "biography")),
+                Birthday = DateOf(Str(root, "birthday")),
+                Deathday = DateOf(Str(root, "deathday")),
+                PlaceOfBirth = Blank(Str(root, "place_of_birth")),
+                KnownForDepartment = Blank(Str(root, "known_for_department")),
+                ProfileUrl = Profile(root)
+            };
+            // Few biographies are translated: fall back to English
+            if (person.Biography == null && !_language.StartsWith("en", StringComparison.OrdinalIgnoreCase))
+            {
+                using var en = await GetJsonAsync(Url($"person/{personId}", ("language", "en-US")), ct);
+                if (en != null) person.Biography = Blank(Str(en.RootElement, "biography"));
+            }
+            return person;
+        }
+
+        public async Task<LibraryCollectionDetails?> GetCollectionAsync(string collectionId, CancellationToken ct)
+        {
+            using var doc = await GetJsonAsync(Url($"collection/{collectionId}", ("language", _language)), ct);
+            if (doc == null) return null;
+            var root = doc.RootElement;
+            var collection = new LibraryCollectionDetails
+            {
+                Id = collectionId,
+                Name = Str(root, "name") ?? string.Empty,
+                Overview = Blank(Str(root, "overview")),
+                PosterUrl = Str(root, "poster_path") is string p ? ImageBase + p : null,
+                BackdropUrl = Str(root, "backdrop_path") is string b ? ImageBase + b : null
+            };
+            if (root.TryGetProperty("parts", out var parts))
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (Int(part, "id") is not int id) continue;
+                    collection.Parts.Add(new LibraryCollectionPart
+                    {
+                        Id = id.ToString(),
+                        Title = Str(part, "title") ?? string.Empty,
+                        Overview = Blank(Str(part, "overview")),
+                        ReleaseDate = DateOf(Str(part, "release_date")),
+                        PosterUrl = Str(part, "poster_path") is string pp ? ImageBase + pp : null
+                    });
+                }
+            // In release order; the announced ones (no date) last
+            collection.Parts = collection.Parts.OrderBy(x => x.ReleaseDate ?? DateTime.MaxValue).ToList();
+            return collection;
+        }
+
+        #endregion
     }
 }

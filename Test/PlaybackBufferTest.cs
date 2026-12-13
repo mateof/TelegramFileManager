@@ -99,6 +99,26 @@ namespace Test
         }
 
         [Test]
+        public async Task OnceFullItWaitsForTheRefillLevelAndDownloadsABlock()
+        {
+            var source = new FakeSource(100L * MB);
+            using var buffer = new PlaybackBuffer(source, Budget(), () => 8L * MB, () => 0.5);
+            AssertContent(await ReadAll(buffer, 0, 1 * MB), 0);
+            await Eventually(() => buffer.Ahead >= 8L * MB);
+            long full = buffer.BufferedEnd;
+
+            // 5 MB left ahead, more than half: nothing more is downloaded
+            AssertContent(await ReadAll(buffer, 1 * MB, 3 * MB), 1 * MB);
+            await Task.Delay(100);
+            Assert.That(buffer.BufferedEnd, Is.EqualTo(full), "no top-up while more than half is left");
+
+            // 3 MB left: it downloads until it has the whole target again
+            AssertContent(await ReadAll(buffer, 4 * MB, 2 * MB), 4 * MB);
+            await Eventually(() => buffer.Ahead >= 8L * MB);
+            Assert.That(buffer.BufferedEnd, Is.GreaterThanOrEqualTo(6L * MB + 8L * MB));
+        }
+
+        [Test]
         public async Task ASeekStartsAgainAndTheOlderReaderStops()
         {
             var source = new FakeSource(100L * MB);
@@ -221,6 +241,22 @@ namespace Test
             var mp3 = new TelegramDownloader.Models.Api.ApiFileDto { Id = "f2", Name = "song.mp3", IsFile = true, Category = "Audio" };
             TelegramDownloader.Services.Api.MediaUrlBuilder.Apply(mp3, "http://h", "123");
             Assert.That(mp3.PlaybackUrl, Is.EqualTo(mp3.ContentUrl));
+        }
+
+        [Test]
+        public void ThePlayerAndADownloadOfTheSamePageGetTheirOwnBuffers()
+        {
+            static Microsoft.AspNetCore.Http.HttpContext Request(string dest)
+            {
+                var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+                http.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("192.168.1.20");
+                http.Request.Headers.UserAgent = "Mozilla/5.0 (Linux; Android 14)";
+                http.Request.Headers["Sec-Fetch-Dest"] = dest;
+                return http;
+            }
+            string player = PlaybackResponder.ViewerKey(Request("audio"), "123", "45");
+            Assert.That(PlaybackResponder.ViewerKey(Request("audio"), "123", "45"), Is.EqualTo(player), "the requests of one player share it");
+            Assert.That(PlaybackResponder.ViewerKey(Request("empty"), "123", "45"), Is.Not.EqualTo(player), "a fetch() download of the same file does not cut the player");
         }
     }
 }

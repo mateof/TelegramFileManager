@@ -1,15 +1,20 @@
-import type { LibraryItemsSortBy, LibraryKind } from '@tfm/api-client';
+import type { LibraryItemsSortBy, LibraryKind, LibraryWatchFilter } from '@tfm/api-client';
 import { Button, EmptyState, IconButton, Input, Select, Spinner } from '@tfm/ui';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Film, Search, SearchX, TriangleAlert, Tv, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Save, Search, SearchX, Sparkles, TriangleAlert, Tv, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@tfm/ui';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { t } from '@/i18n';
-import { errorMessage } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { PageHeader } from '@/shell/PageHeader';
 import { PosterCard, PosterSkeleton } from '../components/Cards';
 import { LibraryDisabled, LibraryNav } from '../components/LibraryChrome';
+import { SurpriseDialog } from '../components/SurpriseDialog';
+import { NewListDialog } from '../components/ListControls';
+import { listFilterOf } from '../lists';
 import '../library.css';
-import { decades, isLibraryDisabled, matchesDecade, parseBrowseFilters } from '../libraryModel';
+import { activeFilterCount, decades, formatRuntime, isLibraryDisabled, itemsFilters, parseBrowseFilters, RATING_STEPS, RUNTIME_STEPS } from '../libraryModel';
 import { useGenres, useItemsInfinite, useLibraryStats } from '../queries';
 
 const SECTIONS: Record<string, LibraryKind | 'all'> = { movies: 'movie', series: 'series', all: 'all' };
@@ -29,6 +34,21 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
   const stats = useLibraryStats();
   const genres = useGenres(apiKind);
   const [text, setText] = useState(filters.search);
+  const [surprise, setSurprise] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Came from a smart list to change its filter: save it back there
+  const listId = params.get('list');
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const saveToList = useMutation({
+    mutationFn: () => api.library.updateList(listId!, { filter: listFilterOf(filters) }),
+    onSuccess: () => {
+      toast.success(t('Filter saved in the list'));
+      void qc.invalidateQueries({ queryKey: ['library'] });
+      void navigate(`/library/lists/${encodeURIComponent(listId!)}`);
+    },
+    onError: (error) => toast.error(t('Could not change the list'), { description: errorMessage(error) })
+  });
 
   const update = (patch: Record<string, string | null>) =>
     setParams(
@@ -50,19 +70,19 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
+  const narrow = itemsFilters(filters);
   const items = useItemsInfinite({
     kind: apiKind,
     genre: filters.genre ?? undefined,
     search: filters.search || undefined,
     sortBy: filters.sortBy,
-    sortDescending: filters.desc
+    sortDescending: filters.desc,
+    ...narrow
   });
 
-  const list = useMemo(
-    () => (items.data?.pages.flatMap((p) => p.items) ?? []).filter((i) => matchesDecade(i, filters.decade)),
-    [items.data, filters.decade]
-  );
+  const list = items.data?.pages.flatMap((p) => p.items) ?? [];
   const total = items.data?.pages[0]?.page.totalItems ?? 0;
+  const active = activeFilterCount(filters);
 
   // Infinite scroll
   const sentinel = useRef<HTMLDivElement>(null);
@@ -93,7 +113,23 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
       <PageHeader
         title={title}
         icon={icon}
-        description={items.isSuccess ? t('{count} titles', { count: filters.decade ? list.length : total }) : undefined}
+        description={items.isSuccess ? t('{count} titles', { count: total }) : undefined}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {listId ? (
+              <Button icon={<Save />} loading={saveToList.isPending} onClick={() => saveToList.mutate()}>
+                {t('Save the filter in the list')}
+              </Button>
+            ) : (
+              <Button variant="secondary" icon={<Sparkles />} onClick={() => setSaving(true)}>
+                {t('Save as a smart list')}
+              </Button>
+            )}
+            <Button variant="secondary" icon={<Dices />} onClick={() => setSurprise(true)}>
+              {t('Surprise me')}
+            </Button>
+          </div>
+        }
       />
 
       <div className="glass flex flex-wrap items-center gap-2 rounded-2xl border border-border p-2.5 shadow-soft">
@@ -126,6 +162,32 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
           onValueChange={(v) => update({ decade: v === ANY ? null : v })}
           options={[{ value: ANY, label: t('Any year') }, ...decades().map((d) => ({ value: String(d), label: `${d}s` }))]}
         />
+        <Select
+          aria-label={t('Rating')}
+          className="w-36"
+          value={filters.minRating ? String(filters.minRating) : ANY}
+          onValueChange={(v) => update({ rating: v === ANY ? null : v })}
+          options={[{ value: ANY, label: t('Any rating') }, ...RATING_STEPS.map((r) => ({ value: String(r), label: t('{rating}+ rating', { rating: r }) }))]}
+        />
+        <Select
+          aria-label={t('Duration')}
+          className="w-40"
+          value={filters.maxRuntime ? String(filters.maxRuntime) : ANY}
+          onValueChange={(v) => update({ runtime: v === ANY ? null : v })}
+          options={[{ value: ANY, label: t('Any duration') }, ...RUNTIME_STEPS.map((m) => ({ value: String(m), label: t('Up to {duration}', { duration: formatRuntime(m) }) }))]}
+        />
+        <Select<LibraryWatchFilter | typeof ANY>
+          aria-label={t('Watched state')}
+          className="w-40"
+          value={filters.watch ?? ANY}
+          onValueChange={(v) => update({ watch: v === ANY ? null : v })}
+          options={[
+            { value: ANY, label: t('Watched or not') },
+            { value: 'unwatched', label: t('Not watched') },
+            { value: 'inProgress', label: t('In progress') },
+            { value: 'watched', label: t('Watched') }
+          ]}
+        />
         <Select<LibraryItemsSortBy>
           aria-label={t('Sort by')}
           className="w-40"
@@ -140,7 +202,18 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
         >
           {filters.desc ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
         </IconButton>
+        {active > 0 && (
+          <Button variant="ghost" size="sm" icon={<FilterX />} onClick={() => update({ decade: null, rating: null, runtime: null, watch: null })}>
+            {t('Clear filters')}
+          </Button>
+        )}
       </div>
+      <NewListDialog open={saving} onClose={() => setSaving(false)} filter={listFilterOf(filters)} />
+      <SurpriseDialog
+        open={surprise}
+        onClose={() => setSurprise(false)}
+        query={{ kind: apiKind, genre: filters.genre ?? undefined, ...narrow, watch: filters.watch ?? 'unwatched' }}
+      />
 
       {items.isPending ? (
         <Grid>

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using TelegramDownloader.Models;
 
 namespace TelegramDownloader.Services.WebAuth
 {
@@ -16,6 +17,10 @@ namespace TelegramDownloader.Services.WebAuth
         public const string StampClaim = "tfm:stamp";
         /// <summary><c>password</c> (signed in with the password) or <c>open</c> (issued without password, open mode).</summary>
         public const string ModeClaim = "tfm:mode";
+        /// <summary>Id of the user of a session that is not the administrator's.</summary>
+        public const string UserClaim = "tfm:user";
+        /// <summary>Security stamp of that user when it signed in.</summary>
+        public const string UserStampClaim = "tfm:ustamp";
 
         /// <summary>"Remember me": persistent cookie.</summary>
         public static readonly TimeSpan RememberLifetime = TimeSpan.FromDays(30);
@@ -45,12 +50,26 @@ namespace TelegramDownloader.Services.WebAuth
                     o.Events.OnValidatePrincipal = async ctx =>
                     {
                         var auth = ctx.HttpContext.RequestServices.GetRequiredService<IWebAuthService>();
-                        var stamp = ctx.Principal?.FindFirst(StampClaim)?.Value;
-                        var mode = ctx.Principal?.FindFirst(ModeClaim)?.Value;
-                        // Open-mode cookies stop working as soon as a password is set
-                        // (the stamp changes too, this is belt and braces).
-                        var valid = stamp != null && stamp == auth.SecurityStamp
+                        var userId = ctx.Principal?.FindFirst(UserClaim)?.Value;
+                        bool valid;
+                        if (!string.IsNullOrEmpty(userId))
+                        {
+                            // A user session: the user still exists, is enabled and kept
+                            // its password; users only exist while there is a web password.
+                            var user = ctx.HttpContext.RequestServices.GetRequiredService<IWebUserService>().Get(userId);
+                            var userStamp = ctx.Principal?.FindFirst(UserStampClaim)?.Value;
+                            valid = auth.PasswordSet && user != null && !user.Disabled && !user.IsAdmin
+                                    && userStamp != null && userStamp == user.SecurityStamp;
+                        }
+                        else
+                        {
+                            var stamp = ctx.Principal?.FindFirst(StampClaim)?.Value;
+                            var mode = ctx.Principal?.FindFirst(ModeClaim)?.Value;
+                            // Open-mode cookies stop working as soon as a password is set
+                            // (the stamp changes too, this is belt and braces).
+                            valid = stamp != null && stamp == auth.SecurityStamp
                                     && (mode != "open" || !auth.PasswordSet);
+                        }
                         if (!valid)
                         {
                             ctx.RejectPrincipal();
@@ -77,6 +96,28 @@ namespace TelegramDownloader.Services.WebAuth
                 IssuedUtc = now,
                 // The cookie handler keeps (expires - issued) when it slides, so
                 // this is the idle timeout of each kind of session.
+                ExpiresUtc = now + (remember ? RememberLifetime : SessionLifetime),
+                AllowRefresh = true
+            };
+            return context.SignInAsync(Scheme, new ClaimsPrincipal(identity), props);
+        }
+
+        /// <summary>Signs in a user that is not the administrator.</summary>
+        public static Task SignInUserAsync(HttpContext context, WebUser user, bool remember)
+        {
+            var identity = new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.Name, user.Name),
+                new Claim(UserClaim, user.Id),
+                new Claim(UserStampClaim, user.SecurityStamp),
+                new Claim(ModeClaim, "user")
+            }, Scheme);
+
+            var now = DateTimeOffset.UtcNow;
+            var props = new AuthenticationProperties
+            {
+                IsPersistent = remember,
+                IssuedUtc = now,
                 ExpiresUtc = now + (remember ? RememberLifetime : SessionLifetime),
                 AllowRefresh = true
             };

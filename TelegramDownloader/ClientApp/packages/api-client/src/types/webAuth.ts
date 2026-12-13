@@ -1,5 +1,7 @@
 // Web login (cookie session) of the browser UI: /api/v1/web-auth
 
+import type { WebAuthUserDto } from './users';
+
 /** `GET /api/v1/web-auth/status`. */
 export interface WebAuthStatusDto {
   /** A web password has been defined (false on a fresh install: show the setup screen). */
@@ -14,6 +16,8 @@ export interface WebAuthStatusDto {
   passkeyCount?: number;
   /** The login page may offer "Sign in with a passkey" (password set, passkeys registered, host usable as RP ID). */
   passkeysAvailable?: boolean;
+  /** Who this request is (null when not authenticated). Missing on servers without users. */
+  user?: WebAuthUserDto | null;
 }
 
 /** Body of `POST /api/v1/web-auth/setup`. */
@@ -23,6 +27,8 @@ export interface WebAuthSetupRequest {
 
 /** Body of `POST /api/v1/web-auth/login`. */
 export interface WebAuthLoginRequest {
+  /** Empty or `admin`: the administrator (web password). Otherwise a user. */
+  username?: string;
   password: string;
   /** Persistent cookie instead of a browser-session one. */
   remember: boolean;

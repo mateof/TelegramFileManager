@@ -158,6 +158,7 @@ builder.Services.AddSingleton(sp => new TelegramDownloader.Services.Player.Playe
 // Task persistence services
 builder.Services.AddSingleton<ITaskPersistenceService, TaskPersistenceService>();
 // Single code path for resuming persisted transfers (startup and the UI/API).
+builder.Services.AddSingleton<TelegramDownloader.Services.Transfers.IUploadPartCleaner, TelegramDownloader.Services.Transfers.UploadPartCleaner>();
 builder.Services.AddSingleton<TelegramDownloader.Services.Transfers.TaskResumeCoordinator>();
 // Waits for TelegramService.WhenSessionReady, so registration order does not matter.
 builder.Services.AddHostedService<TaskResumeService>();
@@ -190,6 +191,10 @@ builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebAuthServic
         sp.GetRequiredService<IDbService>(),
         sp.GetRequiredService<ILogger<TelegramDownloader.Services.WebAuth.WebAuthService>>()));
 builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IPasskeyService, TelegramDownloader.Services.WebAuth.PasskeyService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IWebUserService, TelegramDownloader.Services.WebAuth.WebUserService>();
+builder.Services.AddSingleton<TelegramDownloader.Services.WebAuth.IUserAccess, TelegramDownloader.Services.WebAuth.UserAccess>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<TelegramDownloader.Services.Library.ILibraryProfile, TelegramDownloader.Services.Library.HttpLibraryProfile>();
 TelegramDownloader.Services.WebAuth.WebAuthSession.AddWebAuthentication(builder.Services);
 
 // Modular v1 API: SignalR transfer hub + its supporting services
@@ -234,6 +239,8 @@ builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryScanSer
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Library.LibraryScanService>());
 // Posters of the items a scan touched go to the image cache in the background
 builder.Services.AddHostedService<TelegramDownloader.Services.Library.LibraryImagePrefetcher>();
+builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryExtrasBackfill>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TelegramDownloader.Services.Library.LibraryExtrasBackfill>());
 builder.Services.AddSingleton<TelegramDownloader.Services.Library.LibraryService>();
 
 // Audiobooks: books found in the audio files of the library channels, book providers, listening progress
@@ -401,6 +408,7 @@ if (mongoAvailable)
 // Web password / LAN bypass (MongoDB, with a local copy so it fails closed
 // when the database is unreachable).
 await app.Services.GetRequiredService<TelegramDownloader.Services.WebAuth.IWebAuthService>().LoadAsync(mongoAvailable);
+await app.Services.GetRequiredService<TelegramDownloader.Services.WebAuth.IWebUserService>().LoadAsync(mongoAvailable);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

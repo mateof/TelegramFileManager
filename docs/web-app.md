@@ -13,8 +13,11 @@ What it includes:
   cancelled).
 - **Local files**: the server's storage, with upload to a Telegram channel.
 - **Media library**: movies and series identified from the channel indexes (TMDB / OMDb), with
-  posters, "continue watching", seasons and episodes, and a review queue for files that could
-  not be matched.
+  posters, "continue watching", the next episode of each series, seasons and episodes (and the
+  aired ones you are missing), trailers in your language, cast and crew with a page per person
+  listing what you have of them, sagas, recommendations from your own library, age ratings,
+  filters by year, rating, duration and watched state, "surprise me", and a review queue for
+  files that could not be matched. When an episode ends, the next one starts after a countdown.
 - **Music player** with a queue, cover art and tags read from the files, shuffle / repeat, sleep
   timer and **playlists**; it keeps playing while you browse.
 - **Viewers** for video (with watch progress for the library), images (gallery of the folder),
@@ -60,7 +63,8 @@ The library home: the title to resume, "continue watching" and the latest additi
 
 <img src="screenshots/web/library-grid.webp" alt="All the titles of the library with their posters" />
 
-All the titles, with filters by genre and year and the watch progress of each one.
+All the titles, with filters by genre, decade, rating, duration and watched state, the watch
+progress of each one, and "surprise me" to pick one at random.
 
 <img src="screenshots/web/library-item.webp" alt="Detail page of a movie" />
 

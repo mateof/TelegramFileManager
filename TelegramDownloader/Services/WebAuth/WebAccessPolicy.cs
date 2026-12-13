@@ -70,6 +70,8 @@ namespace TelegramDownloader.Services.WebAuth
         public string? ConfiguredApiKey { get; init; }
         /// <summary>Key the client sent (header, <c>apiKey</c>/<c>access_token</c> query or bearer).</summary>
         public string? ProvidedApiKey { get; init; }
+        /// <summary>The provided key is the key of an app signed in as a user (<see cref="IWebUserService.FindByToken"/>).</summary>
+        public bool UserKeyValid { get; init; }
         public bool CookieAuthenticated { get; init; }
 
         /// <summary>Socket peer address, captured before forwarded headers are applied.</summary>
@@ -193,8 +195,11 @@ namespace TelegramDownloader.Services.WebAuth
 
             var keyProvided = !string.IsNullOrEmpty(r.ProvidedApiKey);
             var keyConfigured = !string.IsNullOrEmpty(r.ConfiguredApiKey);
-            var keyValid = keyProvided && ApiKeyMatches(r.ConfiguredApiKey, r.ProvidedApiKey);
-            var keyInvalid = keyProvided && keyConfigured && !keyValid;
+            var keyValid = keyProvided && (ApiKeyMatches(r.ConfiguredApiKey, r.ProvidedApiKey) || r.UserKeyValid);
+            // A user key that no longer works (revoked, user disabled) is reported
+            // as wrong, so the app asks to sign in again.
+            var keyInvalid = keyProvided && !keyValid
+                             && (keyConfigured || r.ProvidedApiKey!.StartsWith(WebUserService.TokenPrefix, StringComparison.Ordinal));
 
             WebAccessDecision decision;
             if (!r.PasswordSet)

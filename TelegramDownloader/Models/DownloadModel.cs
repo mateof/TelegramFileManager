@@ -58,6 +58,12 @@ namespace TelegramDownloader.Models
         /// </summary>
         public ITaskPersistenceService Persistence { get; set; }
 
+        /// <summary>
+        /// Deletes the parts this task sent for a file it then abandoned. Set by
+        /// the file service; null leaves them in the channel.
+        /// </summary>
+        public IUploadPartCleaner PartCleaner { get; set; }
+
         /// <summary>True while the upload callback started by <see cref="RetryCallback"/> runs.</summary>
         public bool IsRunning => Volatile.Read(ref _running) == 1;
 
@@ -284,7 +290,11 @@ namespace TelegramDownloader.Models
                     endnDate = DateTime.Now;
                 }
                 if (state == StateTask.Canceled)
+                {
                     Persistence?.Remove(_internalId).Observe(logger, $"remove canceled task {_internalId}");
+                    // Nothing sends parts any more: the ones of the unfinished file go.
+                    DeleteAbandonedParts("the task was canceled");
+                }
             }
             finally
             {
@@ -308,7 +318,28 @@ namespace TelegramDownloader.Models
                 um.Cancel();
             }
             Persistence?.Remove(_internalId).Observe(logger, $"remove canceled task {_internalId}");
+            // A running task deletes them when its run ends (OnRunEnded), once
+            // no part can be sent any more; a queued or failed one does it now.
+            if (!IsRunning)
+                DeleteAbandonedParts("the task was canceled");
             tis.CheckPendingUploadInfoTasks();
+        }
+
+        /// <summary>
+        /// Deletes from the channel the parts already sent for the file in
+        /// progress, and forgets them.
+        /// </summary>
+        private void DeleteAbandonedParts(string reason)
+        {
+            PersistedUploadProgress abandoned;
+            lock (_sync)
+            {
+                abandoned = _uploadInProgress;
+                _uploadInProgress = null;
+            }
+            if (abandoned == null || abandoned.Parts.Count == 0 || PartCleaner == null)
+                return;
+            PartCleaner.DeleteUnusedAsync(channelId, abandoned, reason).Observe(logger, $"delete abandoned parts of task {_internalId}");
         }
 
         private void deleteNotWorkingTasks()
@@ -353,10 +384,14 @@ namespace TelegramDownloader.Models
         /// </summary>
         public Task RecordUploadedPartAsync(FileInfo file, string mode, long chunkSize, int index, int messageId)
         {
+            PersistedUploadProgress replaced = null;
             lock (_sync)
             {
                 if (_uploadInProgress == null || !_uploadInProgress.Matches(file.FullName, file.Length, file.LastWriteTimeUtc.Ticks, mode, chunkSize))
                 {
+                    // Parts of a file that changed (or was split another way)
+                    // since they were sent: they will never be used.
+                    replaced = _uploadInProgress;
                     _uploadInProgress = new PersistedUploadProgress
                     {
                         FilePath = file.FullName,
@@ -369,6 +404,8 @@ namespace TelegramDownloader.Models
                 _uploadInProgress.Parts.RemoveAll(p => p.Index == index);
                 _uploadInProgress.Parts.Add(new PersistedUploadedPart { Index = index, MessageId = messageId });
             }
+            if (replaced != null && replaced.Parts.Count > 0 && PartCleaner != null)
+                PartCleaner.DeleteUnusedAsync(channelId, replaced, "the file changed since they were sent").Observe(logger, $"delete replaced parts of task {_internalId}");
             return Persistence?.SaveBatchProgress(this, force: true) ?? Task.CompletedTask;
         }
     }

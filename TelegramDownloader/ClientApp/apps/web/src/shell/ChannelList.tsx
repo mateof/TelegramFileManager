@@ -7,6 +7,7 @@ import { NavLink } from 'react-router';
 import { t } from '@/i18n';
 import { errorMessage } from '@/lib/api';
 import { useUi, type ChannelTab } from '@/stores/ui';
+import { useMe } from '@/auth/useMe';
 import { useChannelFolders, useChannels, useToggleFavourite } from './useChannels';
 
 const ROW = 40;
@@ -35,6 +36,8 @@ const ChannelRow = memo(function ChannelRow({
   onNavigate?: () => void;
 }) {
   const toggle = useToggleFavourite();
+  // Favourites are the administrator's
+  const canFavourite = useMe().isAdmin;
   const link = (
     <NavLink
       to={`/channels/${channel.id}`}
@@ -52,6 +55,7 @@ const ChannelRow = memo(function ChannelRow({
       {!collapsed && (
         <>
           <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+          {canFavourite && (
           <button
             type="button"
             aria-label={channel.isFavorite ? t('Remove from favourites') : t('Add to favourites')}
@@ -68,6 +72,7 @@ const ChannelRow = memo(function ChannelRow({
           >
             <Star className={cn('size-3.5', channel.isFavorite && 'fill-current')} />
           </button>
+          )}
         </>
       )}
     </NavLink>
@@ -185,11 +190,14 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim().toLowerCase());
   const channels = useChannels();
+  // A user gets the channels it was given, without the administrator's tabs and favourites
+  const restricted = !useMe().isAdmin;
 
   const filtered = useMemo(() => {
     const list = channels.data ?? [];
     return list.filter((c) => {
       if (!matches(c, query)) return false;
+      if (restricted) return true;
       if (favouritesOnly && !c.isFavorite) return false;
       switch (tab) {
         case 'mine':
@@ -202,7 +210,7 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
           return true;
       }
     });
-  }, [channels.data, query, tab, favouritesOnly]);
+  }, [channels.data, query, tab, favouritesOnly, restricted]);
 
   if (collapsed) {
     const favourites = (channels.data ?? []).filter((c) => c.isFavorite);
@@ -243,6 +251,7 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
           }
           className="flex-1"
         />
+        {!restricted && (
         <Tooltip content={favouritesOnly ? t('Show all channels') : t('Only favourites')}>
           <button
             type="button"
@@ -257,7 +266,9 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
             <Star className={cn('size-4', favouritesOnly && 'fill-current')} />
           </button>
         </Tooltip>
+        )}
       </div>
+      {!restricted && (
       <div role="tablist" aria-label={t('Channel filter')} className="flex flex-wrap gap-0.5 px-3 pb-2">
         {tabs().map((tb) => (
           <button
@@ -275,7 +286,8 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
           </button>
         ))}
       </div>
-      {tab === 'folders' ? (
+      )}
+      {tab === 'folders' && !restricted ? (
         <FoldersView query={query} onNavigate={onNavigate} />
       ) : channels.isPending ? (
         <ListSkeleton />

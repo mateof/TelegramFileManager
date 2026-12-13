@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerItem } from '../public';
 import VideoView from './VideoView';
@@ -33,5 +33,44 @@ describe('VideoView', () => {
     fireEvent.loadedMetadata(video);
     expect(video.currentTime).toBe(42);
     expect(screen.getByText(/4:12/)).toBeInTheDocument();
+  });
+
+  it('plays the next episode when the countdown ends, unless cancelled', () => {
+    vi.useFakeTimers();
+    // A second at a time: each tick is scheduled once the previous one rendered
+    const seconds = (n: number) => {
+      for (let i = 0; i < n; i++) act(() => vi.advanceTimersByTime(1000));
+    };
+    try {
+      const play = vi.fn();
+      const { container, unmount } = render(<VideoView item={item} next={{ name: 'Dark · S01E02', play }} />);
+      const video = container.querySelector('video')!;
+      fireEvent.ended(video);
+      expect(screen.getByText('Dark · S01E02')).toBeInTheDocument();
+      seconds(9);
+      expect(play).not.toHaveBeenCalled();
+      expect(screen.getByText('Next episode in 1 s')).toBeInTheDocument();
+      seconds(1);
+      expect(play).toHaveBeenCalledTimes(1);
+      // The viewer shows the next episode instead
+      unmount();
+
+      // Cancelled: nothing plays
+      const other = vi.fn();
+      const second = render(<VideoView item={{ ...item, id: 'v2' }} next={{ name: 'Dark · S01E03', play: other }} />);
+      fireEvent.ended(second.container.querySelector('video')!);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      seconds(15);
+      expect(other).not.toHaveBeenCalled();
+      expect(screen.queryByText('Dark · S01E03')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers nothing at the end without a next episode', () => {
+    const { container } = render(<VideoView item={item} />);
+    fireEvent.ended(container.querySelector('video')!);
+    expect(screen.queryByRole('button', { name: 'Play now' })).not.toBeInTheDocument();
   });
 });

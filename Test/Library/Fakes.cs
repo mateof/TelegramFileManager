@@ -57,6 +57,27 @@ namespace Test.Library
         public Task<LibraryItem?> FindItemByExternalId(string key, string value, string? kind = null) =>
             Task.FromResult(Items.Values.FirstOrDefault(i => i.ExternalIds.TryGetValue(key, out var v) && v == value && (kind == null || i.Kind == kind)));
         public Task UpsertItem(LibraryItem item) { Items[item.Id] = item; return Task.CompletedTask; }
+        public Task<List<LibraryItem>> FindItemsByExternalIds(string key, IEnumerable<string> values, string? kind = null)
+        {
+            var set = values.ToHashSet();
+            return Task.FromResult(Items.Values.Where(i => (kind == null || i.Kind == kind) && i.ExternalIds.TryGetValue(key, out var v) && set.Contains(v)).ToList());
+        }
+        public Task<List<LibraryItem>> FindItemsByPerson(string personId) =>
+            Task.FromResult(Items.Values.Where(i => i.Credits.Any(c => c.PersonId == personId)).ToList());
+        public Task<List<LibraryItem>> FindItemsByCollection(string collectionId) =>
+            Task.FromResult(Items.Values.Where(i => i.Collection?.Id == collectionId).ToList());
+        public Task<List<LibraryItem>> GetItemsNeedingExtras(int version, int limit) =>
+            Task.FromResult(Items.Values.Where(i => i.ExtrasVersion < version).Take(limit).ToList());
+        public Task UpdateItemExtras(LibraryItem item)
+        {
+            if (Items.TryGetValue(item.Id, out var stored))
+            {
+                stored.Credits = item.Credits; stored.Videos = item.Videos; stored.Collection = item.Collection;
+                stored.Recommendations = item.Recommendations; stored.Certifications = item.Certifications; stored.ExtrasVersion = item.ExtrasVersion;
+                if (item.ExternalIds.TryGetValue("tmdb", out var tmdb)) stored.ExternalIds["tmdb"] = tmdb;
+            }
+            return Task.CompletedTask;
+        }
         public Task DeleteItem(string id) { Items.TryRemove(id, out _); lock (Episodes) Episodes.RemoveAll(e => e.ItemId == id); return Task.CompletedTask; }
         public Task UpdateItemCounts(IEnumerable<LibraryItem> items)
         {
@@ -97,14 +118,23 @@ namespace Test.Library
             return Task.FromResult((long)keys.Count);
         }
 
-        public Task<WatchState?> GetWatch(long channelId, string fileId) => Task.FromResult(Watch.GetValueOrDefault(LibraryFile.KeyOf(channelId, fileId)));
-        public Task<List<WatchState>> GetWatchMany(IEnumerable<string> keys) => Task.FromResult(keys.Select(k => Watch.GetValueOrDefault(k)).Where(w => w != null).ToList()!);
-        public Task<List<WatchState>> GetWatchByItem(string itemId) => Task.FromResult(Watch.Values.Where(w => w.ItemId == itemId).ToList());
-        public Task<List<WatchState>> GetWatchByItems(IEnumerable<string> itemIds) { var set = itemIds.ToHashSet(); return Task.FromResult(Watch.Values.Where(w => w.ItemId != null && set.Contains(w.ItemId)).ToList()); }
-        public Task<List<WatchState>> GetWatchInProgress() => Task.FromResult(Watch.Values.Where(w => w.InProgress).OrderByDescending(w => w.LastPlayedAt).ToList());
-        public Task<List<WatchState>> GetWatchCompleted() => Task.FromResult(Watch.Values.Where(w => w.Completed).OrderByDescending(w => w.LastPlayedAt).ToList());
+        private IEnumerable<WatchState> Of(string profile) => Watch.Values.Where(w => (w.Profile ?? "default") == profile);
+        public Task<WatchState?> GetWatch(string profile, long channelId, string fileId) => Task.FromResult(Watch.GetValueOrDefault(WatchState.IdOf(profile, channelId, fileId)));
+        public Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Of(profile).Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }
+        public Task<List<WatchState>> GetWatchByItem(string profile, string itemId) => Task.FromResult(Of(profile).Where(w => w.ItemId == itemId).ToList());
+        public Task<List<WatchState>> GetWatchByItems(string profile, IEnumerable<string> itemIds) { var set = itemIds.ToHashSet(); return Task.FromResult(Of(profile).Where(w => w.ItemId != null && set.Contains(w.ItemId)).ToList()); }
+        public Task<List<WatchState>> GetWatchInProgress(string profile) => Task.FromResult(Of(profile).Where(w => w.InProgress).OrderByDescending(w => w.LastPlayedAt).ToList());
+        public Task<List<WatchState>> GetWatchCompleted(string profile) => Task.FromResult(Of(profile).Where(w => w.Completed).OrderByDescending(w => w.LastPlayedAt).ToList());
         public Task UpsertWatch(WatchState state) { Watch[state.Id] = state; return Task.CompletedTask; }
-        public Task DeleteWatch(long channelId, string fileId) { Watch.TryRemove(LibraryFile.KeyOf(channelId, fileId), out _); return Task.CompletedTask; }
+        public Task DeleteWatch(string profile, long channelId, string fileId) { Watch.TryRemove(WatchState.IdOf(profile, channelId, fileId), out _); return Task.CompletedTask; }
+        public Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Watch.Values.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }
+        public ConcurrentDictionary<string, LibraryList> ListStore { get; } = new();
+        public Task<List<LibraryList>> GetLists(string profile) => Task.FromResult(ListStore.Values.Where(l => l.Profile == profile).OrderBy(l => l.Order).ThenBy(l => l.CreatedAt).ToList());
+        public Task<LibraryList?> GetList(string id) => Task.FromResult(ListStore.GetValueOrDefault(id));
+        public Task UpsertList(LibraryList list) { ListStore[list.Id] = list; return Task.CompletedTask; }
+        public Task DeleteList(string id) { ListStore.TryRemove(id, out _); return Task.CompletedTask; }
+        public Task DeleteListsOfProfile(string profile) { foreach (var l in ListStore.Values.Where(l => l.Profile == profile).ToList()) ListStore.TryRemove(l.Id, out _); return Task.CompletedTask; }
+        public Task DeleteWatchProfile(string profile) { foreach (var w in Of(profile).ToList()) Watch.TryRemove(w.Id, out _); return Task.CompletedTask; }
 
         public Task<LibraryScanState?> GetScanState() => Task.FromResult(ScanState);
         public Task SaveScanState(LibraryScanState state) { ScanState = state.Clone(); return Task.CompletedTask; }

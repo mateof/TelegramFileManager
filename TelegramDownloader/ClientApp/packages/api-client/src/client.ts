@@ -15,6 +15,7 @@ import { createSharesApi } from './modules/shares';
 import { createSystemApi } from './modules/system';
 import { createTransfersApi } from './modules/transfers';
 import { createWebAuthApi } from './modules/webAuth';
+import { createUsersApi } from './modules/users';
 
 /**
  * The whole v1 API, one module per controller:
@@ -30,6 +31,7 @@ export function createApiClient(options: HttpClientOptions = {}) {
     http,
     auth: createAuthApi(http),
     webAuth: createWebAuthApi(http),
+    users: createUsersApi(http),
     channels: createChannelsApi(http),
     files: createFilesApi(http),
     transfers: createTransfersApi(http),

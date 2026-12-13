@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@tfm/ui';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queryKeys } from '@/lib/queryKeys';
 import { useUi } from '@/stores/ui';
 import { Sidebar } from './Sidebar';
 
@@ -18,8 +19,16 @@ vi.mock('@/lib/api', () => ({
   errorMessage: (e: unknown) => String(e)
 }));
 
-function renderSidebar(inDrawer: boolean) {
+function renderSidebar(inDrawer: boolean, user?: { library: boolean; channels: number[] }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (user)
+    client.setQueryData(queryKeys.webAuthStatus, {
+      passwordSet: true,
+      authenticated: true,
+      lanBypassEnabled: false,
+      lanBypassActive: false,
+      user: { id: 'u1', name: 'Ana', isAdmin: false, permissions: { sections: user.library ? ['library'] : [], channels: user.channels, maxAge: 12 } }
+    });
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -132,5 +141,23 @@ describe('<Sidebar> navigation divider', () => {
     useUi.setState({ sidebarNavHeight: 200 });
     fireEvent.keyDown(divider, { key: 'End' });
     expect(useUi.getState().sidebarNavHeight).toBeNull();
+  });
+});
+
+describe('<Sidebar> for a user', () => {
+  it('shows only what it was given, without the administrator tools', () => {
+    renderSidebar(false, { library: true, channels: [1] });
+    expect(screen.getByRole('link', { name: 'Library' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Local files' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Transfers' })).toBeNull();
+    expect(screen.getByLabelText('Filter channels')).toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: 'Channel filter' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to favourites' })).toBeNull();
+  });
+
+  it('has no channel list without channels', () => {
+    renderSidebar(false, { library: true, channels: [] });
+    expect(screen.queryByLabelText('Filter channels')).toBeNull();
   });
 });

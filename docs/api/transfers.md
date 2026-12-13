@@ -337,6 +337,24 @@ and a `message` (for instance "Already queued or running").
 }
 ```
 
+### Parts of an abandoned upload
+
+A file only shows up in the channel once its upload is complete: the pieces
+Telegram receives before that are never a message, and Telegram drops them on
+its own. A file larger than the split size is different: each part is a message
+of its own (`(1 of 3) - name`) as soon as it is sent. When the upload of such a
+file is abandoned, the parts it had sent are deleted from the channel:
+
+- the task is canceled (while running, once the part in flight has stopped);
+- its persisted record is deleted (`DELETE …/persisted/{internalId}` or
+  `DELETE …/persisted`), unless the task is still loaded in memory, where it can
+  be retried and canceling it deletes them;
+- on resume, the local file changed or one of the parts is no longer in the
+  channel, so the file is sent again from the start.
+
+Only the message ids the task recorded itself are deleted, never one that a file
+of the channel uses. A task that failed keeps its parts for the resume.
+
 ## Recommended client flow
 
 ```ts

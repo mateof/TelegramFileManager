@@ -149,9 +149,63 @@ week) and the candidates are scored by title similarity and year:
 | – | `ignored` | Excluded by hand (trailers, extras). |
 
 A **scan is incremental**: files already identified are not searched again
-unless `force` is set, files that disappeared from the index are dropped, and
-anything the user identified by hand (`locked`) is never touched. The same
-title found in several channels is **one item** with several files.
+unless `force` is set or their name now reads differently (see below), files
+that disappeared from the index are dropped, and anything the user identified
+by hand (`locked`) is never touched. The same title found in several channels
+is **one item** with several files.
+
+### Name cleanup
+
+Before parsing, file names, folder names and captions go through cleanup rules
+(server feature `library.nameCleanup`). Web addresses starting with `www.` are
+always removed. On top of that:
+
+- `libraryCleanupPresets`: the built-in rules turned on, applied in this order.
+  Defaults: `websites`, `channel-prefix`, `mentions`, `glued-quality`, `brackets`.
+
+  | Id | Does | Example |
+  | --- | --- | --- |
+  | `websites` | Removes web addresses without `www.` | `Dune DonTorrent.com` → `Dune` |
+  | `channel-prefix` | Removes `[Group]`, `{Group}`, `@channel -` at the start | `@PelisHD - Dune` → `Dune` |
+  | `mentions` | Removes `@mentions` and `#hashtags` | `Dune #estreno` → `Dune` |
+  | `leading-number` | Removes an order number at the start | `03 - Alien` → `Alien` |
+  | `cut-parenthesis` | Cuts from the first parenthesis | `Dune (2021) Parte 1` → `Dune (2021)` |
+  | `cut-bracket` | Cuts from the first bracket or brace | `Dune [Dual] extras` → `Dune` |
+  | `cut-dash` | Cuts from ` - ` | `Alien - Grupo - Dual` → `Alien` |
+  | `glued-quality` | Cuts at a quality glued to the title | `Atlantis1M1080` → `Atlantis1` |
+  | `parentheses` | Removes what is in parentheses, except a year | `Up (Castellano) (2009)` → `Up (2009)` |
+  | `brackets` | Removes what is in brackets or braces, except a year | `[HDO] Titanic [1080p]` → `Titanic` |
+
+- `libraryCleanupRules`: the user's own regular expressions (.NET syntax, case
+  ignored, 100 ms limit per name), applied in order after the built-in ones:
+  `{ "pattern": "M\\d{3,4}.*", "mode": "remove", "replacement": "", "enabled": true }`.
+  `remove` replaces the match with `replacement` (empty deletes it); `cut`
+  drops the match and everything after it.
+
+Rules that cut keep the year and the episode marker (`S01E02`, `1x02`,
+`Cap.102`) found in what they drop. A `PATCH` with an invalid expression
+answers `400`.
+
+When the rules change, the next scan searches again every file whose title,
+year, season or episode now reads differently. Manual identifications, ignored
+files and folders assigned to a series are left alone.
+
+Try rules before saving them:
+
+```http
+POST /api/v1/library/name-cleanup/test
+{ "name": "Atlantis1M1080.www.newpct.com.mkv", "folderPath": "/Cine/",
+  "presets": ["websites", "glued-quality"], "rules": [] }
+-> { "cleaned": "Atlantis1",
+     "steps": [ { "rule": "addresses", "result": "Atlantis1M1080" },
+                { "rule": "glued-quality", "result": "Atlantis1" } ],
+     "errors": [], "title": "Atlantis1", "year": null, "isSeries": false,
+     "season": null, "episode": null, "episodeEnd": null, "source": "file" }
+```
+
+`presets` and `rules` default to the saved ones. `errors` lists the rules
+(`custom:N`, 1-based) that cannot be used and why. Works with the library
+disabled.
 
 ---
 
@@ -170,6 +224,10 @@ GET /api/v1/library/items
 | `genre` | – | Exact genre name (see `/genres`). |
 | `status` | – | `review` keeps only items with a file to review. |
 | `includeHidden` | `false` | Items whose files all live in hidden channels are excluded unless this (or the server's *show hidden channels* setting) is on. |
+| `minYear`, `maxYear` | – | Release year range (both included). |
+| `minRating` | – | Minimum rating, 0–10. |
+| `maxRuntime` | – | Maximum runtime in minutes (per episode for series). |
+| `watch` | – | `unwatched` (nothing played), `inProgress` (started, not finished) or `watched`. |
 | `sortBy` | `title` | `title`, `year`, `added`, `rating`, `lastPlayed`. |
 | `sortDescending` | `false` | |
 | `page`, `pageSize` | 1, 50 | |
@@ -251,6 +309,55 @@ Everything above plus `tagline`, `status`, and:
   `rating`, `files[]`, `watch`, `completed`) and `episodesWatched`; `nextUp` —
   the episode in progress or the first unwatched one after the last watched;
   `resume` — its file when it is in progress.
+
+With TMDB enabled (server feature `library.extras`) the detail also has:
+
+| Field | Notes |
+| --- | --- |
+| `cast[]` | Main cast in billing order (up to 20): `personId`, `name`, `role` (`actor`), `character`, `profileUrl`, `episodeCount` (series: episodes they appear in, characters of every season). |
+| `crew[]` | Movies: directors and writers (`role` `director` / `writer`, `job` such as `Screenplay, Novel`). Series: creators (`creator`). |
+| `videos[]` | Trailers and teasers at YouTube or Vimeo, in the library language, Galician, Spanish, English and without language: `key`, `site`, `name`, `type`, `language` (ISO 639-1), `country`, `official`, `publishedAt`, `watchUrl` and `embedUrl` (YouTube through `youtube-nocookie.com`). The client picks the language it wants. |
+| `collection` | Movies: the saga — `id`, `name`, `posterUrl`, `backdropUrl` and `owned` (its movies in the library). |
+| `recommendations[]` | Titles of the library (same kind) that TMDB recommends for this one, in its order. |
+| `certification`, `certificationCountry` | Age rating of the country of the library language (`es-ES` → `ES`), else the US one. |
+| `missingSeasons[]` | Series: aired seasons without any file (`number`, `name`, `episodeCount`, `airDate`, `posterUrl`). |
+| `missingEpisodeCount` | Series: aired episodes without a file, those of `missingSeasons` included. |
+
+and each season has `missingEpisodes[]` (`season`, `number`, `title`, `airDate`)
+and `airedEpisodeCount` — when the episodes of the season are known; specials
+(season 0) are never counted as missing.
+
+Items identified before these fields existed get them in the background: a
+job asks TMDB for one title at a time (a few per second, never during a scan)
+until every item has them. OMDb items are looked up at TMDB through their IMDb
+id; those TMDB does not know are left without extras.
+
+### People, sagas, up next and "surprise me"
+
+```
+GET /api/v1/library/people/{personId}          -> a person and the titles of the library they are in
+GET /api/v1/library/collections/{collectionId} -> a saga, every movie of it, each with the library title when owned
+GET /api/v1/library/up-next?limit=30            -> the next episode of each series being followed
+GET /api/v1/library/random?kind=movie&genre=…   -> a title at random (404 when none passes the filters)
+```
+
+- **people**: `personId` is the TMDB id of the credits. Returns `name`,
+  `profileUrl`, `biography` (English when there is none in the library
+  language), `birthday`, `deathday`, `placeOfBirth`, `knownForDepartment` and
+  `credits[]` — `item` (an item of the list above), `roles[]`, `character`,
+  `job`, `episodeCount` — newest first. The TMDB part is cached for a week;
+  without TMDB only the name, the photo and the titles are known.
+- **collections**: `name`, `overview`, `posterUrl`, `backdropUrl`, `total`,
+  `owned` and `parts[]` in release order (`providerId`, `title`, `year`,
+  `releaseDate`, `overview`, `posterUrl`, `item` — null when not owned).
+  Without TMDB, only the owned movies.
+- **up-next**: series with a watched episode and nothing in progress (that is
+  `continue`), most recently watched first; each entry is the file (with its
+  `item`) of the first unwatched episode after the last watched one.
+- **random**: takes the filters of `GET items` (`kind`, `genre`, `minYear`,
+  `maxYear`, `minRating`, `maxRuntime`, `includeHidden`); `watch` defaults to
+  `unwatched` (`any` for every title) and `exclude` is the id picked before, so
+  "another one" gives another one.
 
 An `ApiLibraryFileDto` carries the library view of a file (`channelId`,
 `fileId`, `fileName`, `folderPath`, `status`, `confidence`, `matchSource`
@@ -368,6 +475,13 @@ PUT    /api/v1/library/items/{id}/identify                { "provider": "tmdb", 
 POST   /api/v1/library/items/{id}/refresh                 -> re-download metadata and episodes
 ```
 
+`PUT /api/v1/library/items/{id}/age` `{ "age": 12 }` (administrator) sets the
+minimum age of a title by hand; `null` goes back to the TMDB ratings. The item
+detail has `age` (the one used for users with an age limit; `null` when it is
+not known, and then they do not see it) and `ageOverride`. Users only get the
+titles they may see in every list, and their own progress (see
+[Users](authentication.md#users)).
+
 `match` assigns **one file**; `identify` moves **every file of an item** to
 another title (the fix for "it picked the other movie with the same name"). Both
 mark the result `locked` so scans leave it alone. `season` and `episode` are
@@ -395,8 +509,51 @@ stops. The file becomes `completed` when the position passes
 is sent (the player reached the end). The state is **global** (one profile)
 and keyed by channel and file, so it survives rescans and re-identifications.
 
+Progress saved offline (capability `library.offline`) is sent later with
+`"playedAt": "2026-12-10T21:30:00Z"`, the time it was played (a time in the
+future counts as now). It becomes `lastPlayedAt`. When the saved progress is
+newer, the position is kept; only `completed: true` still marks the file as
+watched.
+
 ```json
 { "channelId": 1290586824, "fileId": "66f1…", "fileName": "…", "itemId": "66f2…", "season": 2, "episode": 5,
   "positionMs": 1250000, "durationMs": 2800000, "progress": 0.4464, "completed": false, "playCount": 0,
   "firstPlayedAt": "…", "lastPlayedAt": "…" }
 ```
+
+## Sagas
+
+`GET /api/v1/library/collections` (capability `library.sagas`) lists the sagas
+of the library: TMDB collections with at least one of their movies in it, by
+name, each with `owned` (movies in the library the user may see), `watched`,
+`firstYear`, `lastYear` and the poster of the collection. Each one opens with
+`GET /api/v1/library/collections/{id}` (every movie of the saga, owned or not).
+
+## Lists
+
+Every user has its own lists (capability `library.lists`): **Mi lista** (to
+watch later, made the first time it is asked for; its id is `watchlist` or
+`{user}:watchlist`), lists of its own and **smart lists** (a saved filter, always
+up to date). A list only shows the titles its user may see (age limit, hidden
+channels).
+
+```
+GET    /api/v1/library/lists                       -> its lists, Mi lista first, with count and posters
+GET    /api/v1/library/lists/{id}                  -> one list with its titles (items)
+POST   /api/v1/library/lists                       { "name": "Para el finde", "kind": "manual" }
+POST   /api/v1/library/lists                       { "name": "Pelis sin ver", "kind": "smart",
+                                                     "filter": { "kind": "movie", "watch": "unwatched", "genre": "Drama",
+                                                                 "minYear": 1990, "maxYear": 1999, "minRating": 7, "maxRuntime": 120,
+                                                                 "search": "", "sortBy": "rating", "sortDescending": true, "limit": 50 } }
+PATCH  /api/v1/library/lists/{id}                  { "name"?, "filter"?, "removeWatched"? }
+DELETE /api/v1/library/lists/{id}                  -> not Mi lista
+PUT    /api/v1/library/lists/{id}/items/{itemId}   -> add a title (manual lists, at the end)
+DELETE /api/v1/library/lists/{id}/items/{itemId}
+PUT    /api/v1/library/lists/{id}/order            { "ids": [itemId, ...] }
+PUT    /api/v1/library/lists/order                 { "ids": [listId, ...] }   (Mi lista stays first)
+```
+
+With `removeWatched` (on in Mi lista) a movie watched to the end leaves the
+list by itself; series stay until they are taken out. The item detail has
+`inWatchlist` and `inLists` (the manual lists that have it).
+

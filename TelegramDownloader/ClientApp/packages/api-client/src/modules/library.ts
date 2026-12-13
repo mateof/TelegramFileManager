@@ -1,12 +1,15 @@
 import type { HttpClient, Paged } from '../http';
 import type {
+  ApiLibraryCollectionDto,
   ApiLibraryFileDto,
   ApiLibraryFileFacetsDto,
   ApiLibraryFolderDto,
   ApiLibraryGenreDto,
   ApiLibraryItemDetailDto,
   ApiLibraryItemDto,
+  ApiLibraryPersonDto,
   ApiLibraryProviderDto,
+  ApiLibraryNameTestDto,
   ApiLibraryScanStateDto,
   ApiLibraryStatsDto,
   ApiProviderCandidateDto,
@@ -15,12 +18,18 @@ import type {
   LibraryFilesQuery,
   LibraryIdentifyItemRequest,
   LibraryItemsQuery,
+  ApiLibraryListDto,
+  ApiLibrarySagaDto,
+  LibraryListCreateRequest,
+  LibraryListUpdateRequest,
   LibraryItemWatchedRequest,
   LibraryKind,
   LibraryLimitQuery,
   LibraryMatchFileRequest,
   LibraryProviderSearchQuery,
+  LibraryRandomQuery,
   LibraryRecentQuery,
+  LibraryNameTestRequest,
   LibraryScanRequest,
   LibraryWatchUpdateRequest
 } from '../types/library';
@@ -50,6 +59,16 @@ export function createLibraryApi(http: HttpClient) {
     /** GET /api/v1/library/genres */
     genres: (kind?: LibraryKind, signal?: AbortSignal) =>
       http.get<ApiLibraryGenreDto[]>(`${BASE}/genres`, { query: { kind }, signal }),
+    /** GET /api/v1/library/up-next: the next episode of each series being followed. Server feature `library.extras`. */
+    upNext: (query: LibraryLimitQuery = {}, signal?: AbortSignal) =>
+      http.get<ApiLibraryFileDto[]>(`${BASE}/up-next`, { query: { ...query }, signal }),
+    /** GET /api/v1/library/random: a title at random (404 when none passes the filters). Server feature `library.extras`. */
+    random: (query: LibraryRandomQuery = {}, signal?: AbortSignal) =>
+      http.get<ApiLibraryItemDto>(`${BASE}/random`, { query: { ...query }, signal }),
+    /** GET /api/v1/library/people/{personId}: a person and the titles of the library they are in. Server feature `library.extras`. */
+    person: (personId: string, signal?: AbortSignal) => http.get<ApiLibraryPersonDto>(`${BASE}/people/${enc(personId)}`, { signal }),
+    /** GET /api/v1/library/collections/{id}: a saga, with every movie of it. Server feature `library.extras`. */
+    collection: (id: string, signal?: AbortSignal) => http.get<ApiLibraryCollectionDto>(`${BASE}/collections/${enc(id)}`, { signal }),
     /** GET /api/v1/library/stats */
     stats: (signal?: AbortSignal) => http.get<ApiLibraryStatsDto>(`${BASE}/stats`, { signal }),
     /** GET /api/v1/library/files (paged) */
@@ -78,6 +97,8 @@ export function createLibraryApi(http: HttpClient) {
     scanState: (signal?: AbortSignal) => http.get<ApiLibraryScanStateDto | null>(`${BASE}/scan`, { signal }),
     /** DELETE /api/v1/library/scan */
     cancelScan: () => http.delete<void>(`${BASE}/scan`),
+    /** POST /api/v1/library/name-cleanup/test: how a name reads with some cleanup rules. */
+    testNameCleanup: (body: LibraryNameTestRequest, signal?: AbortSignal) => http.post<ApiLibraryNameTestDto>(`${BASE}/name-cleanup/test`, body, { signal }),
 
     // ----- identification -----
     /** GET /api/v1/library/providers/search */
@@ -111,6 +132,22 @@ export function createLibraryApi(http: HttpClient) {
     /** POST /api/v1/library/items/{id}/refresh: re-reads the metadata from the provider. */
     refreshItem: (id: string, signal?: AbortSignal) =>
       http.post<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/refresh`, undefined, { signal }),
+    /** PUT /api/v1/library/items/{id}/age (administrator): minimum age by hand; null goes back to the ratings. */
+    setItemAge: (id: string, age: number | null) => http.put<ApiLibraryItemDetailDto>(`${BASE}/items/${enc(id)}/age`, { age }),
+
+    /** GET /api/v1/library/collections: the sagas of the library, by name (`library.sagas`). */
+    sagas: (signal?: AbortSignal) => http.get<ApiLibrarySagaDto[]>(`${BASE}/collections`, { signal }),
+
+    // ----- lists (of the user; `watchlist` is "Mi lista") -----
+    lists: (signal?: AbortSignal) => http.get<ApiLibraryListDto[]>(`${BASE}/lists`, { signal }),
+    list: (id: string, signal?: AbortSignal) => http.get<ApiLibraryListDto>(`${BASE}/lists/${enc(id)}`, { signal }),
+    createList: (body: LibraryListCreateRequest) => http.post<ApiLibraryListDto>(`${BASE}/lists`, body),
+    updateList: (id: string, body: LibraryListUpdateRequest) => http.patch<ApiLibraryListDto>(`${BASE}/lists/${enc(id)}`, body),
+    deleteList: (id: string) => http.delete<void>(`${BASE}/lists/${enc(id)}`),
+    addToList: (id: string, itemId: string) => http.put<void>(`${BASE}/lists/${enc(id)}/items/${enc(itemId)}`),
+    removeFromList: (id: string, itemId: string) => http.delete<void>(`${BASE}/lists/${enc(id)}/items/${enc(itemId)}`),
+    reorderList: (id: string, itemIds: string[]) => http.put<void>(`${BASE}/lists/${enc(id)}/order`, { ids: itemIds }),
+    reorderLists: (listIds: string[]) => http.put<void>(`${BASE}/lists/order`, { ids: listIds }),
 
     // ----- watch state -----
     /** GET /api/v1/library/watch/{channelId}/{fileId}: null when never played. */

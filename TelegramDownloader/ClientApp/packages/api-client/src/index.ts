@@ -20,6 +20,7 @@ export type * from './types/shares';
 export type * from './types/system';
 export * from './types/transfers';
 export type * from './types/webAuth';
+export type * from './types/users';
 export type * from './types/events';
 
 // One module per controller
@@ -39,3 +40,4 @@ export { createSharesApi, type SharesApi } from './modules/shares';
 export { createSystemApi, type SystemApi } from './modules/system';
 export { createTransfersApi, type TransfersApi } from './modules/transfers';
 export { createWebAuthApi, type WebAuthApi } from './modules/webAuth';
+export { createUsersApi, type UsersApi } from './modules/users';

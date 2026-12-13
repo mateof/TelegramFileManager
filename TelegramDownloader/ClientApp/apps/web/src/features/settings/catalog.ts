@@ -14,6 +14,7 @@ import {
   Radio,
   ShieldCheck,
   Smartphone,
+  Users,
   type LucideIcon
 } from 'lucide-react';
 import { t } from '@/i18n';
@@ -34,6 +35,7 @@ export type SectionId =
   | 'channels'
   | 'tasks'
   | 'security'
+  | 'users'
   | 'apps'
   | 'webdav'
   | 'library'
@@ -62,6 +64,7 @@ export function sections(): SectionDef[] {
     { id: 'library', title: t('Media library'), description: t('Movies and series: providers, channels, folder rules and scans.'), icon: Clapperboard, group: 'server' },
     { id: 'audiobooks', title: t('Audiobooks'), description: t('Audiobooks in your channels: sources, language and scans.'), icon: BookAudio, group: 'server' },
     { id: 'security', title: t('Web security'), description: t('Password of the web interface, passkeys and the local network rule.'), icon: ShieldCheck, group: 'access' },
+    { id: 'users', title: t('Users'), description: t('People who sign in with their own password, progress and permissions.'), icon: Users, group: 'access' },
     { id: 'apps', title: t('Apps & API'), description: t('API key for TFM Player, Android and Android TV.'), icon: Smartphone, group: 'access' },
     { id: 'webdav', title: t('WebDAV'), description: t('Credentials of the native WebDAV share.'), icon: Network, group: 'access' },
     { id: 'appearance', title: t('Appearance'), description: t('Theme, accent colour, effects, density and language.'), icon: Palette, group: 'personal' },
@@ -159,6 +162,14 @@ export function settingDefs(): SettingDef[] {
       keywords: 'buffer memory'
     },
     {
+      id: 'playbackBufferRefillPercent',
+      section: 'streaming',
+      label: t('Download again under'),
+      description: t('How much of the buffer must be left before it downloads again: when it is full it waits until the player has used the rest, then downloads the next block at once (10-100 %). 100 tops it up all the time.'),
+      hint: t('Default: 50 %'),
+      keywords: 'buffer refill block'
+    },
+    {
       id: 'playbackBufferMaxMB',
       section: 'streaming',
       label: t('Memory for the buffers'),
@@ -206,6 +217,7 @@ export function settingDefs(): SettingDef[] {
     { id: 'passkeys', section: 'security', label: t('Passkeys'), keywords: 'passkey webauthn fido bitwarden biometric windows hello touch id security key' },
     { id: 'lanBypass', section: 'security', label: t('No password on the local network'), keywords: 'lan bypass local' },
     { id: 'signOut', section: 'security', label: t('Sessions'), keywords: 'sign out logout' },
+    { id: 'telegramSignOut', section: 'security', label: t('Sign out of Telegram'), keywords: 'telegram session logout' },
 
     // apps
     { id: 'apiKey', section: 'apps', label: t('API key for apps'), keywords: 'mobile api key token qr' },
@@ -224,6 +236,13 @@ export function settingDefs(): SettingDef[] {
     { id: 'libraryWatchedThreshold', section: 'library', label: t('Watched threshold'), description: t('Fraction of the duration after which a file counts as watched (0.5 – 1). The default 0.92 leaves room for the end credits.') },
     { id: 'libraryChannels', section: 'library', label: t('Channels to scan'), description: t('Which indexed channels the library looks at: every channel with an index, or only the ones you pick.'), keywords: 'include exclude' },
     { id: 'libraryFolderRules', section: 'library', label: t('Folder rules'), description: t('Tell the scan what a folder holds when a channel mixes content: series, movies or ignore (extras, trailers). A rule covers every subfolder; the most specific path wins and / is the whole channel. Folders simply named Series, Películas, Cine, Movies… are recognised without a rule. Manual fixes are never undone by a rule.') },
+    {
+      id: 'libraryNameCleanup',
+      section: 'library',
+      label: t('Name cleanup'),
+      description: t('Parts of file and folder names to drop before looking for the title: web addresses, channel tags, qualities glued to the title… Tick the built-in rules you want and add your own regular expressions.'),
+      keywords: 'regex regular expression rename clean title newpct parenthesis brackets'
+    },
     { id: 'libraryScan', section: 'library', label: t('Library scan'), keywords: 'rescan identify' },
 
     // audiobooks

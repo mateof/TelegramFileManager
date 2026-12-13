@@ -7,6 +7,7 @@ import { queryClient } from '@/lib/queryClient';
 import { queryKeys } from '@/lib/queryKeys';
 import { useEventsMessage } from '@/lib/realtime';
 import { currentTrack } from '../queue';
+import { useMe } from '@/auth/useMe';
 import { usePlayer } from '../store';
 import type { QueuedTrack } from '../queue';
 import { PlayTracker, playerKey, toPlayerTrack, type TrackTags } from '../sync';
@@ -28,7 +29,9 @@ function useServerFeatures() {
 
 /** True when the server keeps favourites and history for every device (`player.sync`). */
 export function usePlayerSyncEnabled(): boolean {
-  return useServerFeatures().data?.includes('player.sync') ?? false;
+  const features = useServerFeatures().data;
+  // Favourites and history are the administrator's
+  return useMe().isAdmin && (features?.includes('player.sync') ?? false);
 }
 
 export const playerSyncKeys = {

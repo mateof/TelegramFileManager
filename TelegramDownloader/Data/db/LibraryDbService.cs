@@ -13,6 +13,7 @@ namespace TelegramDownloader.Data.db
         private const string WATCH = "watch";
         private const string SCAN = "scan";
         private const string CACHE = "provider_cache";
+        private const string LISTS = "lists";
 
         private readonly IDbService _db;
         private readonly ILogger<LibraryDbService> _logger;
@@ -32,6 +33,7 @@ namespace TelegramDownloader.Data.db
         private IMongoCollection<WatchState> Watch => Db.GetCollection<WatchState>(WATCH);
         private IMongoCollection<LibraryScanState> Scan => Db.GetCollection<LibraryScanState>(SCAN);
         private IMongoCollection<ProviderCacheEntry> Cache => Db.GetCollection<ProviderCacheEntry>(CACHE);
+        private IMongoCollection<LibraryList> Lists => Db.GetCollection<LibraryList>(LISTS);
 
         public async Task EnsureIndexes()
         {
@@ -42,7 +44,10 @@ namespace TelegramDownloader.Data.db
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.Provider).Ascending(x => x.ProviderId), new CreateIndexOptions { Name = "provider" }),
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.Kind).Ascending(x => x.SortTitle), new CreateIndexOptions { Name = "kind_title" }),
                     new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.imdb"), new CreateIndexOptions { Name = "external_imdb", Sparse = true }),
-                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.tmdb"), new CreateIndexOptions { Name = "external_tmdb", Sparse = true })
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("ExternalIds.tmdb"), new CreateIndexOptions { Name = "external_tmdb", Sparse = true }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("Credits.PersonId"), new CreateIndexOptions { Name = "credits_person" }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending("Collection.Id"), new CreateIndexOptions { Name = "collection", Sparse = true }),
+                    new CreateIndexModel<LibraryItem>(Builders<LibraryItem>.IndexKeys.Ascending(x => x.ExtrasVersion), new CreateIndexOptions { Name = "extras_version" })
                 });
                 await Episodes.Indexes.CreateOneAsync(new CreateIndexModel<LibraryEpisode>(
                     Builders<LibraryEpisode>.IndexKeys.Ascending(x => x.ItemId).Ascending(x => x.Season).Ascending(x => x.Number),
@@ -56,8 +61,12 @@ namespace TelegramDownloader.Data.db
                 await Watch.Indexes.CreateManyAsync(new[]
                 {
                     new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.ItemId), new CreateIndexOptions { Name = "item" }),
-                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Descending(x => x.LastPlayedAt), new CreateIndexOptions { Name = "last_played" })
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Descending(x => x.LastPlayedAt), new CreateIndexOptions { Name = "last_played" }),
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.FileId), new CreateIndexOptions { Name = "file" }),
+                    new CreateIndexModel<WatchState>(Builders<WatchState>.IndexKeys.Ascending(x => x.Profile), new CreateIndexOptions { Name = "profile" })
                 });
+                await Lists.Indexes.CreateOneAsync(new CreateIndexModel<LibraryList>(
+                    Builders<LibraryList>.IndexKeys.Ascending(x => x.Profile).Ascending(x => x.Order), new CreateIndexOptions { Name = "profile_order" }));
                 await Cache.Indexes.CreateOneAsync(new CreateIndexModel<ProviderCacheEntry>(
                     Builders<ProviderCacheEntry>.IndexKeys.Ascending(x => x.ExpiresAt),
                     new CreateIndexOptions { Name = "ttl", ExpireAfter = TimeSpan.Zero }));
@@ -130,7 +139,12 @@ namespace TelegramDownloader.Data.db
             return await Items.Find(Builders<LibraryItem>.Filter.In(x => x.Id, list)).ToListAsync();
         }
 
-        public Task<List<LibraryItem>> GetAllItems() => Items.Find(FilterDefinition<LibraryItem>.Empty).ToListAsync();
+        /// <summary>What the lists of items leave out: the extras only the detail of a title shows.</summary>
+        private static readonly ProjectionDefinition<LibraryItem> WithoutExtras = Builders<LibraryItem>.Projection
+            .Exclude(x => x.Credits).Exclude(x => x.Videos).Exclude(x => x.Certifications).Exclude(x => x.Recommendations);
+
+        public Task<List<LibraryItem>> GetAllItems() =>
+            Items.Find(FilterDefinition<LibraryItem>.Empty).Project<LibraryItem>(WithoutExtras).ToListAsync();
 
         public static FilterDefinition<LibraryItem> WithKind(FilterDefinition<LibraryItem> filter, string? kind) =>
             kind == null ? filter : filter & Builders<LibraryItem>.Filter.Eq(x => x.Kind, kind);
@@ -143,6 +157,40 @@ namespace TelegramDownloader.Data.db
 
         public Task UpsertItem(LibraryItem item) =>
             Items.ReplaceOneAsync(x => x.Id == item.Id, item, new ReplaceOptions { IsUpsert = true });
+
+        public async Task<List<LibraryItem>> FindItemsByExternalIds(string key, IEnumerable<string> values, string? kind = null)
+        {
+            var list = values.Distinct().ToList();
+            if (list.Count == 0) return new List<LibraryItem>();
+            return await Items.Find(WithKind(Builders<LibraryItem>.Filter.In($"ExternalIds.{key}", list), kind)).ToListAsync();
+        }
+
+        public Task<List<LibraryItem>> FindItemsByPerson(string personId) =>
+            Items.Find(Builders<LibraryItem>.Filter.Eq("Credits.PersonId", personId)).ToListAsync();
+
+        public Task<List<LibraryItem>> FindItemsByCollection(string collectionId) =>
+            Items.Find(Builders<LibraryItem>.Filter.Eq("Collection.Id", collectionId)).ToListAsync();
+
+        /// <summary>Items stored before the extras existed have no <c>ExtrasVersion</c>, which <c>$lt</c> does not match.</summary>
+        public static FilterDefinition<LibraryItem> NeedsExtras(int version) =>
+            Builders<LibraryItem>.Filter.Lt(x => x.ExtrasVersion, version) | Builders<LibraryItem>.Filter.Exists(x => x.ExtrasVersion, false);
+
+        public Task<List<LibraryItem>> GetItemsNeedingExtras(int version, int limit) =>
+            Items.Find(NeedsExtras(version)).Limit(limit).ToListAsync();
+
+        public Task UpdateItemExtras(LibraryItem item)
+        {
+            var update = Builders<LibraryItem>.Update
+                .Set(x => x.Credits, item.Credits)
+                .Set(x => x.Videos, item.Videos)
+                .Set(x => x.Collection, item.Collection)
+                .Set(x => x.Recommendations, item.Recommendations)
+                .Set(x => x.Certifications, item.Certifications)
+                .Set(x => x.ExtrasVersion, item.ExtrasVersion);
+            if (item.ExternalIds.TryGetValue("tmdb", out var tmdb))
+                update = update.Set("ExternalIds.tmdb", tmdb);
+            return Items.UpdateOneAsync(x => x.Id == item.Id, update);
+        }
 
         public Task UpdateItemCounts(IEnumerable<LibraryItem> items)
         {
@@ -259,37 +307,73 @@ namespace TelegramDownloader.Data.db
 
         #region Watch
 
-        public Task<WatchState?> GetWatch(long channelId, string fileId) =>
-            Watch.Find(x => x.Id == LibraryFile.KeyOf(channelId, fileId)).FirstOrDefaultAsync()!;
-
-        public async Task<List<WatchState>> GetWatchMany(IEnumerable<string> keys)
+        /// <summary>The states of a profile. Those saved before there were users have no profile: the administrator's.</summary>
+        private static FilterDefinition<WatchState> OfProfile(string profile)
         {
-            var list = keys.Distinct().ToList();
-            if (list.Count == 0) return new List<WatchState>();
-            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.Id, list)).ToListAsync();
+            var f = Builders<WatchState>.Filter;
+            return profile == "default"
+                ? f.Or(f.Eq(x => x.Profile, profile), f.Exists(x => x.Profile, false), f.Eq(x => x.Profile, null))
+                : f.Eq(x => x.Profile, profile);
         }
 
-        public Task<List<WatchState>> GetWatchByItem(string itemId) =>
-            Watch.Find(x => x.ItemId == itemId).ToListAsync();
+        public Task<WatchState?> GetWatch(string profile, long channelId, string fileId) =>
+            Watch.Find(x => x.Id == WatchState.IdOf(profile, channelId, fileId)).FirstOrDefaultAsync()!;
 
-        public async Task<List<WatchState>> GetWatchByItems(IEnumerable<string> itemIds)
+        public async Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys)
+        {
+            var ids = keys.Distinct().Select(k => profile == "default" ? k : $"{profile}/{k}").ToList();
+            if (ids.Count == 0) return new List<WatchState>();
+            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.Id, ids)).ToListAsync();
+        }
+
+        public Task<List<WatchState>> GetWatchByItem(string profile, string itemId) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Eq(x => x.ItemId, itemId)).ToListAsync();
+
+        public async Task<List<WatchState>> GetWatchByItems(string profile, IEnumerable<string> itemIds)
         {
             var list = itemIds.Distinct().ToList();
             if (list.Count == 0) return new List<WatchState>();
-            return await Watch.Find(Builders<WatchState>.Filter.In(x => x.ItemId, list)).ToListAsync();
+            return await Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.In(x => x.ItemId, list)).ToListAsync();
         }
 
-        public Task<List<WatchState>> GetWatchInProgress() =>
-            Watch.Find(x => !x.Completed && x.PositionMs > 0).SortByDescending(x => x.LastPlayedAt).ToListAsync();
+        public Task<List<WatchState>> GetWatchInProgress(string profile) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Where(x => !x.Completed && x.PositionMs > 0))
+                .SortByDescending(x => x.LastPlayedAt).ToListAsync();
 
-        public Task<List<WatchState>> GetWatchCompleted() =>
-            Watch.Find(x => x.Completed).SortByDescending(x => x.LastPlayedAt).ToListAsync();
+        public Task<List<WatchState>> GetWatchCompleted(string profile) =>
+            Watch.Find(OfProfile(profile) & Builders<WatchState>.Filter.Where(x => x.Completed))
+                .SortByDescending(x => x.LastPlayedAt).ToListAsync();
 
         public Task UpsertWatch(WatchState state) =>
             Watch.ReplaceOneAsync(x => x.Id == state.Id, state, new ReplaceOptions { IsUpsert = true });
 
-        public Task DeleteWatch(long channelId, string fileId) =>
-            Watch.DeleteOneAsync(x => x.Id == LibraryFile.KeyOf(channelId, fileId));
+        public Task DeleteWatch(string profile, long channelId, string fileId) =>
+            Watch.DeleteOneAsync(x => x.Id == WatchState.IdOf(profile, channelId, fileId));
+
+        public async Task<List<WatchState>> GetWatchOfFilesAllProfiles(IEnumerable<string> keys)
+        {
+            var set = keys.ToHashSet();
+            if (set.Count == 0) return new List<WatchState>();
+            // By file id (unique enough), then exactly by channel and file.
+            var fileIds = set.Select(k => k[(k.IndexOf(':') + 1)..]).Distinct().ToList();
+            var found = await Watch.Find(Builders<WatchState>.Filter.In(x => x.FileId, fileIds)).ToListAsync();
+            return found.Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList();
+        }
+
+        public Task<List<LibraryList>> GetLists(string profile) =>
+            Lists.Find(x => x.Profile == profile).SortBy(x => x.Order).ThenBy(x => x.CreatedAt).ToListAsync();
+
+        public Task<LibraryList?> GetList(string id) => Lists.Find(x => x.Id == id).FirstOrDefaultAsync()!;
+
+        public Task UpsertList(LibraryList list) =>
+            Lists.ReplaceOneAsync(x => x.Id == list.Id, list, new ReplaceOptions { IsUpsert = true });
+
+        public Task DeleteList(string id) => Lists.DeleteOneAsync(x => x.Id == id);
+
+        public Task DeleteListsOfProfile(string profile) => Lists.DeleteManyAsync(x => x.Profile == profile);
+
+        public Task DeleteWatchProfile(string profile) =>
+            profile == "default" ? Task.CompletedTask : Watch.DeleteManyAsync(x => x.Profile == profile);
 
         #endregion
 

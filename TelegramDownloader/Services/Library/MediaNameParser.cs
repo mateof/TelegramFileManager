@@ -46,9 +46,10 @@ namespace TelegramDownloader.Services.Library
         private static readonly Regex Articles = new(@"^(?:the|a|an|el|la|los|las|un|una|unos|unas|le|les|der|die|das|il|lo|gli)\s+", Opts);
 
         /// <param name="kindHint"><c>series</c> or <c>movie</c> when the folder rules already know what this is.</param>
-        public static ParsedName Parse(string fileName, string? folderPath = null, string? caption = null, string? kindHint = null)
+        /// <param name="cleaner">The name cleanup rules of the settings; null only fixes web addresses.</param>
+        public static ParsedName Parse(string fileName, string? folderPath = null, string? caption = null, string? kindHint = null, NameCleaner? cleaner = null)
         {
-            var result = ParseInner(fileName, folderPath, caption);
+            var result = ParseInner(fileName, folderPath, caption, cleaner ?? NameCleaner.Basic);
             if (kindHint == LibraryKind.Series)
             {
                 result.IsSeries = true;
@@ -63,16 +64,16 @@ namespace TelegramDownloader.Services.Library
             return result;
         }
 
-        private static ParsedName ParseInner(string fileName, string? folderPath, string? caption)
+        private static ParsedName ParseInner(string fileName, string? folderPath, string? caption, NameCleaner cleaner)
         {
-            var result = ParseName(StripExtension(fileName ?? string.Empty), "file");
+            var result = ParseName(StripExtension(fileName ?? string.Empty), "file", cleaner);
 
             var folders = SplitFolders(folderPath);
-            ApplyFolderHints(result, folders);
+            ApplyFolderHints(result, folders, cleaner);
 
             if (!result.HasTitle || IsJunk(result.Title))
             {
-                var fromFolder = TitleFromFolders(folders, result);
+                var fromFolder = TitleFromFolders(folders, result, cleaner);
                 if (fromFolder != null)
                 {
                     // A junk name's "year" is usually a date stamp: the folder decides
@@ -82,7 +83,7 @@ namespace TelegramDownloader.Services.Library
                 }
                 else if (!string.IsNullOrWhiteSpace(caption))
                 {
-                    var fromCaption = ParseName(FirstLine(caption), "caption");
+                    var fromCaption = ParseName(FirstLine(caption), "caption", cleaner);
                     if (fromCaption.HasTitle && !IsJunk(fromCaption.Title))
                     {
                         result.Title = fromCaption.Title;
@@ -103,10 +104,12 @@ namespace TelegramDownloader.Services.Library
             return result;
         }
 
-        /// <summary>Parses a bare name (no extension, no folder context).</summary>
-        public static ParsedName ParseName(string name, string source = "file")
+        /// <summary>Parses a bare name (no extension, no folder context), cleaned first by <paramref name="cleaner"/>.</summary>
+        public static ParsedName ParseName(string name, string source = "file", NameCleaner? cleaner = null)
         {
             var p = new ParsedName { Source = source };
+            if (string.IsNullOrWhiteSpace(name)) return p;
+            name = (cleaner ?? NameCleaner.Basic).Clean(name);
             if (string.IsNullOrWhiteSpace(name)) return p;
 
             var text = Normalize(name);
@@ -222,6 +225,14 @@ namespace TelegramDownloader.Services.Library
         public static bool IsJunk(string? title) =>
             string.IsNullOrWhiteSpace(title) || title.Trim().Length < 2 || Junk.IsMatch(title.Trim());
 
+        /// <summary>The first "S01E02", "1x02" or "Cap.102" of the text, as written; null when it has none.</summary>
+        internal static string? FindEpisodeMarker(string text)
+        {
+            foreach (var rx in new[] { SxxExx, NxNN, Capitulo })
+                if (rx.Match(text) is { Success: true } m) return m.Value;
+            return null;
+        }
+
         // ----- helpers -----
 
         private static readonly HashSet<string> KnownExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -261,7 +272,7 @@ namespace TelegramDownloader.Services.Library
             (folderPath ?? string.Empty).Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Trim()).Where(s => s.Length > 0 && !s.Equals("Files", StringComparison.OrdinalIgnoreCase)).ToList();
 
-        private static void ApplyFolderHints(ParsedName p, List<string> folders)
+        private static void ApplyFolderHints(ParsedName p, List<string> folders, NameCleaner cleaner)
         {
             if (folders.Count == 0) return;
             var last = folders[^1];
@@ -273,7 +284,7 @@ namespace TelegramDownloader.Services.Library
                     p.Season = int.Parse(sf.Groups["s"].Value);
                 if (folders.Count >= 2)
                 {
-                    var series = ParseName(folders[^2], "folder");
+                    var series = ParseName(folders[^2], "folder", cleaner);
                     // "1x02.mkv" inside "Serie/Temporada 1": the folder is the only source of the title
                     if (!p.HasTitle || IsJunk(p.Title) || p.Source == "file" && SameTitle(p.Title, series.Title) == false && p.Title.Length <= 3)
                     {
@@ -291,12 +302,12 @@ namespace TelegramDownloader.Services.Library
                 p.Year = int.Parse(ty.Groups["y"].Value);
         }
 
-        private static ParsedName? TitleFromFolders(List<string> folders, ParsedName current)
+        private static ParsedName? TitleFromFolders(List<string> folders, ParsedName current, NameCleaner cleaner)
         {
             for (int i = folders.Count - 1; i >= 0; i--)
             {
                 if (SeasonFolder.IsMatch(folders[i])) continue;
-                var parsed = ParseName(folders[i], "folder");
+                var parsed = ParseName(folders[i], "folder", cleaner);
                 if (parsed.HasTitle && !IsJunk(parsed.Title))
                 {
                     if (parsed.Season.HasValue && !current.Season.HasValue) current.Season = parsed.Season;

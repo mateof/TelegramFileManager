@@ -153,6 +153,8 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Audio: <c>same</c> (like the video), <c>disk</c>, <c>direct</c> or <c>buffer</c>.</summary>
         public string AudioPlaybackMode { get; set; } = "same";
         public int PlaybackBufferSeconds { get; set; }
+        /// <summary>Once full, the buffer downloads again under this percentage of it (10-100).</summary>
+        public int PlaybackBufferRefillPercent { get; set; }
         public int PlaybackBufferMaxMB { get; set; }
 
         /// <summary>Always use the touch file manager in the web UI, also on desktop.</summary>
@@ -193,6 +195,10 @@ namespace TelegramDownloader.Models.Api
         public List<ApiLibraryProviderDto> LibraryProviders { get; set; } = new();
         /// <summary>What each channel folder holds: <c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>. Longest path wins.</summary>
         public List<LibraryFolderRule> LibraryFolderRules { get; set; } = new();
+        /// <summary>Built-in name cleanup rules turned on: websites, channel-prefix, mentions, leading-number, cut-parenthesis, cut-bracket, cut-dash, glued-quality, parentheses, brackets.</summary>
+        public List<string> LibraryCleanupPresets { get; set; } = new();
+        /// <summary>The user's own name cleanup rules (<c>pattern</c>, <c>mode</c> remove|cut, <c>replacement</c>, <c>enabled</c>), applied in order after the built-in ones.</summary>
+        public List<LibraryCleanupRule> LibraryCleanupRules { get; set; } = new();
 
         public bool AudiobooksEnabled { get; set; }
         public bool AudiobookAutoScan { get; set; }
@@ -219,6 +225,8 @@ namespace TelegramDownloader.Models.Api
             LibraryProviders = Services.Library.MetadataProviderRegistry.EffectiveConfigs(c)
                 .Select(p => ApiLibraryProviderDto.From(Services.Library.MetadataProviderRegistry.Describe(p.Id)!, p)).ToList(),
             LibraryFolderRules = c.LibraryFolderRules ?? new List<LibraryFolderRule>(),
+            LibraryCleanupPresets = (c.LibraryCleanupPresets ?? Services.Library.NameCleaner.DefaultPresets).ToList(),
+            LibraryCleanupRules = c.LibraryCleanupRules ?? new List<LibraryCleanupRule>(),
             ShouldNotify = c.ShouldNotify,
             TimeSleepBetweenTransactions = c.TimeSleepBetweenTransactions,
             SplitSize = c.SplitSize,
@@ -255,6 +263,7 @@ namespace TelegramDownloader.Models.Api
             PlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.Effective(c),
             AudioPlaybackMode = TelegramDownloader.Services.Playback.PlaybackModes.IsValid(c.AudioPlaybackMode) ? c.AudioPlaybackMode : TelegramDownloader.Services.Playback.PlaybackModes.SameAsVideo,
             PlaybackBufferSeconds = c.PlaybackBufferSeconds,
+            PlaybackBufferRefillPercent = c.PlaybackBufferRefillPercent,
             PlaybackBufferMaxMB = c.PlaybackBufferMaxMB,
             UseMobileFileManagerAlways = c.UseMobileFileManagerAlways,
             HasFileManagerVirtualScroll = c.hasFileManagerVirtualScroll,
@@ -312,6 +321,7 @@ namespace TelegramDownloader.Models.Api
         public string? PlaybackMode { get; set; }
         public string? AudioPlaybackMode { get; set; }
         public int? PlaybackBufferSeconds { get; set; }
+        public int? PlaybackBufferRefillPercent { get; set; }
         public int? PlaybackBufferMaxMB { get; set; }
 
         public bool? UseMobileFileManagerAlways { get; set; }
@@ -339,6 +349,10 @@ namespace TelegramDownloader.Models.Api
         public List<LibraryProviderConfigDto>? LibraryProviders { get; set; }
         /// <summary>Replaces the whole list of folder rules (<c>channelId</c>, <c>path</c>, <c>kind</c>).</summary>
         public List<LibraryFolderRule>? LibraryFolderRules { get; set; }
+        /// <summary>Replaces the built-in name cleanup rules turned on.</summary>
+        public List<string>? LibraryCleanupPresets { get; set; }
+        /// <summary>Replaces the user's own name cleanup rules. An invalid regular expression is refused with 400.</summary>
+        public List<LibraryCleanupRule>? LibraryCleanupRules { get; set; }
 
         public bool? AudiobooksEnabled { get; set; }
         public bool? AudiobookAutoScan { get; set; }

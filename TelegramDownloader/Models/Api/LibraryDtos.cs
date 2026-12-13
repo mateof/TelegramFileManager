@@ -215,13 +215,255 @@ namespace TelegramDownloader.Models.Api
         /// <summary>The file to resume, when something is in progress.</summary>
         public ApiLibraryFileDto? Resume { get; set; }
 
+        /// <summary>Main cast, in billing order. Empty when the provider has none (TMDB only).</summary>
+        public List<ApiLibraryCreditDto> Cast { get; set; } = new();
+        /// <summary>Directors and writers (movies) or creators (series).</summary>
+        public List<ApiLibraryCreditDto> Crew { get; set; } = new();
+        /// <summary>Trailers and teasers in every language kept; the client picks one for its language.</summary>
+        public List<ApiLibraryVideoDto> Videos { get; set; } = new();
+        /// <summary>Movies: the collection (saga) it belongs to.</summary>
+        public ApiLibraryCollectionRefDto? Collection { get; set; }
+        /// <summary>Titles of this library TMDB recommends for this one.</summary>
+        public List<ApiLibraryItemDto> Recommendations { get; set; } = new();
+        /// <summary>Age rating in the country of the library language (else the US one).</summary>
+        public string? Certification { get; set; }
+        /// <summary>Country of <see cref="Certification"/> (ISO 3166-1).</summary>
+        public string? CertificationCountry { get; set; }
+        /// <summary>Minimum age used for users with an age limit (null: unknown, they do not see it).</summary>
+        public int? Age { get; set; }
+        /// <summary>The age set by hand by the administrator, if any.</summary>
+        public int? AgeOverride { get; set; }
+        /// <summary>The manual lists of the user that have it ("Mi lista" is <c>{user}:watchlist</c>).</summary>
+        public List<string> InLists { get; set; } = new();
+        /// <summary>It is in "Mi lista" of the user.</summary>
+        public bool InWatchlist { get; set; }
+        /// <summary>Series: aired seasons with no file at all.</summary>
+        public List<ApiLibraryMissingSeasonDto> MissingSeasons { get; set; } = new();
+        /// <summary>Series: aired episodes without a file (those of <see cref="MissingSeasons"/> included).</summary>
+        public int MissingEpisodeCount { get; set; }
+
         public static ApiLibraryItemDetailDto From(LibraryItem item, string baseUrl, ApiWatchSummaryDto watch)
         {
             var dto = new ApiLibraryItemDetailDto { Tagline = item.Tagline, Status = item.Status };
             Fill(dto, item, baseUrl, watch);
             dto.PosterUrl = LibraryImageService.ProxyUrl(baseUrl, item.PosterUrl, "w500");
+            dto.Cast = item.Credits.Where(c => c.Role == LibraryCreditRole.Actor).OrderBy(c => c.Order)
+                .Select(c => ApiLibraryCreditDto.From(c, baseUrl)).ToList();
+            dto.Crew = item.Credits.Where(c => c.Role != LibraryCreditRole.Actor)
+                .OrderBy(c => c.Role == LibraryCreditRole.Director || c.Role == LibraryCreditRole.Creator ? 0 : 1).ThenBy(c => c.Order)
+                .Select(c => ApiLibraryCreditDto.From(c, baseUrl)).ToList();
+            dto.Videos = item.Videos.Select(ApiLibraryVideoDto.From).ToList();
+            if (item.Collection != null)
+                dto.Collection = ApiLibraryCollectionRefDto.From(item.Collection, baseUrl);
+            (dto.Certification, dto.CertificationCountry) = LibraryCertifications.Pick(item.Certifications, GeneralConfigStatic.config?.LibraryLanguage);
+            dto.Age = TelegramDownloader.Services.Library.LibraryAgeRating.AgeOf(item);
+            dto.AgeOverride = item.AgeOverride;
             return dto;
         }
+    }
+
+    /// <summary>Picks the age rating of the library country.</summary>
+    public static class LibraryCertifications
+    {
+        /// <summary>
+        /// The rating of the country of <paramref name="language"/> (<c>es-ES</c>: <c>ES</c>;
+        /// a bare language goes to its main country), else the US one, else none.
+        /// </summary>
+        public static (string? Rating, string? Country) Pick(Dictionary<string, string>? ratings, string? language)
+        {
+            if (ratings == null || ratings.Count == 0) return (null, null);
+            var parts = (language ?? string.Empty).Split('-', '_');
+            string? country = parts.Length > 1 ? parts[1].ToUpperInvariant() : parts[0].ToLowerInvariant() switch
+            {
+                "es" or "gl" or "ca" or "eu" => "ES",
+                "en" => "US",
+                "fr" => "FR",
+                "de" => "DE",
+                "it" => "IT",
+                "pt" => "PT",
+                _ => null
+            };
+            foreach (var c in new[] { country, "US" })
+                if (c != null && ratings.TryGetValue(c, out var r) && !string.IsNullOrWhiteSpace(r))
+                    return (r, c);
+            return (null, null);
+        }
+    }
+
+    /// <summary>A person of the cast or the crew of a title.</summary>
+    public class ApiLibraryCreditDto
+    {
+        /// <summary>TMDB person id: <c>GET /api/v1/library/people/{personId}</c>.</summary>
+        public string PersonId { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        /// <summary><c>actor</c>, <c>director</c>, <c>writer</c> or <c>creator</c>.</summary>
+        public string Role { get; set; } = LibraryCreditRole.Actor;
+        public string? Character { get; set; }
+        /// <summary>Crew: the jobs at TMDB (<c>Screenplay, Novel</c>).</summary>
+        public string? Job { get; set; }
+        public string? ProfileUrl { get; set; }
+        /// <summary>Series: episodes the actor appears in.</summary>
+        public int? EpisodeCount { get; set; }
+
+        public static ApiLibraryCreditDto From(LibraryCredit c, string baseUrl) => new()
+        {
+            PersonId = c.PersonId,
+            Name = c.Name,
+            Role = c.Role,
+            Character = c.Character,
+            Job = c.Job,
+            ProfileUrl = LibraryImageService.ProxyUrl(baseUrl, c.ProfileUrl, "w185"),
+            EpisodeCount = c.EpisodeCount
+        };
+    }
+
+    /// <summary>A trailer or teaser, hosted by YouTube or Vimeo.</summary>
+    public class ApiLibraryVideoDto
+    {
+        public string Key { get; set; } = string.Empty;
+        /// <summary><c>YouTube</c> or <c>Vimeo</c>.</summary>
+        public string Site { get; set; } = string.Empty;
+        public string? Name { get; set; }
+        /// <summary><c>Trailer</c> or <c>Teaser</c>.</summary>
+        public string Type { get; set; } = string.Empty;
+        /// <summary>ISO 639-1 of the audio, null when unknown.</summary>
+        public string? Language { get; set; }
+        public string? Country { get; set; }
+        public bool Official { get; set; }
+        public DateTime? PublishedAt { get; set; }
+        /// <summary>The page of the video at the site.</summary>
+        public string WatchUrl { get; set; } = string.Empty;
+        /// <summary>The player to embed (YouTube without cookies until it plays).</summary>
+        public string EmbedUrl { get; set; } = string.Empty;
+
+        public static ApiLibraryVideoDto From(LibraryVideo v)
+        {
+            var key = Uri.EscapeDataString(v.Key);
+            var youtube = v.Site != "Vimeo";
+            return new ApiLibraryVideoDto
+            {
+                Key = v.Key,
+                Site = v.Site,
+                Name = v.Name,
+                Type = v.Type,
+                Language = v.Language,
+                Country = v.Country,
+                Official = v.Official,
+                PublishedAt = v.PublishedAt,
+                WatchUrl = youtube ? $"https://www.youtube.com/watch?v={key}" : $"https://vimeo.com/{key}",
+                EmbedUrl = youtube ? $"https://www.youtube-nocookie.com/embed/{key}" : $"https://player.vimeo.com/video/{key}"
+            };
+        }
+    }
+
+    /// <summary>The collection (saga) of a movie.</summary>
+    /// <summary>A saga of the library: a TMDB collection with at least one of its movies in it.</summary>
+    public class ApiLibrarySagaDto
+    {
+        /// <summary>TMDB collection id: <c>GET /api/v1/library/collections/{id}</c>.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+        /// <summary>Movies of the saga in the library (that the user may see).</summary>
+        public int Owned { get; set; }
+        /// <summary>Of those, watched to the end.</summary>
+        public int Watched { get; set; }
+        public int? FirstYear { get; set; }
+        public int? LastYear { get; set; }
+    }
+
+    public class ApiLibraryCollectionRefDto
+    {
+        /// <summary>TMDB collection id: <c>GET /api/v1/library/collections/{id}</c>.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+        /// <summary>Movies of the collection in the library.</summary>
+        public int Owned { get; set; }
+
+        public static ApiLibraryCollectionRefDto From(LibraryCollectionRef c, string baseUrl) => new()
+        {
+            Id = c.Id,
+            Name = c.Name,
+            PosterUrl = LibraryImageService.ProxyUrl(baseUrl, c.PosterUrl, "w342"),
+            BackdropUrl = LibraryImageService.ProxyUrl(baseUrl, c.BackdropUrl, "w1280")
+        };
+    }
+
+    /// <summary>A collection (saga) with every movie of it, owned or not.</summary>
+    public class ApiLibraryCollectionDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? Overview { get; set; }
+        public string? PosterUrl { get; set; }
+        public string? BackdropUrl { get; set; }
+        /// <summary>Movies of the collection (only the owned ones when TMDB is not available).</summary>
+        public int Total { get; set; }
+        public int Owned { get; set; }
+        /// <summary>In release order.</summary>
+        public List<ApiLibraryCollectionPartDto> Parts { get; set; } = new();
+    }
+
+    public class ApiLibraryCollectionPartDto
+    {
+        /// <summary>TMDB movie id.</summary>
+        public string ProviderId { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public int? Year { get; set; }
+        public DateTime? ReleaseDate { get; set; }
+        public string? Overview { get; set; }
+        public string? PosterUrl { get; set; }
+        /// <summary>The movie in the library; null when it is not.</summary>
+        public ApiLibraryItemDto? Item { get; set; }
+    }
+
+    /// <summary>A person and the titles of the library they are in.</summary>
+    public class ApiLibraryPersonDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? ProfileUrl { get; set; }
+        /// <summary>Null when TMDB is not available (the rest comes from the library).</summary>
+        public string? Biography { get; set; }
+        public DateTime? Birthday { get; set; }
+        public DateTime? Deathday { get; set; }
+        public string? PlaceOfBirth { get; set; }
+        /// <summary><c>Acting</c>, <c>Directing</c>, <c>Writing</c>...</summary>
+        public string? KnownForDepartment { get; set; }
+        /// <summary>The titles of the library, newest first.</summary>
+        public List<ApiLibraryPersonCreditDto> Credits { get; set; } = new();
+    }
+
+    public class ApiLibraryPersonCreditDto
+    {
+        public ApiLibraryItemDto Item { get; set; } = new();
+        /// <summary>What they did in it: <c>actor</c>, <c>director</c>, <c>writer</c>, <c>creator</c>.</summary>
+        public List<string> Roles { get; set; } = new();
+        public string? Character { get; set; }
+        public string? Job { get; set; }
+        public int? EpisodeCount { get; set; }
+    }
+
+    /// <summary>A season of a series with no file.</summary>
+    public class ApiLibraryMissingSeasonDto
+    {
+        public int Number { get; set; }
+        public string? Name { get; set; }
+        public int? EpisodeCount { get; set; }
+        public DateTime? AirDate { get; set; }
+        public string? PosterUrl { get; set; }
+    }
+
+    /// <summary>An aired episode without a file.</summary>
+    public class ApiLibraryMissingEpisodeDto
+    {
+        public int Season { get; set; }
+        public int Number { get; set; }
+        public string? Title { get; set; }
+        public DateTime? AirDate { get; set; }
     }
 
     public class ApiLibrarySeasonDto
@@ -234,6 +476,10 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Episodes that have files, in order.</summary>
         public List<ApiLibraryEpisodeDto> Episodes { get; set; } = new();
         public int EpisodesWatched { get; set; }
+        /// <summary>Aired episodes without a file. Empty when the episodes of the season are not known.</summary>
+        public List<ApiLibraryMissingEpisodeDto> MissingEpisodes { get; set; } = new();
+        /// <summary>Episodes aired so far; null when not known.</summary>
+        public int? AiredEpisodeCount { get; set; }
     }
 
     public class ApiLibraryEpisodeDto
@@ -433,7 +679,72 @@ namespace TelegramDownloader.Models.Api
         public int Count { get; set; }
     }
 
+    /// <summary>What <c>GET items</c> and <c>GET random</c> keep.</summary>
+    public class LibraryItemsFilter
+    {
+        public string? Kind { get; set; }
+        public string? Search { get; set; }
+        public string? Genre { get; set; }
+        public string? Status { get; set; }
+        public bool IncludeHidden { get; set; }
+        public int? MinYear { get; set; }
+        public int? MaxYear { get; set; }
+        /// <summary>0-10.</summary>
+        public double? MinRating { get; set; }
+        /// <summary>Minutes (movies) or minutes per episode (series).</summary>
+        public int? MaxRuntime { get; set; }
+        /// <summary><see cref="LibraryWatchFilter"/>.</summary>
+        public string? Watch { get; set; }
+    }
+
+    public static class LibraryWatchFilter
+    {
+        /// <summary>Nothing played: no movie progress, no episode watched.</summary>
+        public const string Unwatched = "unwatched";
+        /// <summary>Started but not finished.</summary>
+        public const string InProgress = "inprogress";
+        public const string Watched = "watched";
+    }
+
     // ----- request bodies -----
+
+    /// <summary>A name to clean and parse with some name cleanup settings, for trying them before saving.</summary>
+    public class LibraryNameTestRequest
+    {
+        /// <summary>File name, extension included (<c>Atlantis1M1080.www.newpct.com.mkv</c>).</summary>
+        public string Name { get; set; } = string.Empty;
+        /// <summary>Folder of the file in the channel index (<c>/Peliculas/</c>), optional.</summary>
+        public string? FolderPath { get; set; }
+        /// <summary>Built-in rules turned on. Omit for the saved ones.</summary>
+        public List<string>? Presets { get; set; }
+        /// <summary>The user's own rules. Omit for the saved ones.</summary>
+        public List<LibraryCleanupRule>? Rules { get; set; }
+    }
+
+    /// <summary>What the library reads from a name: each rule that changed it, and the title it will look for.</summary>
+    public class ApiLibraryNameTestDto
+    {
+        /// <summary>The file name after every rule (without the extension).</summary>
+        public string Cleaned { get; set; } = string.Empty;
+        /// <summary>Rules that changed the name, in order: <c>addresses</c> (always), a built-in id, or <c>custom:N</c> (1-based).</summary>
+        public List<ApiLibraryNameStepDto> Steps { get; set; } = new();
+        /// <summary>User rules that cannot be used: <c>custom:N</c> and why.</summary>
+        public List<ApiLibraryNameStepDto> Errors { get; set; } = new();
+        public string Title { get; set; } = string.Empty;
+        public int? Year { get; set; }
+        public bool IsSeries { get; set; }
+        public int? Season { get; set; }
+        public int? Episode { get; set; }
+        public int? EpisodeEnd { get; set; }
+        /// <summary>Where the title came from: <c>file</c> or <c>folder</c>.</summary>
+        public string Source { get; set; } = "file";
+    }
+
+    public class ApiLibraryNameStepDto
+    {
+        public string Rule { get; set; } = string.Empty;
+        public string Result { get; set; } = string.Empty;
+    }
 
     public class LibraryScanRequest
     {
@@ -499,6 +810,76 @@ namespace TelegramDownloader.Models.Api
         public long DurationMs { get; set; }
         /// <summary>Force the watched flag (e.g. the player reached the end).</summary>
         public bool? Completed { get; set; }
+        /// <summary>
+        /// When it was played, for progress saved offline and sent later. Older
+        /// than the saved progress: only a finished file still counts as watched.
+        /// Null: now.
+        /// </summary>
+        public DateTime? PlayedAt { get; set; }
+    }
+
+    /// <summary>A list of the user ("Mi lista", its own, or a smart one).</summary>
+    public class ApiLibraryListDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        /// <summary><c>manual</c> or <c>smart</c>.</summary>
+        public string Kind { get; set; } = LibraryListKind.Manual;
+        /// <summary>"Mi lista": the user's watch later list (cannot be renamed nor deleted).</summary>
+        public bool IsWatchlist { get; set; }
+        /// <summary>Movies watched to the end leave the list.</summary>
+        public bool RemoveWatched { get; set; }
+        /// <summary>Smart lists: what a title must be.</summary>
+        public LibraryListFilter? Filter { get; set; }
+        /// <summary>Titles it has now (those the user may see).</summary>
+        public int Count { get; set; }
+        /// <summary>Posters of its first titles.</summary>
+        public List<string> Posters { get; set; } = new();
+        /// <summary>Only in <c>GET /lists/{id}</c>: its titles, in order.</summary>
+        public List<ApiLibraryItemDto>? Items { get; set; }
+        public DateTime UpdatedAt { get; set; }
+
+        public static ApiLibraryListDto From(LibraryList l) => new()
+        {
+            Id = l.Id,
+            Name = l.Name,
+            Kind = l.Kind,
+            IsWatchlist = l.IsWatchlist,
+            RemoveWatched = l.RemoveWatched,
+            Filter = l.Filter,
+            UpdatedAt = l.UpdatedAt
+        };
+    }
+
+    /// <summary>Body of <c>POST /api/v1/library/lists</c>.</summary>
+    public class LibraryListCreateRequest
+    {
+        public string? Name { get; set; }
+        /// <summary><c>manual</c> (default) or <c>smart</c>.</summary>
+        public string? Kind { get; set; }
+        public LibraryListFilter? Filter { get; set; }
+        public bool? RemoveWatched { get; set; }
+    }
+
+    /// <summary>Body of <c>PATCH /api/v1/library/lists/{id}</c>: only what is sent changes.</summary>
+    public class LibraryListUpdateRequest
+    {
+        public string? Name { get; set; }
+        public LibraryListFilter? Filter { get; set; }
+        public bool? RemoveWatched { get; set; }
+    }
+
+    /// <summary>Body of the reorder endpoints: the ids in the new order.</summary>
+    public class LibraryOrderRequest
+    {
+        public List<string> Ids { get; set; } = new();
+    }
+
+    /// <summary>Body of <c>PUT /api/v1/library/items/{id}/age</c>.</summary>
+    public class LibraryItemAgeRequest
+    {
+        /// <summary>Minimum age (0-21); null: the one of the ratings.</summary>
+        public int? Age { get; set; }
     }
 
     public class LibraryItemWatchedRequest

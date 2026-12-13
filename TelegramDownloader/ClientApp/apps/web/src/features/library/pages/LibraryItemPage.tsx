@@ -21,6 +21,7 @@ import {
   Check,
   CheckCheck,
   CircleDashed,
+  Clapperboard,
   ExternalLink,
   FolderOpen,
   Lock,
@@ -33,16 +34,20 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { mayBrowse, useMe } from '@/auth/useMe';
 import { containingFolderRoute } from '@/features/search/fileMedia';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
-import { RatingBadge, WatchProgress } from '../components/Cards';
+import { PosterCard, RatingBadge, Row, ROW_POSTER, WatchProgress } from '../components/Cards';
+import { CastRow, CollectionCard, CrewLine, TrailerDialog } from '../components/Extras';
+import { trailersFor } from '../credits';
 import { IdentifyDialog, type IdentifyTarget } from '../components/IdentifyDialog';
+import { AddToListItems, NewListDialog, WatchlistButton } from '../components/ListControls';
 import { LibraryDisabled } from '../components/LibraryChrome';
 import { LibraryImage } from '../components/LibraryImage';
 import '../library.css';
 import { episodeCode, episodeFile, formatRuntime, isLibraryDisabled, minutesLeft, progressPercent, versionLabel } from '../libraryModel';
-import { playLibraryFile, primaryFile } from '../playback';
+import { playEpisode, playLibraryFile, primaryFile } from '../playback';
 import { useInvalidateLibrary, useItem } from '../queries';
 
 export default function LibraryItemPage() {
@@ -86,6 +91,17 @@ export default function LibraryItemPage() {
           <Seasons item={data} onIdentifyFile={(file) => setIdentify({ type: 'file', file })} />
         ) : (
           <Versions item={data} files={data.files} onIdentifyFile={(file) => setIdentify({ type: 'file', file })} />
+        )}
+        <CollectionCard collection={data.collection} />
+      </div>
+      <div className="mt-8 flex flex-col gap-8">
+        <CastRow cast={data.cast} />
+        {data.recommendations && data.recommendations.length > 0 && (
+          <Row title={data.kind === 'series' ? t('More series like this one') : t('More movies like this one')}>
+            {data.recommendations.map((r) => (
+              <PosterCard key={r.id} item={r} className={ROW_POSTER} />
+            ))}
+          </Row>
         )}
       </div>
       <IdentifyDialog target={identify} onClose={() => setIdentify(null)} />
@@ -138,11 +154,23 @@ function useItemMutations(item: ApiLibraryItemDetailDto) {
     },
     onError: (error) => toast.error(t('Could not refresh the metadata'), { description: errorMessage(error) })
   });
-  return { watched, refresh };
+  const age = useMutation({
+    mutationFn: (value: number | null) => api.library.setItemAge(item.id, value),
+    onSuccess: () => {
+      toast.success(t('Age saved'));
+      void invalidate();
+    },
+    onError: (error) => toast.error(t('Could not save the age'), { description: errorMessage(error) })
+  });
+  return { watched, refresh, age };
 }
 
 function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIdentify: () => void }) {
-  const { watched, refresh } = useItemMutations(item);
+  const { watched, refresh, age } = useItemMutations(item);
+  const isAdmin = useMe().isAdmin;
+  const [newList, setNewList] = useState(false);
+  const trailers = trailersFor(item);
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const play = primaryFile(item);
   const inProgress = !!play?.watch && !play.watch.completed && play.watch.positionMs > 0;
   const isSeries = item.kind === 'series';
@@ -171,6 +199,11 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
             {item.originalTitle && item.originalTitle !== item.title && <p className="-mt-2 text-sm text-white/60">{item.originalTitle}</p>}
             {item.tagline && <p className="text-base italic text-white/70">{item.tagline}</p>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80">
+              {item.certification && (
+                <Tooltip content={t('Age rating ({country})', { country: item.certificationCountry ?? '' })}>
+                  <span className="rounded border border-white/40 px-1.5 text-xs font-semibold leading-5 text-white/90">{item.certification}</span>
+                </Tooltip>
+              )}
               <RatingBadge rating={item.rating} className="text-sm" />
               {item.voteCount ? <span className="text-white/50">({item.voteCount.toLocaleString()})</span> : null}
               {meta.map((m, i) => (
@@ -195,19 +228,26 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
               </div>
             )}
             {item.overview && <p className="max-w-3xl text-sm leading-relaxed text-white/85 sm:text-base">{item.overview}</p>}
+            <CrewLine crew={item.crew} />
 
             <div className="mt-2 flex flex-wrap items-center gap-3">
               {play && (
-                <Button size="lg" onClick={() => playLibraryFile(play, item)} className="bg-white text-black hover:bg-white/90 [background-image:none]">
+                <Button size="lg" onClick={() => playEpisode(play, item)} className="bg-white text-black hover:bg-white/90 [background-image:none]">
                   <Play className="fill-current" />
                   {inProgress ? t('Resume') : t('Play')}
                   {isSeries && play.season != null && <span className="text-black/60">{episodeCode(play.season, play.episode)}</span>}
                 </Button>
               )}
               {play && inProgress && (
-                <Button size="lg" variant="secondary" onClick={() => playLibraryFile(play, item, true)} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25">
+                <Button size="lg" variant="secondary" onClick={() => playEpisode(play, item, true)} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25">
                   <RotateCcw />
                   {t('From the start')}
+                </Button>
+              )}
+              {trailers.length > 0 && (
+                <Button size="lg" variant="secondary" onClick={() => setTrailerOpen(true)} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25">
+                  <Clapperboard />
+                  {t('Trailer')}
                 </Button>
               )}
               <Button
@@ -220,6 +260,10 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
                 {item.watch.completed ? <CheckCheck /> : <Check />}
                 {item.watch.completed ? t('Watched') : t('Mark as watched')}
               </Button>
+              {item.inLists !== undefined && (
+                <WatchlistButton item={item} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25" />
+              )}
+              <NewListDialog open={newList} onClose={() => setNewList(false)} itemId={item.id} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <IconButton size="lg" variant="secondary" label={t('More actions')} className="border-white/20 bg-white/15 text-white backdrop-blur-md hover:bg-white/25">
@@ -227,17 +271,36 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
                   </IconButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuItem onSelect={onIdentify}>
-                    <WandSparkles /> {t('Identify as another title')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => refresh.mutate()} disabled={refresh.isPending}>
-                    <RefreshCw /> {t('Refresh metadata')}
-                  </DropdownMenuItem>
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuItem onSelect={onIdentify}>
+                        <WandSparkles /> {t('Identify as another title')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => refresh.mutate()} disabled={refresh.isPending}>
+                        <RefreshCw /> {t('Refresh metadata')}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>
+                        {t('Minimum age for users: {age}', { age: item.age == null ? t('unknown') : String(item.age) })}
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem onSelect={() => age.mutate(null)} disabled={item.ageOverride == null}>
+                        {t('From the age rating')}
+                      </DropdownMenuItem>
+                      {[0, 7, 12, 16, 18].map((value) => (
+                        <DropdownMenuItem key={value} onSelect={() => age.mutate(value)}>
+                          {item.ageOverride === value ? <Check /> : <span className="size-4" />}
+                          {value === 0 ? t('All ages') : t('{age} and over', { age: value })}
+                        </DropdownMenuItem>
+                      ))}
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
                   {item.watch.completed || item.watch.inProgress ? (
                     <DropdownMenuItem onSelect={() => watched.mutate({ value: false })}>
                       <CircleDashed /> {t('Mark as not watched')}
                     </DropdownMenuItem>
                   ) : null}
+                  {item.inLists !== undefined && <AddToListItems item={item} onNewList={() => setNewList(true)} />}
                   {(imdb || tmdb) && <DropdownMenuSeparator />}
                   {imdb && (
                     <DropdownMenuItem asChild>
@@ -263,16 +326,21 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
               </div>
             )}
             {isSeries && item.watch.episodesTotal > 0 && (
-              <p className="text-xs text-white/60">{t('{watched} of {total} episodes watched', { watched: item.watch.episodesWatched, total: item.watch.episodesTotal })}</p>
+              <p className="text-xs text-white/60">
+                {t('{watched} of {total} episodes watched', { watched: item.watch.episodesWatched, total: item.watch.episodesTotal })}
+                {item.missingEpisodeCount ? ` · ${item.missingEpisodeCount === 1 ? t('1 aired episode missing') : t('{count} aired episodes missing', { count: item.missingEpisodeCount })}` : ''}
+              </p>
             )}
           </div>
         </div>
       </div>
+      <TrailerDialog title={item.title} trailers={trailers} open={trailerOpen} onClose={() => setTrailerOpen(false)} />
     </section>
   );
 }
 
 function FileMenu({ file, onIdentify }: { file: ApiLibraryFileDto; onIdentify: () => void }) {
+  const me = useMe();
   const invalidate = useInvalidateLibrary();
   const navigate = useNavigate();
   const toggle = useMutation({
@@ -317,16 +385,22 @@ function FileMenu({ file, onIdentify }: { file: ApiLibraryFileDto; onIdentify: (
             <RotateCcw /> {t('Forget the progress')}
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onIdentify}>
-          <WandSparkles /> {t('Identify this file')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => ignore.mutate()}>
-          <CircleDashed /> {t('Ignore this file')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void navigate(containingFolderRoute(String(file.channelId), file.folderPath))}>
-          <FolderOpen /> {t('Open containing folder')}
-        </DropdownMenuItem>
+        {me.isAdmin && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onIdentify}>
+              <WandSparkles /> {t('Identify this file')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => ignore.mutate()}>
+              <CircleDashed /> {t('Ignore this file')}
+            </DropdownMenuItem>
+          </>
+        )}
+        {mayBrowse(me, file.channelId) && (
+          <DropdownMenuItem onSelect={() => void navigate(containingFolderRoute(String(file.channelId), file.folderPath))}>
+            <FolderOpen /> {t('Open containing folder')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -410,7 +484,53 @@ function Seasons({ item, onIdentifyFile }: { item: ApiLibraryItemDetailDto; onId
           <EpisodeRow key={`${ep.season}-${ep.number}`} item={item} ep={ep} isNext={item.nextUp?.season === ep.season && item.nextUp.number === ep.number} onIdentifyFile={onIdentifyFile} />
         ))}
       </ol>
+      <MissingEpisodes season={season} />
+      <MissingSeasons item={item} />
     </section>
+  );
+}
+
+/** The aired episodes of the season that have no file. */
+function MissingEpisodes({ season }: { season: ApiLibrarySeasonDto }) {
+  const missing = season.missingEpisodes ?? [];
+  if (!missing.length) return null;
+  return (
+    <details className="group rounded-2xl border border-dashed border-border p-3 text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-fg-muted marker:hidden hover:text-fg">
+        <TriangleAlert className="size-4 text-warning" />
+        {missing.length === 1
+          ? t('1 episode of this season is missing ({have} of {aired} aired)', { have: (season.airedEpisodeCount ?? 0) - 1, aired: season.airedEpisodeCount ?? 0 })
+          : t('{count} episodes of this season are missing ({have} of {aired} aired)', { count: missing.length, have: (season.airedEpisodeCount ?? 0) - missing.length, aired: season.airedEpisodeCount ?? 0 })}
+      </summary>
+      <ul className="mt-2 grid gap-1 pl-6 sm:grid-cols-2">
+        {missing.map((m) => (
+          <li key={m.number} className="truncate text-fg-subtle">
+            <span className="font-medium tabular-nums text-fg-muted">{episodeCode(m.season, m.number)}</span>
+            {m.title ? ` · ${m.title}` : ''}
+            {m.airDate ? ` · ${new Date(m.airDate).toLocaleDateString()}` : ''}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Aired seasons of the series with no file at all. */
+function MissingSeasons({ item }: { item: ApiLibraryItemDetailDto }) {
+  const missing = item.missingSeasons ?? [];
+  if (!missing.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold text-fg-muted">{t('Seasons you do not have')}</h3>
+      <div className="flex flex-wrap gap-2">
+        {missing.map((s) => (
+          <span key={s.number} className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border px-3 py-1 text-xs text-fg-subtle">
+            {s.name || t('Season {n}', { n: s.number })}
+            {s.episodeCount ? <span className="opacity-70">· {t('{count} episodes', { count: s.episodeCount })}</span> : null}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -436,7 +556,7 @@ function EpisodeRow({ item, ep, isNext, onIdentifyFile }: { item: ApiLibraryItem
       <button
         type="button"
         disabled={!file}
-        onClick={() => file && playLibraryFile(file, item)}
+        onClick={() => file && playEpisode(file, item)}
         className="relative w-full shrink-0 overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
         aria-label={t('Play episode {code}', { code: episodeCode(ep.season, ep.number) })}
       >
@@ -476,7 +596,7 @@ function EpisodeRow({ item, ep, isNext, onIdentifyFile }: { item: ApiLibraryItem
         {ep.files.length > 1 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {ep.files.map((f) => (
-              <Button key={`${f.channelId}:${f.fileId}`} size="xs" variant="secondary" icon={<Play />} onClick={() => playLibraryFile(f, item)} title={f.fileName}>
+              <Button key={`${f.channelId}:${f.fileId}`} size="xs" variant="secondary" icon={<Play />} onClick={() => playEpisode(f, item)} title={f.fileName}>
                 {versionLabel(f)}
               </Button>
             ))}

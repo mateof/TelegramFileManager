@@ -21,6 +21,8 @@ namespace TelegramDownloader.Data.db
         Task<List<BsonFileManagerModel>> createEntry(string dbName, BsonFileManagerModel file, string collectionName = "directory", IClientSessionHandle? session = null);
         Task createEntries(string dbName, IReadOnlyList<BsonFileManagerModel> files, string collectionName = "directory");
         Task<BsonFileManagerModel> getRootFolder(string dbName, string collectionName = "directory");
+        /// <summary>The root folder of the index, created when the channel has none yet.</summary>
+        Task<BsonFileManagerModel> EnsureRootFolder(string dbName, string collectionName = "directory");
         Task createIndex(string dbName, string collectionName = "directory");
         /// <summary>Creates the channel indexes once per process (idempotent).</summary>
         Task EnsureIndexes(string dbName, string collectionName = "directory");
@@ -59,6 +61,9 @@ namespace TelegramDownloader.Data.db
         /// <summary>Web UI password and LAN bypass settings (own document, never part of a GeneralConfig save).</summary>
         Task<WebAuthSettings?> LoadWebAuth();
         Task SaveWebAuth(WebAuthSettings settings);
+        Task<List<WebUser>> LoadWebUsers();
+        Task SaveWebUser(WebUser user);
+        Task DeleteWebUser(string id);
         Task resetDatabase(string dbName = "default");
         Task resetCollection(string dbName = "default", string collection = "directory", IClientSessionHandle? session = null);
         Task SaveConfig(GeneralConfig gc);

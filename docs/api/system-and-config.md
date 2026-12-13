@@ -164,12 +164,15 @@ Returns the full `AppConfigDto`. Highlights:
 | `playbackMode` | How the web player gets audio and video: `disk` (copy in the disk cache, default), `direct` (each range straight from Telegram) or `buffer` (a memory buffer per playback, `playbackBufferSeconds` ahead of the player and freed as it plays, within `playbackBufferMaxMB` for all of them). Without disk, FFmpeg reads videos that need transcoding through a pipe. Complete cached files are always served from disk. |
 | `audioPlaybackMode` | Audio only (web, Android through v1, and TFM Audio through `/api/mobile/stream/tfm/...`): `same` (like `playbackMode`, default), `disk`, `direct` or `buffer`. |
 | `playbackBufferSeconds` (10–900), `playbackBufferMaxMB` (16–4096) | Seconds ahead and total memory of the `buffer` mode (defaults 120 s, 256 MB). |
+| `playbackBufferRefillPercent` (10–100) | Once a `buffer` is full, it downloads again only when less than this percentage of it is left ahead, and then fills it in one block (default 50). `100` tops it up all the time. |
 | `playbackDiskCache` | Older switch: `true` = `disk`, `false` = `direct`. Still accepted; follows `playbackMode`. |
 | `enableMemorySplitUpload`, `memorySplitSizeGB` | Split large uploads in memory instead of on disk. |
 | `favouriteChannels` | Ids of favourite channels. |
 | `hiddenChannels` | Ids of channels hidden from the channel lists (read-only here; change via `POST/DELETE /api/v1/channels/{id}/hidden`). |
 | `showHiddenChannels` | When `true`, hidden channels are still shown in the channel lists. |
 | `libraryEnabled`, `libraryLanguage`, `libraryAutoScan`, `libraryIncludedChannels`, `libraryExcludedChannels`, `libraryWatchedThreshold` | Media library settings (see [library.md](library.md)). An empty `libraryIncludedChannels` means every indexed channel. |
+| `libraryCleanupPresets` | Built-in name cleanup rules turned on (see [library.md](library.md#name-cleanup)). PATCH replaces the list; an unknown id answers 400. |
+| `libraryCleanupRules` | The user's own name cleanup rules: `[{ pattern, mode, replacement, enabled }]`, `mode` `remove` or `cut`. PATCH replaces the list; an invalid regular expression answers 400. |
 | `libraryFolderRules` | What a channel folder holds: `[{ channelId, path, kind }]` with `kind` `movie`, `series` or `ignore`; a `series` rule can name the series with `provider` and `providerId` (see [library.md](library.md#folder-rules)). PATCH replaces the whole list. |
 | `libraryProviders` | Metadata providers (`id`, `enabled`, `priority`, `hasKey`, `apiKeyMasked`). PATCH with `[{ id, enabled?, apiKey?, priority? }]`; omit `apiKey` to keep the current key, send `""` to clear it. |
 | `useMobileFileManagerAlways`, `hasFileManagerVirtualScroll` | Web UI file manager options. |

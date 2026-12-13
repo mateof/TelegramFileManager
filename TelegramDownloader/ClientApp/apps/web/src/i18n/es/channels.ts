@@ -97,7 +97,8 @@ const channels: Record<string, string> = {
   'Waiting for its turn': 'Esperando su turno',
   'Telegram asks to slow down. It goes on by itself in': 'Telegram pide ir más despacio. Sigue solo en',
   'One type at a time': 'Un tipo cada vez',
-  'Slower, but Telegram is less likely to limit the requests. The default is in Settings > Channels.': 'Más lento, pero es menos probable que Telegram limite las peticiones. El valor por defecto está en Ajustes > Canales.'
+  'Slower, but Telegram is less likely to limit the requests. The default is in Settings > Channels.': 'Más lento, pero es menos probable que Telegram limite las peticiones. El valor por defecto está en Ajustes > Canales.',
+  'This channel has no files yet': 'Este canal todavía no tiene ficheros',
 };
 
 export default channels;

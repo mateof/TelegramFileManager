@@ -10,12 +10,14 @@ import { queryKeys } from '@/lib/queryKeys';
 import { startRealtime, useEventsMessage } from '@/lib/realtime';
 import { AppLayout } from '@/shell/AppLayout';
 import { useTelegramStatus } from './useTelegramStatus';
+import { hasAccess, homeOf, meOf, useMe } from './useMe';
 import { AuthShell, SplashScreen } from './AuthShell';
 
 // Login screens are only needed when signed out: keep them off the initial bundle
 const TelegramLogin = lazy(() => import('./TelegramLogin').then((m) => ({ default: m.TelegramLogin })));
 const WebLoginScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebLoginScreen })));
 const WebSetupScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebSetupScreen })));
+const UserHome = lazy(() => import('./UserHome').then((m) => ({ default: m.UserHome })));
 
 function ServerError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
@@ -78,6 +80,15 @@ export function WebAuthGate({ children }: { children?: ReactNode }) {
       </Suspense>
     );
   }
+  const user = status.data.user;
+  if (user && !hasAccess(meOf(user))) {
+    // A user without permissions reaches nothing else on the server.
+    return (
+      <Suspense fallback={<SplashScreen />}>
+        <UserHome user={user} />
+      </Suspense>
+    );
+  }
   return <>{children ?? <Outlet />}</>;
 }
 
@@ -86,6 +97,11 @@ export function WebAuthGate({ children }: { children?: ReactNode }) {
  * Telegram login; otherwise the app layout. Also starts the realtime hubs.
  */
 export function TelegramGate() {
+  // A user (not the administrator) never sees the Telegram session nor the live events
+  return useMe().isAdmin ? <AdminTelegramGate /> : <AppLayout />;
+}
+
+function AdminTelegramGate() {
   const qc = useQueryClient();
   const status = useTelegramStatus();
 
@@ -108,4 +124,15 @@ export function TelegramGate() {
     );
   }
   return <AppLayout />;
+}
+
+/** Where `/` goes: the channels for the administrator, the library for a user that has it. */
+export function HomeRedirect() {
+  return <Navigate to={homeOf(useMe())} replace />;
+}
+
+/** Pages only the administrator opens; a user goes back to its home. */
+export function AdminOnly() {
+  const me = useMe();
+  return me.isAdmin ? <Outlet /> : <Navigate to={homeOf(me)} replace />;
 }

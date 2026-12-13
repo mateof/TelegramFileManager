@@ -1,7 +1,7 @@
 import { ApiErrorCodes, isApiError } from '@tfm/api-client';
 import { Button, Checkbox, Field, Input } from '@tfm/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, FingerprintPattern, KeyRound, LogIn, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, FingerprintPattern, KeyRound, LogIn, ShieldCheck, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -41,7 +41,7 @@ function PasswordInput(props: { id: string; value: string; onChange: (v: string)
 
 function loginError(error: unknown): string {
   if (isApiError(error)) {
-    if (error.code === ApiErrorCodes.InvalidCredentials || error.status === 401) return t('Wrong password');
+    if (error.code === ApiErrorCodes.InvalidCredentials || error.status === 401) return t('Wrong name or password');
     if (error.code === ApiErrorCodes.TooManyAttempts || error.status === 429) return t('Too many attempts. Wait a moment and try again.');
   }
   return errorMessage(error);
@@ -54,11 +54,12 @@ function loginError(error: unknown): string {
  */
 export function WebLoginScreen({ passkeys = false }: { passkeys?: boolean }) {
   const qc = useQueryClient();
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
   const passkey = usePasskeyLogin({ available: passkeys, remember });
   const login = useMutation({
-    mutationFn: () => api.webAuth.login({ password, remember }),
+    mutationFn: () => api.webAuth.login({ username: username.trim() || undefined, password, remember }),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.webAuthStatus })
   });
 
@@ -70,8 +71,22 @@ export function WebLoginScreen({ passkeys = false }: { passkeys?: boolean }) {
   return (
     <AuthShell title={t('Welcome back')} subtitle={t('Enter the password of this server to continue.')}>
       <form onSubmit={submit} className="flex flex-col gap-4">
-        {/* Single-user server: a fixed user name helps password managers file the password (and its passkey) */}
-        <input type="text" name="username" autoComplete="username" value="TFM" readOnly hidden />
+        <Field label={t('User')} hint={t('Leave it empty to sign in as the administrator.')}>
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              name="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              placeholder="admin"
+              aria-describedby={describedBy}
+              inputSize="lg"
+              leading={<User />}
+            />
+          )}
+        </Field>
         <Field label={t('Password')} error={login.isError ? loginError(login.error) : undefined}>
           {({ id, describedBy, invalid }) => (
             <PasswordInput

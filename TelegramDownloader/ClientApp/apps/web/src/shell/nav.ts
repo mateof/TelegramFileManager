@@ -15,6 +15,7 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react';
+import type { Me } from '@/auth/useMe';
 import { t } from '@/i18n';
 
 export interface NavItem {
@@ -39,7 +40,13 @@ export interface NavSection {
  * Main navigation (sidebar, mobile drawer, command palette). Built as a
  * function so the labels are translated at render time.
  */
-export function navSections(): NavSection[] {
+export function navSections(me?: Me): NavSection[] {
+  if (me && !me.isAdmin) {
+    // A user only gets what it was given: the channels show in the channel list
+    return me.library
+      ? [{ id: 'media', label: t('Media'), items: [{ id: 'library', to: '/library', label: t('Library'), icon: Clapperboard, keywords: ['movies', 'series', 'tv'] }] }]
+      : [];
+  }
   return [
     {
       id: 'browse',

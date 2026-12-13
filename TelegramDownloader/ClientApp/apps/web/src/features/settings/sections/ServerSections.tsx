@@ -133,6 +133,7 @@ export function StreamingSection({ form, values: v }: FormSectionProps) {
         {(v.playbackMode === 'buffer' || v.audioPlaybackMode === 'buffer') && (
           <>
             <NumberRow id="playbackBufferSeconds" value={v.playbackBufferSeconds ?? 120} onChange={(n) => form.setField('playbackBufferSeconds', n)} min={10} max={900} unit="s" error={e.playbackBufferSeconds} />
+            <NumberRow id="playbackBufferRefillPercent" value={v.playbackBufferRefillPercent ?? 50} onChange={(n) => form.setField('playbackBufferRefillPercent', n)} min={10} max={100} unit="%" error={e.playbackBufferRefillPercent} />
             <NumberRow id="playbackBufferMaxMB" value={v.playbackBufferMaxMB ?? 256} onChange={(n) => form.setField('playbackBufferMaxMB', n)} min={16} max={4096} unit="MB" error={e.playbackBufferMaxMB} />
           </>
         )}

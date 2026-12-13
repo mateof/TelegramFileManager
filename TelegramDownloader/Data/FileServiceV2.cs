@@ -25,8 +25,9 @@ namespace TelegramDownloader.Data
         IDbService db,
         ILogger<IFileService> logger,
         TransactionInfoService tis,
-        ITaskPersistenceService persistence
-    ) : base(ts, db, logger, tis, persistence)
+        ITaskPersistenceService persistence,
+        IUploadPartCleaner partCleaner = null
+    ) : base(ts, db, logger, tis, persistence, partCleaner)
         {
         }
 
