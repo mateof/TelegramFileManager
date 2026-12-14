@@ -42,6 +42,20 @@ namespace TelegramDownloader.Models
         /// <summary>What the user may see. Empty: nothing.</summary>
         public WebUserPermissions Permissions { get; set; } = new();
 
+        /// <summary>
+        /// A profile of the administrator (a child, for example): it has no
+        /// password and nobody signs in with it; a browser or an app signed in
+        /// as the administrator switches to it. Its permissions, progress and
+        /// lists work as those of any user.
+        /// </summary>
+        public bool IsProfile { get; set; }
+
+        /// <summary>PBKDF2 hash of the PIN asked when switching to this profile (also the administrator's). Null: no PIN.</summary>
+        public string? PinHash { get; set; }
+
+        [BsonIgnore]
+        public bool HasPin => !string.IsNullOrEmpty(PinHash);
+
         [BsonIgnore]
         public bool IsAdmin => Id == AdminId;
 
@@ -65,6 +79,15 @@ namespace TelegramDownloader.Models
 
         public DateTime CreatedUtc { get; set; } = DateTime.UtcNow;
         public DateTime? LastUsedUtc { get; set; }
+
+        /// <summary>
+        /// For an app of the administrator: the profile it is using. Null: the
+        /// administrator; <see cref="ChooseProfile"/>: its profile was deleted
+        /// and it reaches nothing until it chooses another.
+        /// </summary>
+        public string? ProfileId { get; set; }
+
+        public const string ChooseProfile = "-";
 
         public WebUserDevice Clone() => (WebUserDevice)MemberwiseClone();
     }

@@ -333,6 +333,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             Id = user.Id,
             Name = user.Name,
             IsAdmin = user.IsAdmin,
+            IsProfile = user.IsProfile,
             CanDownload = user.CanDownload,
             Permissions = user.IsAdmin ? null : ApiUserPermissionsDto.From(user.Permissions)
         };
@@ -349,6 +350,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         private WebAuthStatusDto BuildStatus(bool signedIn, CurrentUser? user = null)
         {
             user ??= HttpContext.GetCurrentUser();
+            var adminAccount = MayUseProfiles(signedIn, user);
             var request = HttpContext.GetWebAccessRequest();
             var lanActive = request != null && WebAccessPolicy.LanBypassApplies(new WebAccessRequest
             {
@@ -374,8 +376,28 @@ namespace TelegramDownloader.Controllers.Api.V1
                 LanBypassActive = lanActive,
                 PasskeyCount = passkeyCount,
                 PasskeysAvailable = passkeyCount > 0 && RelyingParty().Supported,
-                User = ReferenceEquals(user, CurrentUser.Nobody) ? null : UserDto(user)
+                User = ReferenceEquals(user, CurrentUser.Nobody) ? null : UserDto(user),
+                HasProfiles = adminAccount && _users.Profiles.Count > 0,
+                ProfileId = !adminAccount ? null : user.IsAdmin ? WebUser.AdminId : user.IsProfile ? user.Id : null
             };
+        }
+
+        /// <summary>
+        /// Profiles only exist with a password, for a browser signed in as the
+        /// administrator (also while it uses one of its profiles) or an app of
+        /// the administrator. The server API key and the local network bypass
+        /// have nowhere to keep the profile in use.
+        /// </summary>
+        private bool MayUseProfiles(bool signedIn, CurrentUser user)
+        {
+            if (!_auth.PasswordSet) return false;
+            var method = HttpContext.GetWebAccess()?.Method;
+            if (method == AccessMethod.ApiKey)
+                return WebAccessMiddleware.IsAdminAccount(HttpContext, _users, out var device) && device != null;
+            if (!signedIn) return false;
+            // Just signed in (the cookie arrives with the answer).
+            if (method != AccessMethod.Cookie) return ReferenceEquals(user, CurrentUser.Admin);
+            return WebAccessMiddleware.IsAdminAccount(HttpContext, _users, out _);
         }
 
         /// <summary>

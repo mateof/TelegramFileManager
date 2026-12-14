@@ -29,6 +29,47 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Who this request is; null when it is not authenticated.</summary>
         public WebAuthUserDto? User { get; set; }
+
+        /// <summary>
+        /// The administrator's account has profiles: the app may show "Who is
+        /// watching?" (<c>GET /api/v1/web-auth/profiles</c>) and switch between them.
+        /// </summary>
+        public bool HasProfiles { get; set; }
+
+        /// <summary>
+        /// The profile in use: <c>default</c> for the administrator, null when the
+        /// request is not the administrator's account, or when an app has to choose one.
+        /// </summary>
+        public string? ProfileId { get; set; }
+    }
+
+    /// <summary>A profile to choose in "Who is watching?".</summary>
+    public class WebAuthProfileDto
+    {
+        /// <summary><c>default</c> for the administrator.</summary>
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public bool IsAdmin { get; set; }
+        /// <summary>Switching to it asks for its PIN.</summary>
+        public bool HasPin { get; set; }
+    }
+
+    /// <summary>Answer of <c>GET /api/v1/web-auth/profiles</c>.</summary>
+    public class WebAuthProfilesDto
+    {
+        /// <summary>The administrator first, then its profiles by name.</summary>
+        public List<WebAuthProfileDto> Profiles { get; set; } = new();
+        /// <summary>The profile in use; null when it has to be chosen.</summary>
+        public string? ActiveId { get; set; }
+    }
+
+    /// <summary>Body of <c>POST /api/v1/web-auth/profile</c>.</summary>
+    public class WebAuthSelectProfileRequest
+    {
+        /// <summary><c>default</c> for the administrator.</summary>
+        public string? ProfileId { get; set; }
+        /// <summary>Its PIN, when it has one.</summary>
+        public string? Pin { get; set; }
     }
 
     /// <summary>Body of <c>POST /api/v1/web-auth/setup</c>.</summary>

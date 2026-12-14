@@ -89,6 +89,8 @@ namespace TelegramDownloader.Models.Api
         public const string PasswordAlreadySet = "password_already_set";
         public const string PasswordNotSet = "password_not_set";
         public const string WeakPassword = "weak_password";
+        /// <summary>Wrong PIN of a profile (or of the administrator).</summary>
+        public const string InvalidPin = "invalid_pin";
         public const string CsrfHeaderMissing = "csrf_header_missing";
         /// <summary>Needs a signed-in browser session (cookie), not the API key nor the LAN bypass.</summary>
         public const string SessionRequired = "session_required";

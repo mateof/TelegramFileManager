@@ -64,6 +64,49 @@ namespace TelegramDownloader.Controllers.Api.V1
             return OkResult(ApiUserDto.From(user), "User created");
         }
 
+        /// <summary>Creates a profile of the administrator (a child, for example), with an optional PIN.</summary>
+        /// <remarks>
+        /// A profile has no password: a browser or an app signed in as the
+        /// administrator switches to it (<c>POST /api/v1/web-auth/profile</c>).
+        /// It sees nothing until it is given permissions, like a user.
+        /// </remarks>
+        /// <response code="400">Invalid or repeated name, or a PIN that is not 4 to 8 digits.</response>
+        /// <response code="409">No web password is set (<c>password_not_set</c>): set one first.</response>
+        [HttpPost("profiles")]
+        [ProducesResponseType(typeof(ApiResult<ApiUserDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> CreateProfile([FromBody] UserProfileCreateRequest request)
+        {
+            if (!IsAdmin()) return NotAdmin();
+            if (!_auth.PasswordSet)
+                return ConflictResult("Set a web password before creating profiles", ApiErrorCodes.PasswordNotSet);
+            var (user, error) = await _users.CreateProfileAsync(request?.Name, request?.Pin);
+            if (user == null) return BadRequestResult(error ?? "Invalid profile");
+            return OkResult(ApiUserDto.From(user), "Profile created");
+        }
+
+        /// <summary>Whether the administrator has a PIN (asked when switching back to it from a profile).</summary>
+        [HttpGet("default/pin")]
+        [ProducesResponseType(typeof(ApiResult<UserPinStatusDto>), StatusCodes.Status200OK)]
+        public IActionResult AdminPin()
+        {
+            if (!IsAdmin()) return NotAdmin();
+            return OkResult(new UserPinStatusDto { HasPin = _users.Get(WebUser.AdminId)?.HasPin == true });
+        }
+
+        /// <summary>Sets or removes the PIN of a profile, or of the administrator (<c>default</c>).</summary>
+        /// <response code="400">Not 4 to 8 digits, or the user is not a profile.</response>
+        [HttpPut("{id}/pin")]
+        [ProducesResponseType(typeof(ApiResult<UserPinStatusDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SetPin(string id, [FromBody] UserPinRequest request)
+        {
+            if (!IsAdmin()) return NotAdmin();
+            if (id != WebUser.AdminId && Find(id) == null) return NotFoundResult("User not found");
+            var error = await _users.SetPinAsync(id, request?.Pin);
+            if (error != null) return BadRequestResult(error);
+            var hasPin = _users.Get(id)?.HasPin == true;
+            return OkResult(new UserPinStatusDto { HasPin = hasPin }, hasPin ? "PIN saved" : "PIN removed");
+        }
+
         /// <summary>Renames a user, or disables it (it cannot sign in and its sessions and apps stop working) or enables it again.</summary>
         [HttpPatch("{id}")]
         [ProducesResponseType(typeof(ApiResult<ApiUserDto>), StatusCodes.Status200OK)]

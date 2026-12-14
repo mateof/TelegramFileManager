@@ -80,7 +80,7 @@ namespace Test
 
         // --- what a request reaches ------------------------------------------------
 
-        private sealed class PasswordAuth : IWebAuthService
+        internal sealed class PasswordAuth : IWebAuthService
         {
             public bool PasswordSet => true;
             public bool LanBypassEnabled => false;
@@ -100,7 +100,7 @@ namespace Test
             public Task<bool> UpdatePasskeysAsync(Func<WebAuthSettings, bool> change) => throw new NotSupportedException();
         }
 
-        private static async Task<(HttpContext Ctx, bool NextCalled)> Run(WebUserService users, string path, string? key, string method = "GET", FakeLibraryDb? library = null)
+        internal static async Task<(HttpContext Ctx, bool NextCalled)> Run(WebUserService users, string path, string? key, string method = "GET", FakeLibraryDb? library = null)
         {
             var ctx = new DefaultHttpContext();
             ctx.Request.Method = method;

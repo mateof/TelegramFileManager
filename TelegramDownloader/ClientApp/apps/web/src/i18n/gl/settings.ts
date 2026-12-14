@@ -504,6 +504,23 @@ const settings: Record<string, string> = {
   'It may save the files it can play, and keep movies and episodes in its apps to watch offline.': 'Pode gardar os ficheiros que reproduce e levar películas e capítulos nas súas apps para velos sen conexión.',
   'All channels': 'Todas as canles',
   'Also the ones added later. Hidden channels only if you tick them below.': 'Tamén as que se engadan máis adiante. As canles ocultas, só se as marcas abaixo.',
+  'Asked when going back to the administrator from a profile.': 'Pídese ao volver ao administrador desde un perfil.',
+  'Asked when switching to this profile. Only digits, {min} to {max}.': 'Pídese ao cambiar a este perfil. Só números, de {min} a {max}.',
+  'Create profile': 'Crear perfil',
+  'Its progress in the library is deleted too. The apps using it will have to choose another profile. It cannot be undone.': 'Tamén se borra o seu progreso na biblioteca. As apps que o usen terán que escoller outro perfil. Non se pode desfacer.',
+  'New PIN': 'Novo PIN',
+  'New profile': 'Novo perfil',
+  'No PIN': 'Sen PIN',
+  'PIN (optional)': 'PIN (opcional)',
+  'PIN of {name}': 'PIN de {name}',
+  'PIN removed': 'PIN quitado',
+  'PIN saved': 'PIN gardado',
+  'Profile created. It sees nothing until you give it permissions.': 'Perfil creado. Non ve nada ata que lle deas permisos.',
+  'Profiles': 'Perfís',
+  'Profiles of your administrator account, for example one for each child: no password, chosen in "Who is watching?" after signing in, each with its own permissions, progress and an optional PIN.': 'Perfís da túa conta de administrador, por exemplo un para cada fillo: sen contrasinal, escóllense en «Quen está a ver?» ao entrar, e cada un ten os seus permisos, o seu progreso e un PIN opcional.',
+  'Remove PIN': 'Quitar PIN',
+  'Without a PIN, anyone using a profile can switch to the administrator and see everything.': 'Sen PIN, calquera que use un perfil pode cambiar ao administrador e velo todo.',
+  '{min} to {max} digits.': 'De {min} a {max} números.',
 };
 
 export default settings;

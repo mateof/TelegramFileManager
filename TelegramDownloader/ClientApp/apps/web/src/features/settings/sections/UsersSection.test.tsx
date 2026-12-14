@@ -71,7 +71,7 @@ describe('users', { timeout: 30_000 }, () => {
     expect(await screen.findByText('Ana')).toBeInTheDocument();
     expect(screen.getByText('Fire TV')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Name'), 'Luis');
+    await user.type(screen.getAllByLabelText('Name')[0], 'Luis');
     await user.type(screen.getByLabelText('Password'), 'contraseña-luis');
     await user.click(screen.getByRole('button', { name: 'Create user' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/users')).toBe(true));
@@ -85,6 +85,33 @@ describe('users', { timeout: 30_000 }, () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/api/v1/users/u1/devices/d1')).toBe(true));
     await user.click(screen.getByRole('switch', { name: 'Enabled Ana' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ disabled: true }));
+  });
+
+  it('keeps the profiles apart, creates one with a PIN and warns while the administrator has none', async () => {
+    const leo = { ...ana, id: 'p1', name: 'Leo', isProfile: true, hasPin: false, devices: [] };
+    const posts: Array<{ path: string; body: unknown }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+      const method = init?.method ?? 'GET';
+      if (method !== 'GET') posts.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (path === '/api/v1/web-auth/status') return envelope({ passwordSet: true, authenticated: true, lanBypassEnabled: false, lanBypassActive: false });
+      if (path === '/api/v1/users' && method === 'GET') return envelope([ana, leo]);
+      if (path === '/api/v1/users/default/pin') return envelope({ hasPin: false });
+      if (path === '/api/v1/users/profiles') return envelope({ ...leo, id: 'p2', name: 'Mia', hasPin: true });
+      return envelope(null);
+    });
+    const user = renderWith(<UsersSection />);
+
+    expect(await screen.findByText('Leo')).toBeInTheDocument();
+    expect(await screen.findByText('Without a PIN, anyone using a profile can switch to the administrator and see everything.')).toBeInTheDocument();
+    // A profile has a PIN, not a password, and no last sign-in.
+    expect(screen.getAllByRole('button', { name: 'Password' })).toHaveLength(1);
+
+    await user.type(screen.getAllByLabelText('Name')[1], 'Mia');
+    await user.type(screen.getByLabelText('PIN (optional)'), '12a34');
+    await user.click(screen.getByRole('button', { name: 'Create profile' }));
+    await waitFor(() => expect(posts).toContainEqual({ path: '/api/v1/users/profiles', body: { name: 'Mia', pin: '1234' } }));
   });
 
   it('asks for a web password first', async () => {

@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { api } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
 import { stopRealtime } from '@/lib/realtime';
+import { forgetProfileChoice } from './profileChoice';
 
 /**
  * Signs out of this browser after asking first, and goes back to the login
@@ -17,6 +18,8 @@ export function useSignOut() {
   const mutation = useMutation({
     mutationFn: () => api.webAuth.logout(),
     onSettled: async () => {
+      // The next sign-in asks "Who is watching?" again.
+      forgetProfileChoice();
       await stopRealtime();
       await qc.refetchQueries({ queryKey: queryKeys.webAuthStatus });
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== queryKeys.webAuthStatus[0] });

@@ -453,6 +453,53 @@ playlists, audiobooks or the live events (`/hubs`).
 `default`: the progress saved before there were users stays its own. The
 password, LAN and passkey endpoints are for the administrator only.
 
+### Profiles
+
+The administrator's account can have **profiles** (one for each child, for
+example). A profile is a user without a password: nobody signs in with it. A
+browser signed in with the web password or a passkey, or an app signed in as
+the administrator (`POST /api/v1/web-auth/devices` with the administrator's
+name), switches between the administrator and its profiles. Each profile has
+its own permissions (the same as a user's), its own progress and lists, and an
+optional **PIN** of 4 to 8 digits. The administrator may have a PIN too: it is
+asked when going back to it from a profile.
+
+```
+GET  /api/v1/web-auth/profiles
+→ { "profiles": [ { "id": "default", "name": "admin", "isAdmin": true, "hasPin": true },
+                  { "id": "…", "name": "Leo", "isAdmin": false, "hasPin": false } ],
+    "activeId": "default" }
+
+POST /api/v1/web-auth/profile
+{ "profileId": "…", "pin": "1234" }      (profileId "default": the administrator)
+→ the web-auth status, now as that profile
+```
+
+- A browser keeps the profile in its session cookie; an app keeps it with its
+  key, so every request of that app is the profile from then on.
+- Errors: `401 invalid_pin`, `404` (unknown profile, or a user that is not a
+  profile), `429 too_many_attempts` (more than 5 wrong PINs in a minute lock that
+  profile for a while, whatever the address).
+- `GET /api/v1/web-auth/status` says `hasProfiles` (the account has profiles)
+  and `profileId` (`default` for the administrator; `null` when an app has to
+  choose one). `user.isProfile` is true while a profile is in use.
+- **Deleting a profile** signs its browsers out, and the apps using it reach
+  nothing (`profileId` null) until they choose another: they never fall back to
+  the administrator.
+- Whether "Who is watching?" is shown each time the app opens ("remember this
+  profile") is up to each app.
+- The server API key and the LAN bypass are always the administrator and have
+  nowhere to keep a profile.
+
+| Method | Path | Who | |
+|---|---|---|---|
+| `POST` | `/api/v1/users/profiles` | administrator | `{ "name", "pin"? }` creates a profile (`409 password_not_set` without a web password) |
+| `GET` | `/api/v1/users/default/pin` | administrator | `{ "hasPin" }` of the administrator |
+| `PUT` | `/api/v1/users/{id}/pin` | administrator | `{ "pin" }` sets it, `{ "pin": null }` removes it; `{id}` a profile or `default` |
+
+Profiles are listed by `GET /api/v1/users` with `isProfile: true` and
+`hasPin`; rename, disable, permissions and delete work as for users.
+
 ### Passkeys
 
 While a web password is set, passkeys (WebAuthn) can be added as an extra way to

@@ -31,6 +31,8 @@ namespace TelegramDownloader.Models.Api
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public bool IsAdmin { get; set; }
+        /// <summary>A profile of the administrator (no password of its own).</summary>
+        public bool IsProfile { get; set; }
         /// <summary>May download files and keep them offline (always for the administrator).</summary>
         public bool CanDownload { get; set; }
         /// <summary>Null for the administrator, who sees everything.</summary>
@@ -63,6 +65,10 @@ namespace TelegramDownloader.Models.Api
         public string Id { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public bool Disabled { get; set; }
+        /// <summary>A profile of the administrator: no password, chosen in "Who is watching?".</summary>
+        public bool IsProfile { get; set; }
+        /// <summary>Switching to the profile asks for a PIN.</summary>
+        public bool HasPin { get; set; }
         public DateTime CreatedUtc { get; set; }
         public DateTime? LastLoginUtc { get; set; }
         public List<ApiUserDeviceDto> Devices { get; set; } = new();
@@ -73,6 +79,8 @@ namespace TelegramDownloader.Models.Api
             Id = u.Id,
             Name = u.Name,
             Disabled = u.Disabled,
+            IsProfile = u.IsProfile,
+            HasPin = u.HasPin,
             CreatedUtc = u.CreatedUtc,
             LastLoginUtc = u.LastLoginUtc,
             Devices = u.Devices.OrderByDescending(d => d.LastUsedUtc ?? d.CreatedUtc).Select(d => ApiUserDeviceDto.From(d)).ToList(),
@@ -86,6 +94,26 @@ namespace TelegramDownloader.Models.Api
         public string? Name { get; set; }
         /// <summary>At least 8 characters.</summary>
         public string? Password { get; set; }
+    }
+
+    /// <summary>Body of <c>POST /api/v1/users/profiles</c>.</summary>
+    public class UserProfileCreateRequest
+    {
+        public string? Name { get; set; }
+        /// <summary>Optional: 4 to 8 digits.</summary>
+        public string? Pin { get; set; }
+    }
+
+    /// <summary>Whether a profile (or the administrator) has a PIN.</summary>
+    public class UserPinStatusDto
+    {
+        public bool HasPin { get; set; }
+    }
+
+    /// <summary>Body of <c>PUT /api/v1/users/{id}/pin</c>: 4 to 8 digits, or null/empty to remove it.</summary>
+    public class UserPinRequest
+    {
+        public string? Pin { get; set; }
     }
 
     /// <summary>Body of <c>PATCH /api/v1/users/{id}</c>: only the fields sent change.</summary>

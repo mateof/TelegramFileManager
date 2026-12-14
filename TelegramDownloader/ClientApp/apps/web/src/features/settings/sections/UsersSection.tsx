@@ -1,7 +1,7 @@
 import type { ApiUserDto } from '@tfm/api-client';
 import { Avatar, Badge, Button, Checkbox, confirm, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, toast } from '@tfm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clapperboard, Download, KeyRound, LogOut, Search, ShieldCheck, Smartphone, Trash2, User, UserPlus, Users } from 'lucide-react';
+import { Clapperboard, Download, KeyRound, Lock, LogOut, Search, ShieldAlert, ShieldCheck, Smartphone, Trash2, User, UserPlus, Users, UsersRound } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -11,6 +11,11 @@ import { SettingsGroup } from '../components/SettingRow';
 import { MIN_WEB_PASSWORD } from '../model/configForm';
 
 const usersKey = ['users'] as const;
+const adminPinKey = ['users', 'default', 'pin'] as const;
+const PIN_MIN = 4;
+const PIN_MAX = 8;
+
+const isPin = (pin: string) => pin.length >= PIN_MIN && pin.length <= PIN_MAX;
 
 function when(value?: string | null): string {
   return value ? new Date(value).toLocaleString() : t('Never');
@@ -84,6 +89,148 @@ function PasswordDialog({ user, onClose }: { user: ApiUserDto; onClose: () => vo
         </Field>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Sets or removes the PIN of a profile, or of the administrator (`default`). */
+function PinDialog({ id, name, hasPin, onClose }: { id: string; name: string; hasPin: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [pin, setPin] = useState('');
+  const save = useMutation({
+    mutationFn: (value: string | null) => api.users.setPin(id, value),
+    onSuccess: (res) => {
+      toast.success(res.hasPin ? t('PIN saved') : t('PIN removed'));
+      void qc.invalidateQueries({ queryKey: usersKey });
+      onClose();
+    }
+  });
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        title={t('PIN of {name}', { name })}
+        description={t('Asked when switching to this profile. Only digits, {min} to {max}.', { min: PIN_MIN, max: PIN_MAX })}
+        footer={
+          <>
+            {hasPin && (
+              <Button variant="ghost" loading={save.isPending && save.variables === null} onClick={() => save.mutate(null)}>
+                {t('Remove PIN')}
+              </Button>
+            )}
+            <Button loading={save.isPending && save.variables !== null} disabled={!isPin(pin)} onClick={() => save.mutate(pin)}>
+              {t('Save')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={hasPin ? t('New PIN') : t('PIN')} error={save.isError ? errorMessage(save.error) : undefined}>
+          {({ id: inputId }) => (
+            <Input
+              id={inputId}
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              maxLength={PIN_MAX}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              leading={<Lock />}
+            />
+          )}
+        </Field>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateProfile() {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [pin, setPin] = useState('');
+  const create = useMutation({
+    mutationFn: () => api.users.createProfile({ name: name.trim(), pin: pin || null }),
+    onSuccess: () => {
+      setName('');
+      setPin('');
+      toast.success(t('Profile created. It sees nothing until you give it permissions.'));
+      void qc.invalidateQueries({ queryKey: usersKey });
+    }
+  });
+  const badPin = pin.length > 0 && !isPin(pin);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim() && !badPin) create.mutate();
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4 px-5 py-4" noValidate>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('Name')}>
+          {({ id }) => <Input id={id} value={name} autoComplete="off" leading={<User />} onChange={(e) => setName(e.target.value)} />}
+        </Field>
+        <Field label={t('PIN (optional)')} hint={t('{min} to {max} digits.', { min: PIN_MIN, max: PIN_MAX })} error={badPin ? t('{min} to {max} digits.', { min: PIN_MIN, max: PIN_MAX }) : undefined}>
+          {({ id, describedBy }) => (
+            <Input
+              id={id}
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={PIN_MAX}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              aria-describedby={describedBy}
+              leading={<Lock />}
+            />
+          )}
+        </Field>
+      </div>
+      {create.isError && <p className="text-sm text-danger">{errorMessage(create.error)}</p>}
+      <div>
+        <Button type="submit" icon={<UserPlus />} loading={create.isPending} disabled={!name.trim() || badPin}>
+          {t('Create profile')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The PIN asked to go back to the administrator from a profile. */
+function AdminPinRow({ hasProfiles }: { hasProfiles: boolean }) {
+  const qc = useQueryClient();
+  const pin = useQuery({ queryKey: adminPinKey, queryFn: ({ signal }) => api.users.adminPin(signal) });
+  const [open, setOpen] = useState(false);
+  const hasPin = pin.data?.hasPin === true;
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-accent">
+        <ShieldCheck className="size-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{t('Administrator')}</span>
+          {hasPin ? <Badge tone="success">{t('With PIN')}</Badge> : <Badge tone="neutral">{t('No PIN')}</Badge>}
+        </div>
+        <p className="text-xs text-fg-muted">{t('Asked when going back to the administrator from a profile.')}</p>
+        {hasProfiles && pin.isSuccess && !hasPin && (
+          <p className="mt-1 flex items-center gap-1 text-xs text-warning">
+            <ShieldAlert className="size-3.5" />
+            {t('Without a PIN, anyone using a profile can switch to the administrator and see everything.')}
+          </p>
+        )}
+      </div>
+      <Button variant="secondary" size="sm" icon={<Lock />} onClick={() => setOpen(true)}>
+        {t('PIN')}
+      </Button>
+      {open && (
+        <PinDialog
+          id="default"
+          name={t('Administrator')}
+          hasPin={hasPin}
+          onClose={() => {
+            setOpen(false);
+            void qc.invalidateQueries({ queryKey: adminPinKey });
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -224,6 +371,7 @@ function PermissionsDialog({ user, onClose }: { user: ApiUserDto; onClose: () =>
 function UserCard({ user }: { user: ApiUserDto }) {
   const qc = useQueryClient();
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: usersKey });
   const onError = (e: unknown) => toast.error(errorMessage(e));
@@ -242,7 +390,9 @@ function UserCard({ user }: { user: ApiUserDto }) {
   const askDelete = async () => {
     const ok = await confirm({
       title: t('Delete {name}?', { name: user.name }),
-      description: t('Its progress in the library is deleted too, and its apps are signed out. It cannot be undone.'),
+      description: user.isProfile
+        ? t('Its progress in the library is deleted too. The apps using it will have to choose another profile. It cannot be undone.')
+        : t('Its progress in the library is deleted too, and its apps are signed out. It cannot be undone.'),
       confirmLabel: t('Delete'),
       destructive: true
     });
@@ -252,16 +402,21 @@ function UserCard({ user }: { user: ApiUserDto }) {
   return (
     <div className="flex flex-col gap-3 border-t border-border px-5 py-4 first:border-t-0">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <User className="size-4" />
-        </span>
+        {user.isProfile ? (
+          <Avatar name={user.name} size="md" />
+        ) : (
+          <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <User className="size-4" />
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate font-medium">{user.name}</span>
+            {user.isProfile && user.hasPin && <Lock className="size-3.5 text-fg-muted" aria-label={t('With PIN')} />}
             {user.disabled && <Badge tone="warning">{t('Disabled')}</Badge>}
           </div>
           <p className="text-xs text-fg-muted">{permissionsSummary(user)}</p>
-          <p className="text-xs text-fg-subtle">{t('Last sign-in: {date}', { date: when(user.lastLoginUtc) })}</p>
+          {!user.isProfile && <p className="text-xs text-fg-subtle">{t('Last sign-in: {date}', { date: when(user.lastLoginUtc) })}</p>}
         </div>
         <Switch
           checked={!user.disabled}
@@ -272,9 +427,15 @@ function UserCard({ user }: { user: ApiUserDto }) {
         <Button variant="secondary" size="sm" icon={<ShieldCheck />} onClick={() => setPermissionsOpen(true)}>
           {t('Permissions')}
         </Button>
-        <Button variant="secondary" size="sm" icon={<KeyRound />} onClick={() => setPasswordOpen(true)}>
-          {t('Password')}
-        </Button>
+        {user.isProfile ? (
+          <Button variant="secondary" size="sm" icon={<Lock />} onClick={() => setPinOpen(true)}>
+            {t('PIN')}
+          </Button>
+        ) : (
+          <Button variant="secondary" size="sm" icon={<KeyRound />} onClick={() => setPasswordOpen(true)}>
+            {t('Password')}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" icon={<Trash2 />} loading={remove.isPending} onClick={() => void askDelete()} aria-label={t('Delete {name}', { name: user.name })} />
       </div>
       {user.devices.length > 0 && (
@@ -292,6 +453,7 @@ function UserCard({ user }: { user: ApiUserDto }) {
         </ul>
       )}
       {passwordOpen && <PasswordDialog user={user} onClose={() => setPasswordOpen(false)} />}
+      {pinOpen && <PinDialog id={user.id} name={user.name} hasPin={user.hasPin === true} onClose={() => setPinOpen(false)} />}
       {permissionsOpen && <PermissionsDialog user={user} onClose={() => setPermissionsOpen(false)} />}
     </div>
   );
@@ -305,6 +467,9 @@ export function UsersSection() {
   const status = useQuery({ queryKey: queryKeys.webAuthStatus, queryFn: ({ signal }) => api.webAuth.status(signal), staleTime: Infinity });
   const passwordSet = status.data?.passwordSet ?? false;
   const users = useQuery({ queryKey: usersKey, queryFn: ({ signal }) => api.users.list(signal), enabled: passwordSet });
+
+  const people = users.data?.filter((u) => !u.isProfile) ?? [];
+  const profiles = users.data?.filter((u) => u.isProfile) ?? [];
 
   if (status.isPending) return <Skeleton className="h-40" />;
   if (!passwordSet) {
@@ -327,11 +492,11 @@ export function UsersSection() {
           </div>
         ) : users.isError ? (
           <p className="px-5 py-4 text-sm text-danger">{errorMessage(users.error)}</p>
-        ) : users.data.length === 0 ? (
+        ) : people.length === 0 ? (
           <EmptyState icon={<Users />} title={t('No users yet')} description={t('Only you (the administrator) can sign in.')} />
         ) : (
           <div className="mt-2">
-            {users.data.map((u) => (
+            {people.map((u) => (
               <UserCard key={u.id} user={u} />
             ))}
           </div>
@@ -339,6 +504,20 @@ export function UsersSection() {
       </SettingsGroup>
       <SettingsGroup title={t('New user')} icon={<UserPlus />}>
         <CreateUser />
+      </SettingsGroup>
+      <SettingsGroup title={t('Profiles')} icon={<UsersRound />}>
+        <p className="px-5 pt-4 text-sm text-fg-muted">
+          {t('Profiles of your administrator account, for example one for each child: no password, chosen in "Who is watching?" after signing in, each with its own permissions, progress and an optional PIN.')}
+        </p>
+        <div className="mt-2">
+          <AdminPinRow hasProfiles={profiles.length > 0} />
+          {profiles.map((u) => (
+            <UserCard key={u.id} user={u} />
+          ))}
+        </div>
+      </SettingsGroup>
+      <SettingsGroup title={t('New profile')} icon={<UserPlus />}>
+        <CreateProfile />
       </SettingsGroup>
       <p className="text-xs text-fg-muted">
         {t('The local network rule and the server API key always enter as the administrator: do not enable that rule where restricted users are.')}
