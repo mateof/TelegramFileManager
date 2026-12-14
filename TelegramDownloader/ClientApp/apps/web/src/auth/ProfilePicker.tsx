@@ -35,8 +35,9 @@ export function ProfilePicker({ onCancel }: { onCancel?: () => void }) {
   const select = useMutation({
     mutationFn: (p: { profile: WebAuthProfileDto; pin?: string }) => api.webAuth.selectProfile({ profileId: p.profile.id, pin: p.pin }),
     onSuccess: async (status) => {
-      profileChosen(remember);
+      // The cache of the previous profile goes first, then the app shows.
       await applyProfileStatus(qc, status);
+      profileChosen(remember);
       onCancel?.();
     },
     onError: () => setPin('')
