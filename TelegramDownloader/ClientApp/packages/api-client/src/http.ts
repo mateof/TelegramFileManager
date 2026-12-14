@@ -71,6 +71,7 @@ export const ApiErrorCodes = {
   AudiobooksDisabled: 'audiobooks_disabled',
   InternalError: 'internal_error',
   InvalidCredentials: 'invalid_credentials',
+  InvalidPin: 'invalid_pin',
   TooManyAttempts: 'too_many_attempts',
   SessionRequired: 'session_required',
   PasskeyInvalid: 'passkey_invalid',

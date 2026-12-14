@@ -504,6 +504,23 @@ const settings: Record<string, string> = {
   'It may save the files it can play, and keep movies and episodes in its apps to watch offline.': 'Puede guardar los ficheros que reproduce y llevarse películas y capítulos en sus apps para verlos sin conexión.',
   'All channels': 'Todos los canales',
   'Also the ones added later. Hidden channels only if you tick them below.': 'También los que se añadan más adelante. Los canales ocultos, solo si los marcas abajo.',
+  'Asked when going back to the administrator from a profile.': 'Se pide al volver al administrador desde un perfil.',
+  'Asked when switching to this profile. Only digits, {min} to {max}.': 'Se pide al cambiar a este perfil. Solo números, de {min} a {max}.',
+  'Create profile': 'Crear perfil',
+  'Its progress in the library is deleted too. The apps using it will have to choose another profile. It cannot be undone.': 'También se borra su progreso en la biblioteca. Las apps que lo usen tendrán que elegir otro perfil. No se puede deshacer.',
+  'New PIN': 'Nuevo PIN',
+  'New profile': 'Nuevo perfil',
+  'No PIN': 'Sin PIN',
+  'PIN (optional)': 'PIN (opcional)',
+  'PIN of {name}': 'PIN de {name}',
+  'PIN removed': 'PIN quitado',
+  'PIN saved': 'PIN guardado',
+  'Profile created. It sees nothing until you give it permissions.': 'Perfil creado. No ve nada hasta que le des permisos.',
+  'Profiles': 'Perfiles',
+  'Profiles of your administrator account, for example one for each child: no password, chosen in "Who is watching?" after signing in, each with its own permissions, progress and an optional PIN.': 'Perfiles de tu cuenta de administrador, por ejemplo uno para cada hijo: sin contraseña, se eligen en «¿Quién está viendo?» al entrar, y cada uno tiene sus permisos, su progreso y un PIN opcional.',
+  'Remove PIN': 'Quitar PIN',
+  'Without a PIN, anyone using a profile can switch to the administrator and see everything.': 'Sin PIN, cualquiera que use un perfil puede cambiar al administrador y verlo todo.',
+  '{min} to {max} digits.': 'De {min} a {max} números.',
 };
 
 export default settings;

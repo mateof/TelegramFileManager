@@ -56,6 +56,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "library.sagas",         // GET /api/v1/library/collections: the sagas (TMDB collections) of the library
             "library.lists",         // GET/POST /api/v1/library/lists, GET/PATCH/DELETE /lists/{id}, PUT/DELETE /lists/{id}/items/{itemId}, PUT /lists/{id}/order, PUT /lists/order; inLists and inWatchlist in the item detail
             "users",                 // users with their own password and library progress: POST /api/v1/web-auth/devices (app sign-in), username in /web-auth/login, user in /web-auth/status, /api/v1/users
+            "users.profiles",        // profiles of the administrator with an optional PIN: GET /api/v1/web-auth/profiles, POST /api/v1/web-auth/profile, hasProfiles and profileId in /web-auth/status
             "library.extras",        // cast, crew, trailers, collection, recommendations, certification and missing episodes in GET /api/v1/library/items/{id}; GET /api/v1/library/people/{id}, /collections/{id}, /up-next, /random; minYear, maxYear, minRating, maxRuntime and watch in GET /api/v1/library/items
         };
 

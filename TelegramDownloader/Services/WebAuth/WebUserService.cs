@@ -39,6 +39,21 @@ namespace TelegramDownloader.Services.WebAuth
 
         /// <summary>The user (and device) of an app key; null when unknown or the user is disabled.</summary>
         (WebUser User, WebUserDevice Device)? FindByToken(string? token);
+
+        /// <summary>The profiles of the administrator, by name.</summary>
+        IReadOnlyList<WebUser> Profiles { get; }
+
+        /// <summary>Creates a profile of the administrator, with an optional PIN. It sees nothing until it is given permissions.</summary>
+        Task<(WebUser? User, string? Error)> CreateProfileAsync(string? name, string? pin);
+
+        /// <summary>Sets or (with null or empty) removes the PIN of a profile or of the administrator.</summary>
+        Task<string?> SetPinAsync(string id, string? pin);
+
+        /// <summary>Whether the PIN opens the profile (or the administrator); always true without a PIN.</summary>
+        bool VerifyPin(string id, string? pin);
+
+        /// <summary>The profile an app of the administrator uses (null: the administrator).</summary>
+        Task<string?> SetDeviceProfileAsync(string deviceId, string? profileId);
     }
 
     public sealed class WebUserService : IWebUserService
@@ -47,6 +62,8 @@ namespace TelegramDownloader.Services.WebAuth
         public const int MaxNameLength = 32;
         public const int MaxDevices = 50;
         public const string TokenPrefix = "tfmu_";
+        public const int MinPinLength = 4;
+        public const int MaxPinLength = 8;
 
         /// <summary>How often the last use of a device is written.</summary>
         private static readonly TimeSpan TouchInterval = TimeSpan.FromHours(1);
@@ -66,6 +83,9 @@ namespace TelegramDownloader.Services.WebAuth
         }
 
         public event Action? Changed;
+
+        public IReadOnlyList<WebUser> Profiles =>
+            _users.Values.Where(u => u.IsProfile).OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).Select(u => u.Clone()).ToList();
 
         public IReadOnlyList<WebUser> Users =>
             _users.Values.Where(u => !u.IsAdmin).OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).Select(u => u.Clone()).ToList();
@@ -91,7 +111,7 @@ namespace TelegramDownloader.Services.WebAuth
         public WebUser? VerifyLogin(string? name, string? password)
         {
             var user = FindByName(name);
-            if (user == null || user.Disabled || user.IsAdmin) return null;
+            if (user == null || user.Disabled || user.IsAdmin || user.IsProfile) return null;
             if (!WebPasswordHasher.Verify(user.PasswordHash, password, out var needsRehash)) return null;
             var id = user.Id;
             _ = Task.Run(() => MutateAsync(id, u =>
@@ -155,6 +175,7 @@ namespace TelegramDownloader.Services.WebAuth
             return MutateAsync(id, u =>
             {
                 if (u.IsAdmin) return "The administrator password is the web password.";
+                if (u.IsProfile) return "A profile has no password: give it a PIN.";
                 u.PasswordHash = WebPasswordHasher.Hash(password!);
                 u.SecurityStamp = NewStamp();
                 return null;
@@ -178,6 +199,15 @@ namespace TelegramDownloader.Services.WebAuth
                 if (!_users.ContainsKey(id)) return false;
                 if (_databaseAvailable) await _db.DeleteWebUser(id);
                 var next = _users.Where(kv => kv.Key != id).ToDictionary(kv => kv.Key, kv => kv.Value);
+                // The apps that were using a deleted profile reach nothing until they
+                // choose another: never the administrator.
+                if (next.TryGetValue(WebUser.AdminId, out var admin) && admin.Devices.Any(d => d.ProfileId == id))
+                {
+                    var changed = admin.Clone();
+                    foreach (var d in changed.Devices.Where(d => d.ProfileId == id)) d.ProfileId = WebUserDevice.ChooseProfile;
+                    await Save(changed);
+                    next[WebUser.AdminId] = changed;
+                }
                 Publish(next);
             }
             finally
@@ -256,6 +286,94 @@ namespace TelegramDownloader.Services.WebAuth
                 }, notify: false));
             }
             return (user.Clone(), device.Clone());
+        }
+
+        public async Task<(WebUser? User, string? Error)> CreateProfileAsync(string? name, string? pin)
+        {
+            var error = ValidateName(name) ?? (string.IsNullOrEmpty(pin) ? null : ValidatePin(pin));
+            if (error != null) return (null, error);
+            var user = new WebUser
+            {
+                Name = name!.Trim(),
+                IsProfile = true,
+                PinHash = string.IsNullOrEmpty(pin) ? null : WebPasswordHasher.Hash(pin)
+            };
+            await _lock.WaitAsync();
+            try
+            {
+                if (FindByName(user.Name) != null) return (null, "A user or profile with that name already exists.");
+                await Save(user);
+                var next = _users.ToDictionary(kv => kv.Key, kv => kv.Value);
+                next[user.Id] = user;
+                Publish(next);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+            _logger.LogInformation("Profile {Name} created", user.Name);
+            RaiseChanged();
+            return (user.Clone(), null);
+        }
+
+        public async Task<string?> SetPinAsync(string id, string? pin)
+        {
+            if (!string.IsNullOrEmpty(pin))
+            {
+                var error = ValidatePin(pin);
+                if (error != null) return error;
+            }
+            var hash = string.IsNullOrEmpty(pin) ? null : WebPasswordHasher.Hash(pin);
+            if (id == WebUser.AdminId && !_users.ContainsKey(id))
+                await EnsureAdminRecordAsync();
+            return await MutateAsync(id, u =>
+            {
+                if (!u.IsAdmin && !u.IsProfile) return "Only the administrator and its profiles have a PIN.";
+                u.PinHash = hash;
+                return null;
+            });
+        }
+
+        public bool VerifyPin(string id, string? pin)
+        {
+            if (!_users.TryGetValue(id, out var user) || user.Disabled) return id == WebUser.AdminId && !_users.ContainsKey(id);
+            if (!user.HasPin) return true;
+            return !string.IsNullOrEmpty(pin) && WebPasswordHasher.Verify(user.PinHash, pin, out _);
+        }
+
+        public Task<string?> SetDeviceProfileAsync(string deviceId, string? profileId) =>
+            MutateAsync(WebUser.AdminId, u =>
+            {
+                var device = u.Devices.FirstOrDefault(d => d.Id == deviceId);
+                if (device == null) return "Unknown device";
+                device.ProfileId = profileId;
+                return null;
+            });
+
+        /// <summary>The administrator record exists from its first device or PIN.</summary>
+        private async Task EnsureAdminRecordAsync()
+        {
+            await _lock.WaitAsync();
+            try
+            {
+                if (_users.ContainsKey(WebUser.AdminId)) return;
+                var admin = new WebUser { Id = WebUser.AdminId, Name = WebUser.AdminName };
+                await Save(admin);
+                var next = _users.ToDictionary(kv => kv.Key, kv => kv.Value);
+                next[admin.Id] = admin;
+                Publish(next);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        public static string? ValidatePin(string? pin)
+        {
+            if (pin == null || pin.Length < MinPinLength || pin.Length > MaxPinLength || !pin.All(char.IsAsciiDigit))
+                return $"The PIN must have between {MinPinLength} and {MaxPinLength} digits.";
+            return null;
         }
 
         private WebUser? FindByName(string? name)

@@ -176,10 +176,13 @@ namespace TelegramDownloader.Middleware
                         return CurrentUser.Admin;
                     var found = users.FindByToken(request.ProvidedApiKey);
                     // A user key that stopped working in between: nobody, never the administrator.
-                    return found == null ? CurrentUser.Nobody : CurrentUser.From(found.Value.User);
+                    if (found == null) return CurrentUser.Nobody;
+                    if (found.Value.User.IsAdmin) return ProfileOrAdmin(found.Value.Device.ProfileId, users);
+                    return CurrentUser.From(found.Value.User);
                 case AccessMethod.Cookie:
                     var id = context.User?.FindFirst(WebAuthSession.UserClaim)?.Value;
-                    if (string.IsNullOrEmpty(id) || id == WebUser.AdminId) return CurrentUser.Admin;
+                    if (string.IsNullOrEmpty(id) || id == WebUser.AdminId)
+                        return ProfileOrAdmin(context.User?.FindFirst(WebAuthSession.ProfileClaim)?.Value, users);
                     // The cookie was checked against the user when it was read; a user
                     // deleted in between is nobody, never the administrator.
                     var user = users.Get(id);
@@ -190,6 +193,46 @@ namespace TelegramDownloader.Middleware
                 default:
                     // The LAN bypass and the open mode (no web password).
                     return CurrentUser.Admin;
+            }
+        }
+
+        /// <summary>
+        /// The administrator, or the profile it is using. A profile that no longer
+        /// exists (or an app that has to choose one) is nobody, never the administrator.
+        /// </summary>
+        public static CurrentUser ProfileOrAdmin(string? profileId, IWebUserService users)
+        {
+            if (string.IsNullOrEmpty(profileId)) return CurrentUser.Admin;
+            var profile = users.Get(profileId);
+            return profile is { IsProfile: true, Disabled: false } ? CurrentUser.From(profile) : CurrentUser.Nobody;
+        }
+
+        /// <summary>
+        /// Whether the request comes from the administrator's account, whatever
+        /// profile it is using: the ones that may switch between its profiles.
+        /// The device is the app making the request, when it is one.
+        /// </summary>
+        public static bool IsAdminAccount(HttpContext context, IWebUserService users, out WebUserDevice? device)
+        {
+            device = null;
+            var decision = context.GetWebAccess();
+            var request = context.GetWebAccessRequest();
+            if (decision is not { Allowed: true } || request == null) return false;
+            switch (decision.Method)
+            {
+                case AccessMethod.ApiKey:
+                    if (WebAccessPolicy.ApiKeyMatches(request.ConfiguredApiKey, request.ProvidedApiKey)) return true;
+                    var found = users.FindByToken(request.ProvidedApiKey);
+                    if (found == null || !found.Value.User.IsAdmin) return false;
+                    device = found.Value.Device;
+                    return true;
+                case AccessMethod.Cookie:
+                    var id = context.User?.FindFirst(WebAuthSession.UserClaim)?.Value;
+                    return string.IsNullOrEmpty(id) || id == WebUser.AdminId;
+                case AccessMethod.None:
+                    return false;
+                default:
+                    return true;
             }
         }
 

@@ -18,6 +18,35 @@ export interface WebAuthStatusDto {
   passkeysAvailable?: boolean;
   /** Who this request is (null when not authenticated). Missing on servers without users. */
   user?: WebAuthUserDto | null;
+  /** The administrator's account has profiles: show "Who is watching?" (missing on older servers). */
+  hasProfiles?: boolean;
+  /** The profile in use: `default` for the administrator; null when one has to be chosen. */
+  profileId?: string | null;
+}
+
+/** A profile to choose in "Who is watching?". */
+export interface WebAuthProfileDto {
+  /** `default` for the administrator. */
+  id: string;
+  name: string;
+  isAdmin: boolean;
+  /** Switching to it asks for its PIN. */
+  hasPin: boolean;
+}
+
+/** `GET /api/v1/web-auth/profiles`. */
+export interface WebAuthProfilesDto {
+  /** The administrator first, then its profiles by name. */
+  profiles: WebAuthProfileDto[];
+  /** The profile in use; null when it has to be chosen. */
+  activeId?: string | null;
+}
+
+/** Body of `POST /api/v1/web-auth/profile`. */
+export interface WebAuthSelectProfileRequest {
+  /** `default` for the administrator. */
+  profileId: string;
+  pin?: string;
 }
 
 /** Body of `POST /api/v1/web-auth/setup`. */

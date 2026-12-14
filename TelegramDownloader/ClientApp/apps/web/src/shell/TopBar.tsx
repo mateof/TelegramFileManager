@@ -42,9 +42,11 @@ import {
   Search,
   Send,
   Settings,
-  Sun
+  Sun,
+  UsersRound
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
+import { useProfilePicker } from '@/auth/profileChoice';
 import { useMe } from '@/auth/useMe';
 import { useSignOut } from '@/auth/useSignOut';
 import { useTelegramSignOut } from '@/auth/useTelegramSignOut';
@@ -229,12 +231,15 @@ function UserMenu() {
   const webAuth = useQuery({ queryKey: queryKeys.webAuthStatus, queryFn: ({ signal }) => api.webAuth.status(signal), enabled: false });
   const background = useAppearance((s) => s.background);
   const setBackground = useAppearance((s) => s.setBackground);
-  const user = telegram.data?.user;
-  const name = user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || '' : '';
+  const me = useMe();
+  const isAdmin = me.isAdmin;
+  const user = isAdmin ? telegram.data?.user : undefined;
+  // A user or a profile is shown by its own name, not the Telegram account of the server.
+  const name = !isAdmin ? me.name : user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || '' : '';
+  const openProfiles = useProfilePicker((s) => s.setOpen);
 
   const { signOut } = useSignOut();
   const telegramSignOut = useTelegramSignOut();
-  const isAdmin = useMe().isAdmin;
   const canSignOut = webAuth.data ? webAuth.data.passwordSet && !webAuth.data.lanBypassActive : true;
   const installMode = useInstallMode();
 
@@ -255,6 +260,11 @@ function UserMenu() {
           {user?.username && <span className="block truncate text-xs font-normal text-fg-muted">@{user.username}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {webAuth.data?.hasProfiles && (
+          <DropdownMenuItem icon={<UsersRound />} onSelect={() => openProfiles(true)}>
+            {t('Switch profile')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem icon={<Settings />} onSelect={() => navigate('/settings')}>
           {t('Settings')}
         </DropdownMenuItem>

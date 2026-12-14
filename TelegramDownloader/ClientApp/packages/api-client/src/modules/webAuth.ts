@@ -2,7 +2,9 @@ import type { HttpClient } from '../http';
 import type {
   WebAuthChangePasswordRequest,
   WebAuthLoginRequest,
+  WebAuthProfilesDto,
   WebAuthRemovePasswordRequest,
+  WebAuthSelectProfileRequest,
   WebAuthSettingsRequest,
   WebAuthSetupRequest,
   WebAuthStatusDto,
@@ -32,6 +34,10 @@ export function createWebAuthApi(http: HttpClient) {
     changePassword: (body: WebAuthChangePasswordRequest) => http.post<void>(`${BASE}/password`, body, quiet),
     updateSettings: (body: WebAuthSettingsRequest) => http.put<void>(`${BASE}/settings`, body),
     removePassword: (body: WebAuthRemovePasswordRequest) => http.delete<void>(`${BASE}/password`, body, quiet),
+    /** Profiles of the administrator's account ("Who is watching?"). */
+    profiles: (signal?: AbortSignal) => http.get<WebAuthProfilesDto>(`${BASE}/profiles`, { ...quiet, signal }),
+    /** Switches to a profile: `401 invalid_pin` for a wrong PIN, `429 too_many_attempts` when locked. */
+    selectProfile: (body: WebAuthSelectProfileRequest) => http.post<WebAuthStatusDto>(`${BASE}/profile`, body, quiet),
     /** Apps signed in as the caller; `signIn` gives an app a key of its own (shown once). */
     devices: {
       list: (signal?: AbortSignal) => http.get<ApiUserDeviceDto[]>(`${BASE}/devices`, { signal }),

@@ -12,12 +12,14 @@ import { AppLayout } from '@/shell/AppLayout';
 import { useTelegramStatus } from './useTelegramStatus';
 import { hasAccess, homeOf, meOf, useMe } from './useMe';
 import { AuthShell, SplashScreen } from './AuthShell';
+import { needsProfileChoice, useProfilePicker } from './profileChoice';
 
 // Login screens are only needed when signed out: keep them off the initial bundle
 const TelegramLogin = lazy(() => import('./TelegramLogin').then((m) => ({ default: m.TelegramLogin })));
 const WebLoginScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebLoginScreen })));
 const WebSetupScreen = lazy(() => import('./WebAuthScreens').then((m) => ({ default: m.WebSetupScreen })));
 const UserHome = lazy(() => import('./UserHome').then((m) => ({ default: m.UserHome })));
+const ProfilePicker = lazy(() => import('./ProfilePicker').then((m) => ({ default: m.ProfilePicker })));
 
 function ServerError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
@@ -42,6 +44,8 @@ function ServerError({ error, onRetry }: { error: unknown; onRetry: () => void }
  */
 export function WebAuthGate({ children }: { children?: ReactNode }) {
   const qc = useQueryClient();
+  const pickerOpen = useProfilePicker((s) => s.open);
+  const closePicker = useProfilePicker((s) => s.setOpen);
   const status = useQuery({
     queryKey: queryKeys.webAuthStatus,
     queryFn: async ({ signal }) => {
@@ -77,6 +81,16 @@ export function WebAuthGate({ children }: { children?: ReactNode }) {
     return (
       <Suspense fallback={<SplashScreen />}>
         <WebLoginScreen passkeys={status.data.passkeysAvailable === true} />
+      </Suspense>
+    );
+  }
+  // "Who is watching?": the administrator's account with profiles, when the
+  // profile was not remembered (or has to be chosen again), or from the menu.
+  const mustChoose = needsProfileChoice(status.data);
+  if (status.data.hasProfiles && (mustChoose || pickerOpen)) {
+    return (
+      <Suspense fallback={<SplashScreen />}>
+        <ProfilePicker onCancel={mustChoose ? undefined : () => closePicker(false)} />
       </Suspense>
     );
   }

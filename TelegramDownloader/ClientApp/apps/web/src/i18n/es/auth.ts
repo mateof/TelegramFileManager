@@ -63,6 +63,15 @@ const auth: Record<string, string> = {
   'Could not sign out of Telegram': 'No se ha podido cerrar la sesión de Telegram',
   'The server closes its Telegram session: every browser and app loses access to the channels, and transfers in progress stop, until you sign in to Telegram again with the QR code or the phone number.': 'El servidor cierra su sesión de Telegram: todos los navegadores y apps pierden el acceso a los canales y se paran las transferencias en curso, hasta que vuelvas a entrar en Telegram con el código QR o el número de teléfono.',
   'Closes the Telegram session of the server for every browser and app. You will have to sign in to Telegram again.': 'Cierra la sesión de Telegram del servidor para todos los navegadores y apps. Tendrás que volver a entrar en Telegram.',
+  'Administrator': 'Administrador',
+  'Enter the PIN of this profile.': 'Escribe el PIN de este perfil.',
+  'PIN': 'PIN',
+  'Remember this profile on this device': 'Recordar este perfil en este dispositivo',
+  'Switch profile': 'Cambiar de perfil',
+  'Too many wrong PINs. Wait a few minutes and try again.': 'Demasiados PIN incorrectos. Espera unos minutos y vuelve a intentarlo.',
+  'Who is watching?': '¿Quién está viendo?',
+  'With PIN': 'Con PIN',
+  'Wrong PIN': 'PIN incorrecto',
 };
 
 export default auth;

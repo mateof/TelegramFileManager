@@ -16,7 +16,10 @@ namespace TelegramDownloader.Services.WebAuth
         public static CurrentUser Nobody { get; } = new("-", "-", false, new WebUserPermissions());
 
         public static CurrentUser From(WebUser user) =>
-            user.IsAdmin ? Admin : new CurrentUser(user.Id, user.Name, false, user.Permissions.Clone());
+            user.IsAdmin ? Admin : new CurrentUser(user.Id, user.Name, false, user.Permissions.Clone()) { IsProfile = user.IsProfile };
+
+        /// <summary>A profile of the administrator, not a user with a password.</summary>
+        public bool IsProfile { get; init; }
 
         /// <summary>The profile its progress in the library is kept under.</summary>
         public string Profile => Id;

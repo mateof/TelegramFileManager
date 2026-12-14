@@ -20,6 +20,8 @@ export interface WebAuthUserDto {
   id: string;
   name: string;
   isAdmin: boolean;
+  /** A profile of the administrator (no password of its own). */
+  isProfile?: boolean;
   /** May download files and keep them offline (always true for the administrator). */
   canDownload?: boolean;
   /** Null for the administrator, who sees everything. */
@@ -41,6 +43,10 @@ export interface ApiUserDto {
   id: string;
   name: string;
   disabled: boolean;
+  /** A profile of the administrator: no password, chosen in "Who is watching?". */
+  isProfile?: boolean;
+  /** Switching to the profile asks for a PIN. */
+  hasPin?: boolean;
   createdUtc: string;
   lastLoginUtc?: string | null;
   devices: ApiUserDeviceDto[];
@@ -52,6 +58,18 @@ export interface UserCreateRequest {
   name: string;
   /** At least 8 characters. */
   password: string;
+}
+
+/** Body of `POST /api/v1/users/profiles`. */
+export interface UserProfileCreateRequest {
+  name: string;
+  /** Optional: 4 to 8 digits. */
+  pin?: string | null;
+}
+
+/** Whether a profile (or the administrator) has a PIN. */
+export interface UserPinStatusDto {
+  hasPin: boolean;
 }
 
 /** Body of `PATCH /api/v1/users/{id}`: only what is sent changes. */

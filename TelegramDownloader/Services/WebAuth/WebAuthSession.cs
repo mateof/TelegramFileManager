@@ -21,6 +21,8 @@ namespace TelegramDownloader.Services.WebAuth
         public const string UserClaim = "tfm:user";
         /// <summary>Security stamp of that user when it signed in.</summary>
         public const string UserStampClaim = "tfm:ustamp";
+        /// <summary>A session of the administrator using one of its profiles: the id of the profile.</summary>
+        public const string ProfileClaim = "tfm:profile";
 
         /// <summary>"Remember me": persistent cookie.</summary>
         public static readonly TimeSpan RememberLifetime = TimeSpan.FromDays(30);
@@ -69,6 +71,14 @@ namespace TelegramDownloader.Services.WebAuth
                             // (the stamp changes too, this is belt and braces).
                             valid = stamp != null && stamp == auth.SecurityStamp
                                     && (mode != "open" || !auth.PasswordSet);
+                            // A profile deleted or disabled meanwhile: sign in again, never
+                            // carry on as the administrator.
+                            var profileId = ctx.Principal?.FindFirst(ProfileClaim)?.Value;
+                            if (valid && !string.IsNullOrEmpty(profileId))
+                            {
+                                var profile = ctx.HttpContext.RequestServices.GetRequiredService<IWebUserService>().Get(profileId);
+                                valid = profile is { IsProfile: true, Disabled: false };
+                            }
                         }
                         if (!valid)
                         {
@@ -80,14 +90,17 @@ namespace TelegramDownloader.Services.WebAuth
             return services;
         }
 
-        public static Task SignInAsync(HttpContext context, IWebAuthService auth, bool remember, bool openMode = false)
+        /// <summary>Signs the administrator in, using <paramref name="profileId"/> when given.</summary>
+        public static Task SignInAsync(HttpContext context, IWebAuthService auth, bool remember, bool openMode = false, string? profileId = null)
         {
-            var identity = new ClaimsIdentity(new[]
+            var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.Name, "web"),
                 new Claim(StampClaim, auth.SecurityStamp),
                 new Claim(ModeClaim, openMode ? "open" : "password")
-            }, Scheme);
+            };
+            if (!string.IsNullOrEmpty(profileId)) claims.Add(new Claim(ProfileClaim, profileId));
+            var identity = new ClaimsIdentity(claims, Scheme);
 
             var now = DateTimeOffset.UtcNow;
             var props = new AuthenticationProperties
