@@ -46,6 +46,8 @@ export function WebAuthGate({ children }: { children?: ReactNode }) {
   const qc = useQueryClient();
   const pickerOpen = useProfilePicker((s) => s.open);
   const closePicker = useProfilePicker((s) => s.setOpen);
+  // Re-renders when a profile is chosen, so the app shows even if the status is the same.
+  useProfilePicker((s) => s.choices);
   const status = useQuery({
     queryKey: queryKeys.webAuthStatus,
     queryFn: async ({ signal }) => {

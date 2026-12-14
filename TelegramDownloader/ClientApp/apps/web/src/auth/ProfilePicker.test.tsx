@@ -116,6 +116,19 @@ describe('choosing a profile', () => {
     expect(localStorage.getItem('tfm.profile.remember')).toBe('1');
   });
 
+  it('goes in with the PIN of the profile already in use', async () => {
+    // The administrator chooses itself: the server gives the same status back.
+    const user = userEvent.setup();
+    mockServer('default');
+    renderGate();
+
+    await user.click(await screen.findByRole('button', { name: /Administrator/ }));
+    await user.type(screen.getByLabelText('PIN'), '9876');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(await screen.findByText('the app')).toBeInTheDocument();
+  });
+
   it('does not ask again when the profile was remembered', async () => {
     profileChosen(true);
     sessionStorage.clear();
