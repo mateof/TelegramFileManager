@@ -129,3 +129,14 @@ describe('name cleanup', { timeout: 30_000 }, () => {
     expect(await screen.findByText('Every rule needs a regular expression')).toBeInTheDocument();
   });
 });
+
+describe('rules of a topic', { timeout: 30_000 }, () => {
+  it('shows the topic a rule is for', async () => {
+    vi.mocked(api.config.get).mockImplementation(async () =>
+      sampleConfig({ libraryEnabled: true, libraryFolderRules: [...rules, { channelId: 1, path: '/', topicId: 7, kind: 'series' }] })
+    );
+    vi.spyOn(api.channels, 'topics').mockResolvedValue([{ id: 7, title: 'Series', color: '#ff93b2', lastMessageDate: new Date().toISOString(), isPinned: false, isClosed: false }]);
+    await show();
+    expect(await screen.findByText('Topic: Series')).toBeInTheDocument();
+  });
+});

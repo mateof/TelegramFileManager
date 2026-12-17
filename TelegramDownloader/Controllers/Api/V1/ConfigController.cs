@@ -177,10 +177,12 @@ namespace TelegramDownloader.Controllers.Api.V1
                         if (rule.ChannelId == 0) return BadRequestResult("Each folder rule needs a channelId");
                         if (!Services.Library.LibraryRuleKind.IsValid(rule.Kind))
                             return BadRequestResult("Folder rule kind must be movie, series, audiobook or ignore");
-                        var path = Services.Library.LibraryFolderRules.Normalize(rule.Path);
+                        if (rule.TopicId <= 0) return BadRequestResult("The topic of a rule must be positive");
+                        // A topic rule covers the whole topic, whatever the folder
+                        var path = rule.TopicId != null ? "/" : Services.Library.LibraryFolderRules.Normalize(rule.Path);
                         // Without a title keeps the one it has, for clients that do not know about titles; an empty one clears it
-                        var titled = rule.ProviderId == null ? Services.Library.LibraryFolderRules.Find(c.LibraryFolderRules, rule.ChannelId, path) : rule;
-                        var updated = new LibraryFolderRule { ChannelId = rule.ChannelId, Path = path, Kind = rule.Kind };
+                        var titled = rule.ProviderId == null ? Services.Library.LibraryFolderRules.Find(c.LibraryFolderRules, rule.ChannelId, path, rule.TopicId) : rule;
+                        var updated = new LibraryFolderRule { ChannelId = rule.ChannelId, Path = path, TopicId = rule.TopicId, Kind = rule.Kind };
                         if (updated.Kind == Services.Library.LibraryRuleKind.Series && titled?.TitleKey != null)
                         {
                             updated.Provider = titled.Provider;
@@ -188,7 +190,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                             updated.Title = titled.Title;
                             updated.Year = titled.Year;
                         }
-                        rules = Services.Library.LibraryFolderRules.With(rules, rule.ChannelId, path, updated);
+                        rules = Services.Library.LibraryFolderRules.With(rules, rule.ChannelId, path, updated, rule.TopicId);
                     }
                     c.LibraryFolderRules = rules;
                 }

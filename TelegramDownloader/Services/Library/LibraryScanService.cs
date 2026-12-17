@@ -450,7 +450,7 @@ namespace TelegramDownloader.Services.Library
                 ct.ThrowIfCancellationRequested();
                 if (!InScope(doc)) continue;
                 existing.TryGetValue(doc.Id, out var old);
-                var rule = LibraryFolderRules.ResolveRule(config, chId, doc.FilterPath);
+                var rule = LibraryFolderRules.ResolveRule(config, chId, doc.FilterPath, doc.TopicId);
                 var hint = rule?.Kind ?? LibraryFolderRules.HintFromPath(doc.FilterPath);
                 var notVideo = LibraryRuleKind.IsNotVideoLibrary(hint);
                 var parsed = MediaNameParser.Parse(doc.Name, doc.FilterPath, null, notVideo ? null : hint, cleaner);
@@ -485,7 +485,7 @@ namespace TelegramDownloader.Services.Library
         private static bool IsContinuous(GeneralConfig config, LibraryFolderRule rule, long channelId, List<BsonFileManagerModel> docs)
         {
             var titles = new[] { rule.Title };
-            return docs.Any(d => ReferenceEquals(LibraryFolderRules.ResolveRule(config, channelId, d.FilterPath), rule)
+            return docs.Any(d => ReferenceEquals(LibraryFolderRules.ResolveRule(config, channelId, d.FilterPath, d.TopicId), rule)
                 && SeriesFolderParser.Read(d.Name, d.FilterPath, rule.Path, titles) is { IsLoose: true, Number: < 100 });
         }
 
@@ -629,6 +629,7 @@ namespace TelegramDownloader.Services.Library
             FileName = doc.Name ?? string.Empty,
             Type = doc.Type ?? string.Empty,
             FolderPath = string.IsNullOrEmpty(doc.FilterPath) ? "/" : doc.FilterPath,
+            TopicId = doc.TopicId,
             Size = doc.Size,
             FileDate = doc.DateCreated,
             Parsed = parsed,

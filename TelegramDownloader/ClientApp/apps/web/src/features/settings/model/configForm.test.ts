@@ -1,3 +1,4 @@
+import type { AppConfigDto } from '@tfm/api-client';
 import { describe, expect, it } from 'vitest';
 import { searchSettings } from '../catalog';
 import {
@@ -114,7 +115,15 @@ describe('settings validation', () => {
     );
     expect(e.libraryLanguage).toBeDefined();
     expect(e.libraryWatchedThreshold).toBe('Must be between 0.5 and 1');
-    expect(e.libraryFolderRules).toBe('Two rules point to the same folder');
+    expect(e.libraryFolderRules).toBe('Two rules point to the same folder or topic');
+  });
+
+  it('tells a topic rule from the folder rules of its group', () => {
+    const topicRules = (extra: AppConfigDto['libraryFolderRules']) =>
+      validate({ ...ok, libraryFolderRules: [{ channelId: 1, path: '/', kind: 'movie' }, { channelId: 1, path: '/', topicId: 7, kind: 'series' }, ...extra] }, { isPremium: false })
+        .libraryFolderRules;
+    expect(topicRules([{ channelId: 1, path: '/', topicId: 9, kind: 'movie' }])).toBeUndefined();
+    expect(topicRules([{ channelId: 1, path: '/', topicId: 7, kind: 'audiobook' }])).toBe('Two rules point to the same folder or topic');
   });
 
   it('needs a WebDAV user for a WebDAV password', () => {

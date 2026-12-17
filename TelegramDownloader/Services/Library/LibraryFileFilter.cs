@@ -21,7 +21,7 @@ namespace TelegramDownloader.Services.Library
 
         /// <summary>The folder rule that decides the file (the most specific one of its channel), or null.</summary>
         public static LibraryFolderRule? RuleOf(GeneralConfig config, LibraryFile file) =>
-            LibraryFolderRules.ResolveRule(config, file.ChannelId, file.FolderPath);
+            LibraryFolderRules.ResolveRule(config, file.ChannelId, file.FolderPath, file.TopicId);
 
         /// <summary>
         /// The files of <paramref name="kind"/> (series or movie), of the channel and, with

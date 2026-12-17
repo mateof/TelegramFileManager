@@ -365,6 +365,12 @@ namespace TelegramDownloader.Models
         public long ChannelId { get; set; }
         /// <summary>Folder path as stored in the index (<c>/Series/</c>); <c>/</c> is the whole channel.</summary>
         public string Path { get; set; } = "/";
+        /// <summary>
+        /// In a group with topics, the topic the rule is for (1: "General"): it
+        /// decides every file of the topic, whatever its folder, and wins over
+        /// the folder rules. Its <see cref="Path"/> is always <c>/</c>.
+        /// </summary>
+        public int? TopicId { get; set; }
         /// <summary><c>movie</c>, <c>series</c>, <c>audiobook</c> or <c>ignore</c>.</summary>
         public string Kind { get; set; } = "series";
         /// <summary>Series: the title every file of the folder belongs to, at <see cref="Provider"/>. Empty: each file is looked up.</summary>

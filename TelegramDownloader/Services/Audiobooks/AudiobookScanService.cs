@@ -262,7 +262,9 @@ namespace TelegramDownloader.Services.Audiobooks
             var result = new List<Work>();
             if (!long.TryParse(channelId, out var chId)) return result;
             var config = GeneralConfigStatic.config;
-            var docs = (await _lib.GetChannelVideos(channelId, AudiobookNames.AudioExtensions)).Where(d => d.IsFile && AudiobookNames.IsAudio(d.Type)).ToList();
+            var docs = (await _lib.GetChannelVideos(channelId, AudiobookNames.AudioExtensions))
+                .Where(d => d.IsFile && AudiobookNames.IsAudio(d.Type) && LibraryScanService.IsTopicSelected(config, chId, d.TopicId))
+                .ToList();
             var groups = AudiobookGrouper.Group(config, chId, docs);
             var existing = (await _db.GetBooksByChannel(chId)).GroupBy(b => b.GroupKey, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             run.Update(st => st.BooksFound += groups.Count);
