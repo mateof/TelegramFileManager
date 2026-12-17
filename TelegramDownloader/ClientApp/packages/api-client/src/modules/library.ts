@@ -23,7 +23,7 @@ import type {
   LibraryListCreateRequest,
   LibraryListUpdateRequest,
   LibraryItemWatchedRequest,
-  LibraryKind,
+  LibrarySection,
   LibraryLimitQuery,
   LibraryMatchFileRequest,
   LibraryProviderSearchQuery,
@@ -57,7 +57,7 @@ export function createLibraryApi(http: HttpClient) {
     recent: (query: LibraryRecentQuery = {}, signal?: AbortSignal) =>
       http.get<ApiLibraryItemDto[]>(`${BASE}/recent`, { query: { ...query }, signal }),
     /** GET /api/v1/library/genres */
-    genres: (kind?: LibraryKind, signal?: AbortSignal) =>
+    genres: (kind?: LibrarySection, signal?: AbortSignal) =>
       http.get<ApiLibraryGenreDto[]>(`${BASE}/genres`, { query: { kind }, signal }),
     /** GET /api/v1/library/up-next: the next episode of each series being followed. Server feature `library.extras`. */
     upNext: (query: LibraryLimitQuery = {}, signal?: AbortSignal) =>

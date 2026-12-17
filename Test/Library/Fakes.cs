@@ -82,7 +82,7 @@ namespace Test.Library
         public Task UpdateItemCounts(IEnumerable<LibraryItem> items)
         {
             foreach (var i in items)
-                if (Items.TryGetValue(i.Id, out var own)) (own.FileCount, own.EpisodeCount, own.ChannelIds) = (i.FileCount, i.EpisodeCount, i.ChannelIds);
+                if (Items.TryGetValue(i.Id, out var own)) (own.FileCount, own.EpisodeCount, own.ChannelIds, own.DocumentaryByRule) = (i.FileCount, i.EpisodeCount, i.ChannelIds, i.DocumentaryByRule);
             return Task.CompletedTask;
         }
 

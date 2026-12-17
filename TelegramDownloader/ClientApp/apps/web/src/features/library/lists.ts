@@ -1,4 +1,4 @@
-import type { ApiLibraryListDto, LibraryKind, LibraryListFilter } from '@tfm/api-client';
+import type { ApiLibraryListDto, LibraryListFilter, LibrarySection } from '@tfm/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tfm/ui';
 import { t } from '@/i18n';
@@ -65,7 +65,7 @@ export function listFilterOf(f: BrowseFilters): LibraryListFilter {
 /** The browse page with the filter of a smart list, to change it (`list` says where to save it). */
 export function browseLinkOf(filter: LibraryListFilter | null | undefined, listId: string): string {
   const f = filter ?? {};
-  const section = f.kind === 'movie' ? 'movies' : f.kind === 'series' ? 'series' : 'all';
+  const section = f.kind === 'movie' ? 'movies' : f.kind === 'series' ? 'series' : f.kind === 'documentary' ? 'documentaries' : 'all';
   const p = new URLSearchParams();
   if (f.genre) p.set('genre', f.genre);
   if (f.search) p.set('q', f.search);
@@ -80,7 +80,7 @@ export function browseLinkOf(filter: LibraryListFilter | null | undefined, listI
 }
 
 /** One line that says what a smart list keeps. */
-export function filterSummary(f: LibraryListFilter | null | undefined, kindLabel: (k: LibraryKind) => string): string {
+export function filterSummary(f: LibraryListFilter | null | undefined, kindLabel: (k: LibrarySection) => string): string {
   if (!f) return t('Every title');
   const parts: string[] = [];
   if (f.kind) parts.push(kindLabel(f.kind));

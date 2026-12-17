@@ -7,8 +7,28 @@ namespace TelegramDownloader.Models.Library
     {
         public const string Movie = "movie";
         public const string Series = "series";
+        /// <summary>
+        /// Not a kind of item but a section of the catalogue: the movies and
+        /// series that are documentaries (see <see cref="LibraryItem.IsDocumentary"/>).
+        /// </summary>
+        public const string Documentary = "documentary";
 
+        /// <summary>What an item is: a movie or a series.</summary>
         public static bool IsValid(string? kind) => kind == Movie || kind == Series;
+
+        /// <summary>A section of the catalogue: movies, series or documentaries.</summary>
+        public static bool IsSection(string? kind) => IsValid(kind) || kind == Documentary;
+
+        /// <summary>
+        /// Whether the item is in the section: documentaries are only in theirs,
+        /// so movies and series leave them out. Any other value keeps every item.
+        /// </summary>
+        public static bool InSection(LibraryItem item, string? kind) => kind switch
+        {
+            Documentary => item.IsDocumentary,
+            Movie or Series => item.Kind == kind && !item.IsDocumentary,
+            _ => true
+        };
     }
 
     public static class LibraryFileStatus
@@ -68,6 +88,12 @@ namespace TelegramDownloader.Models.Library
         public int EpisodeCount { get; set; }
         /// <summary>Channels the files come from, for the hidden-channel filter.</summary>
         public List<long> ChannelIds { get; set; } = new();
+        /// <summary>Some file of the item is in a folder or topic whose rule says "documentaries". Kept by the scan.</summary>
+        public bool DocumentaryByRule { get; set; }
+
+        /// <summary>A documentary: so says the genre the provider gave it, or the rule of its folder or topic.</summary>
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnore]
+        public bool IsDocumentary => DocumentaryByRule || Genres.Any(LibraryGenres.IsDocumentary);
 
         // ----- Extras (TMDB only): cast and crew, trailers, collection, recommendations, age ratings -----
 

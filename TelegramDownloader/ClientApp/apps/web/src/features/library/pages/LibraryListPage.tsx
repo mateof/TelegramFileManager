@@ -70,7 +70,7 @@ function ListBody({ list }: { list: ApiLibraryListDto }) {
     if (ok) del.mutate();
   };
 
-  const kindLabel = (k: string) => (k === 'movie' ? t('Movies') : t('Series'));
+  const kindLabel = (k: string) => (k === 'movie' ? t('Movies') : k === 'documentary' ? t('Documentaries') : t('Series'));
 
   return (
     <>

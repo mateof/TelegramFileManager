@@ -145,6 +145,11 @@ namespace TelegramDownloader.Models.Api
         public string Id { get; set; } = string.Empty;
         /// <summary><c>movie</c> or <c>series</c>.</summary>
         public string Kind { get; set; } = LibraryKind.Movie;
+        /// <summary>
+        /// A documentary (its genre, or the rule of its folder or topic): it is
+        /// in the <c>documentary</c> section, not in the movies or the series.
+        /// </summary>
+        public bool IsDocumentary { get; set; }
         public string Title { get; set; } = string.Empty;
         public string? OriginalTitle { get; set; }
         public int? Year { get; set; }
@@ -179,6 +184,7 @@ namespace TelegramDownloader.Models.Api
         {
             dto.Id = item.Id;
             dto.Kind = item.Kind;
+            dto.IsDocumentary = item.IsDocumentary;
             dto.Title = item.Title;
             dto.OriginalTitle = item.OriginalTitle;
             dto.Year = item.Year;
@@ -624,8 +630,12 @@ namespace TelegramDownloader.Models.Api
         public List<ApiLibraryProviderDto> Providers { get; set; } = new();
         /// <summary>True when at least one enabled provider has its key.</summary>
         public bool Ready { get; set; }
+        /// <summary>Movies that are not documentaries.</summary>
         public int Movies { get; set; }
+        /// <summary>Series that are not documentaries.</summary>
         public int Series { get; set; }
+        /// <summary>Movies and series that are documentaries.</summary>
+        public int Documentaries { get; set; }
         /// <summary>Files by status: matched, review, unmatched, ignored.</summary>
         public Dictionary<string, int> Files { get; set; } = new();
         public int InProgress { get; set; }

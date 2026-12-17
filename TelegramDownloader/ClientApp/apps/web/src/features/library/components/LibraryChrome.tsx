@@ -1,6 +1,6 @@
 import type { ApiLibraryItemDto, ApiLibraryScanStateDto } from '@tfm/api-client';
 import { Badge, Button, Card, cn, EmptyState, Progress } from '@tfm/ui';
-import { Clapperboard, Film, Info, Layers, ListVideo, Play, RefreshCw, ScanSearch, Settings, Square, Tv, WandSparkles } from 'lucide-react';
+import { Clapperboard, Film, Info, Layers, ListVideo, Play, RefreshCw, ScanSearch, Settings, Square, Telescope, Tv, WandSparkles } from 'lucide-react';
 import { NavLink } from 'react-router';
 import { useMe } from '@/auth/useMe';
 import { t } from '@/i18n';
@@ -9,13 +9,14 @@ import { useScanActions, useScanState } from '../queries';
 import { RatingBadge } from './Cards';
 import { LibraryImage } from './LibraryImage';
 
-/** Tabs of the library (home, movies, series, review). */
+/** Tabs of the library (home, movies, series, documentaries, review). */
 export function LibraryNav({ reviewCount, className }: { reviewCount?: number; className?: string }) {
   const isAdmin = useMe().isAdmin;
   const tabs = [
     { to: '/library', label: t('Home'), icon: Clapperboard, end: true },
     { to: '/library/movies', label: t('Movies'), icon: Film },
     { to: '/library/series', label: t('Series'), icon: Tv },
+    { to: '/library/documentaries', label: t('Documentaries'), icon: Telescope },
     { to: '/library/sagas', label: t('Sagas'), icon: Layers },
     { to: '/library/lists', label: t('Lists'), icon: ListVideo },
     // Identifying files is the administrator's job

@@ -13,7 +13,8 @@ export const StrmStreamingMode = {
 export type StrmStreamingMode = (typeof StrmStreamingMode)[keyof typeof StrmStreamingMode];
 
 /** What a channel folder holds for the media library: `movie`, `series`, `audiobook` or `ignore`. */
-export type LibraryFolderRuleKind = 'movie' | 'series' | 'audiobook' | 'ignore';
+/** `documentary`: server feature `library.documentaries`. */
+export type LibraryFolderRuleKind = 'movie' | 'series' | 'documentary' | 'audiobook' | 'ignore';
 
 /** The topics of a group with topics the library scans (mirrors `Models.LibraryChannelTopics`). */
 export interface LibraryChannelTopics {

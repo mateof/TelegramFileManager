@@ -909,6 +909,7 @@ namespace TelegramDownloader.Services.Library
                     fetched.FileCount = existing.FileCount;
                     fetched.EpisodeCount = existing.EpisodeCount;
                     fetched.ChannelIds = existing.ChannelIds;
+                    fetched.DocumentaryByRule = existing.DocumentaryByRule;
                     foreach (var kv in existing.ExternalIds)
                         fetched.ExternalIds.TryAdd(kv.Key, kv.Value);
                     if (!refresh)
@@ -995,12 +996,18 @@ namespace TelegramDownloader.Services.Library
             return episodes.FirstOrDefault(e => e.Number == episode);
         }
 
+        /// <summary>Whether the rule of the file's folder or topic (or the folder's name) says "documentaries".</summary>
+        public static bool IsDocumentaryFolder(GeneralConfig config, LibraryFile file) =>
+            (LibraryFolderRules.ResolveRule(config, file.ChannelId, file.FolderPath, file.TopicId)?.Kind
+                ?? LibraryFolderRules.HintFromPath(file.FolderPath)) == LibraryRuleKind.Documentary;
+
         /// <summary>
         /// Recomputes file counts and channel lists; items left without files
         /// are removed, unless <paramref name="removeEmpty"/> is false.
         /// </summary>
         public async Task RecountAsync(IEnumerable<string> itemIds, bool removeEmpty = true)
         {
+            var config = GeneralConfigStatic.config;
             foreach (var ids in itemIds.Distinct().ToList().Chunk(200))
             {
                 var files = (await _lib.GetFilesByItems(ids)).Where(f => f.Status != LibraryFileStatus.Ignored).ToLookup(f => f.ItemId!);
@@ -1015,6 +1022,7 @@ namespace TelegramDownloader.Services.Library
                     }
                     item.FileCount = own.Count;
                     item.ChannelIds = own.Select(f => f.ChannelId).Distinct().OrderBy(c => c).ToList();
+                    item.DocumentaryByRule = own.Any(f => IsDocumentaryFolder(config, f));
                     item.EpisodeCount = item.Kind == LibraryKind.Series
                         ? own.Where(f => f.Episode.HasValue).Select(f => (f.Season ?? 1, f.Episode!.Value)).Distinct().Count()
                         : 0;

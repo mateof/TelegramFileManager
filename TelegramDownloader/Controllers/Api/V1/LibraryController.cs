@@ -70,6 +70,8 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         /// <summary>Lists the movies and series of the library.</summary>
         /// <remarks>
+        /// <c>kind</c>: <c>movie</c> or <c>series</c> (documentaries left out), or
+        /// <c>documentary</c> (the movies and series that are documentaries).
         /// <c>sortBy</c> accepts <c>title</c> (default), <c>year</c>, <c>added</c>,
         /// <c>rating</c> and <c>lastPlayed</c>. <c>status=review</c> keeps only
         /// items that have a file whose identification deserves a look.
