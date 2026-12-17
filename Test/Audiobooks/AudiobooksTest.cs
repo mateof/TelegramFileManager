@@ -308,6 +308,7 @@ namespace Test.Audiobooks
         public Task<List<Audiobook>> GetBooksByChannel(long channelId) => Task.FromResult(Books.Values.Where(b => b.ChannelId == channelId).ToList());
         public Task UpsertBook(Audiobook book) { Books[book.Id] = book; return Task.CompletedTask; }
         public Task DeleteBooks(IEnumerable<string> ids) { foreach (var i in ids) Books.TryRemove(i, out _); return Task.CompletedTask; }
+        public Task<List<long>> GetBookChannelIds() => Task.FromResult(Books.Values.Select(b => b.ChannelId).Distinct().ToList());
         public Task<AudiobookProgress?> GetProgress(string bookId) => Task.FromResult(Progress.GetValueOrDefault(bookId));
         public Task<List<AudiobookProgress>> GetAllProgress() => Task.FromResult(Progress.Values.ToList());
         public Task UpsertProgress(AudiobookProgress progress) { Progress[progress.Id] = progress; return Task.CompletedTask; }
@@ -389,6 +390,34 @@ namespace Test.Audiobooks
         {
             var state = new AudiobookScanState { Running = true, Force = force };
             await _scan.ScanAsync(state, new List<string> { "100" }, CancellationToken.None);
+        }
+
+        [Test]
+        public async Task The_books_of_a_channel_that_left_the_library_go_with_their_progress()
+        {
+            var gone = new Audiobook { ChannelId = 200, GroupKey = "200:/Libro/", Title = "De un canal borrado" };
+            _db.Books[gone.Id] = gone;
+            _db.Progress[gone.Id] = new AudiobookProgress { Id = gone.Id };
+
+            await _scan.ScanAsync(new AudiobookScanState { Running = true }, new List<string> { "100" }, CancellationToken.None, forgetOthers: true);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(_db.Books.ContainsKey(gone.Id), Is.False);
+                Assert.That(_db.Progress.ContainsKey(gone.Id), Is.False);
+                Assert.That(_db.Books.Values.All(b => b.ChannelId == 100), Is.True);
+                Assert.That(_db.Books, Is.Not.Empty, "the books of the scanned channel stay");
+            });
+        }
+
+        [Test]
+        public async Task Forgetting_a_channel_removes_only_its_books()
+        {
+            await ScanAsync();
+            var before = _db.Books.Count;
+            Assert.That(await _scan.ForgetChannelAsync(200), Is.EqualTo(0));
+            Assert.That(await _scan.ForgetChannelAsync(100), Is.EqualTo(before));
+            Assert.That(_db.Books, Is.Empty);
         }
 
         [Test]

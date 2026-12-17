@@ -118,6 +118,8 @@ namespace Test.Library
             return Task.FromResult((long)keys.Count);
         }
 
+        public Task<List<long>> GetFileChannelIds() => Task.FromResult(Files.Values.Select(f => f.ChannelId).Distinct().ToList());
+
         private IEnumerable<WatchState> Of(string profile) => Watch.Values.Where(w => (w.Profile ?? "default") == profile);
         public Task<WatchState?> GetWatch(string profile, long channelId, string fileId) => Task.FromResult(Watch.GetValueOrDefault(WatchState.IdOf(profile, channelId, fileId)));
         public Task<List<WatchState>> GetWatchMany(string profile, IEnumerable<string> keys) { var set = keys.ToHashSet(); return Task.FromResult(Of(profile).Where(w => set.Contains(LibraryFile.KeyOf(w.ChannelId, w.FileId))).ToList()); }

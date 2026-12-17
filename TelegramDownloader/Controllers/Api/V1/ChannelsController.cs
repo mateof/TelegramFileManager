@@ -3,6 +3,8 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
+using TelegramDownloader.Services.Audiobooks;
+using TelegramDownloader.Services.Library;
 using TelegramDownloader.Services.WebAuth;
 using TL;
 
@@ -24,18 +26,42 @@ namespace TelegramDownloader.Controllers.Api.V1
         private readonly ITelegramService _telegram;
         private readonly IFileService _files;
         private readonly IDbService _db;
+        private readonly LibraryScanService _library;
+        private readonly AudiobookScanService _audiobooks;
         private readonly ILogger<ChannelsController> _logger;
 
         public ChannelsController(
             ITelegramService telegram,
             IFileService files,
             IDbService db,
+            LibraryScanService library,
+            AudiobookScanService audiobooks,
             ILogger<ChannelsController> logger)
         {
             _telegram = telegram;
             _files = files;
             _db = db;
+            _library = library;
+            _audiobooks = audiobooks;
             _logger = logger;
+        }
+
+        /// <summary>
+        /// The channel's index is gone: its movies, series and audiobooks leave
+        /// the library (those with files in other channels stay with them).
+        /// </summary>
+        private async Task ForgetInLibraryAsync(long channelId)
+        {
+            try
+            {
+                await _library.ForgetChannelAsync(channelId);
+                await _audiobooks.ForgetChannelAsync(channelId);
+            }
+            catch (Exception ex)
+            {
+                // The next full library scan forgets them too
+                _logger.LogWarning(ex, "Could not remove channel {Id} from the library", channelId);
+            }
         }
 
         /// <summary>Lists the chats the signed-in account can access.</summary>
@@ -431,6 +457,8 @@ namespace TelegramDownloader.Controllers.Api.V1
             try
             {
                 await _db.deleteDatabase(id);
+                if (long.TryParse(id, out var channelId))
+                    await ForgetInLibraryAsync(channelId);
                 return OkEmpty("Channel database deleted");
             }
             catch (Exception ex)
@@ -467,7 +495,11 @@ namespace TelegramDownloader.Controllers.Api.V1
 
                 if (request.DeleteLocalDatabase)
                 {
-                    try { await _db.deleteDatabase(id.ToString()); }
+                    try
+                    {
+                        await _db.deleteDatabase(id.ToString());
+                        await ForgetInLibraryAsync(id);
+                    }
                     catch (Exception ex) { _logger.LogWarning(ex, "Could not drop the local database of channel {Id}", id); }
                 }
 
