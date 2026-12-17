@@ -19,6 +19,8 @@ namespace TelegramDownloader.Models.Mobile
         public bool IsHidden { get; set; }
         public string Type { get; set; } = string.Empty; // channel, group, chat
         public int FileCount { get; set; }
+        /// <summary>A group with topics: <c>GET /api/v1/channels/{id}/topics</c> lists them (<c>messages.topics</c>).</summary>
+        public bool IsForum { get; set; }
 
         public static ChannelDto FromChatViewBase(ChatViewBase chat, bool isFavorite = false, bool isOwner = false, bool isHidden = false)
         {
@@ -53,7 +55,8 @@ namespace TelegramDownloader.Models.Mobile
                 CanPost = canPost,
                 IsFavorite = isFavorite,
                 IsHidden = isHidden,
-                Type = type
+                Type = type,
+                IsForum = Api.ApiChannelDto.IsForumChat(chat.chat)
             };
         }
     }

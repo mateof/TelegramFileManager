@@ -396,7 +396,7 @@ Messages also carry `duration` (seconds) for audio and video, and `title` and
 ### Groups with topics
 
 A group with topics (a forum in Telegram) has `isForum: true` in the channel
-list. Its messages are read topic by topic:
+list, and also in `/api/mobile/channels` and `/api/mobile/channels/{id}/info`. Its messages are read topic by topic:
 
 ```
 GET /api/v1/channels/{id}/topics

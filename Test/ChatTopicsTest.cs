@@ -36,6 +36,8 @@ namespace Test
                 Assert.That(ApiChannelDto.FromChatViewBase(new ChatViewBase { chat = group }).IsForum, Is.False);
                 Assert.That(ApiChannelDto.FromChatViewBase(new ChatViewBase { chat = channel }).IsForum, Is.False);
                 Assert.That(ApiChannelDto.IsForumChat(new Chat { id = 4, title = "Básico" }), Is.False);
+                Assert.That(TelegramDownloader.Models.Mobile.ChannelDto.FromChatViewBase(new ChatViewBase { chat = forum }).IsForum, Is.True, "the mobile list too");
+                Assert.That(TelegramDownloader.Models.Mobile.ChannelDto.FromChatViewBase(new ChatViewBase { chat = group }).IsForum, Is.False);
             });
         }
 

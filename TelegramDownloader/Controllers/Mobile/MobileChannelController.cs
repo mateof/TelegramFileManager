@@ -263,6 +263,7 @@ namespace TelegramDownloader.Controllers.Mobile
                     IsOwner = isOwner,
                     CanPost = isOwner || _ts.isMyChat(id),
                     IsFavorite = isFavorite,
+                    IsForum = Models.Api.ApiChannelDto.IsForumChat(chat.chat),
                     FileCount = files.Count(f => f.IsFile),
                     TotalSize = files.Where(f => f.IsFile).Sum(f => f.Size),
                     AudioCount = audioCount,
