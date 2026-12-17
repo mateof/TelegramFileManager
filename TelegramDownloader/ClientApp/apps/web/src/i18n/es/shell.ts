@@ -65,7 +65,8 @@ const shell: Record<string, string> = {
   'More appearance options...': 'Más opciones de apariencia...',
   'Language': 'Idioma',
   'Sign out': 'Cerrar sesión',
-  Lists: 'Listas'
+  Lists: 'Listas',
+  'Groups': 'Grupos',
 };
 
 export default shell;
