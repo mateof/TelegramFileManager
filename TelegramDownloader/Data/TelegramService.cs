@@ -2083,24 +2083,62 @@ namespace TelegramDownloader.Data
             return cm;
         }
 
-        public async Task<ChatMessagesPage> getChatWindow(long id, ChatWindow window)
+        public async Task<ChatMessagesPage> getChatWindow(long id, ChatWindow window, int? topicId = null)
         {
             InputPeer peer = chats.chats[id];
             (int offsetId, int addOffset) = window.ToTelegram();
-            return ToPage(await client.Messages_GetHistory(peer, offset_id: offsetId, add_offset: addOffset, limit: window.Limit), window.Contains);
+            // The history of a topic is the "thread" of its first message.
+            var answer = topicId is int topic
+                ? await client.Messages_GetReplies(peer, topic, offset_id: offsetId, add_offset: addOffset, limit: window.Limit)
+                : await client.Messages_GetHistory(peer, offset_id: offsetId, add_offset: addOffset, limit: window.Limit);
+            return ToPage(answer, window.Contains);
         }
 
-        public async Task<ChatMessagesPage> searchChatMessages(long id, string query, ChatMessageKind? kind, int offsetId, int limit)
+        public async Task<ChatMessagesPage> searchChatMessages(long id, string query, ChatMessageKind? kind, int offsetId, int limit, int? topicId = null)
         {
             InputPeer peer = chats.chats[id];
-            return ToPage(await client.Messages_Search(peer, query ?? string.Empty, kind is ChatMessageKind k ? FilterOf(k) : null, offset_id: offsetId, limit: limit), _ => true);
+            return ToPage(await client.Messages_Search(peer, query ?? string.Empty, kind is ChatMessageKind k ? FilterOf(k) : null, offset_id: offsetId, limit: limit, top_msg_id: topicId), _ => true);
         }
 
-        public async Task<IReadOnlyDictionary<ChatMessageKind, int>> countChatMessages(long id)
+        public bool isForum(long id) =>
+            chats?.chats != null && chats.chats.TryGetValue(id, out ChatBase chat) && Models.Api.ApiChannelDto.IsForumChat(chat);
+
+        public async Task<IReadOnlyList<ChatTopic>> getChatTopics(long id)
+        {
+            ChatBase chat = chats.chats[id];
+            if (!Models.Api.ApiChannelDto.IsForumChat(chat)) return Array.Empty<ChatTopic>();
+            List<ChatTopic> topics = new List<ChatTopic>();
+            DateTime offsetDate = default;
+            int offsetId = 0, offsetTopic = 0;
+            // Telegram gives at most 100 a page; a group rarely has more than a few.
+            for (int page = 0; page < 20; page++)
+            {
+                Messages_ForumTopics answer = await client.Messages_GetForumTopics(chat, offset_date: offsetDate, offset_id: offsetId, offset_topic: offsetTopic, limit: 100);
+                ForumTopic[] got = answer.topics.OfType<ForumTopic>().ToArray();
+                foreach (ForumTopic t in got)
+                {
+                    MessageBase last = answer.messages.FirstOrDefault(m => m.ID == t.top_message);
+                    topics.Add(new ChatTopic(t.id, t.title, t.icon_color, last?.Date ?? t.date,
+                        t.flags.HasFlag(ForumTopic.Flags.pinned), t.flags.HasFlag(ForumTopic.Flags.closed), t.flags.HasFlag(ForumTopic.Flags.hidden)));
+                }
+                if (answer.topics.Length == 0 || topics.Count >= answer.count) break;
+                ForumTopic tail = got.LastOrDefault();
+                if (tail == null) break;
+                offsetTopic = tail.id;
+                offsetId = tail.top_message;
+                offsetDate = answer.messages.FirstOrDefault(m => m.ID == tail.top_message)?.Date ?? tail.date;
+            }
+            return topics
+                .GroupBy(t => t.Id).Select(g => g.First())
+                .OrderByDescending(t => t.Pinned).ThenByDescending(t => t.LastMessageDate)
+                .ToList();
+        }
+
+        public async Task<IReadOnlyDictionary<ChatMessageKind, int>> countChatMessages(long id, int? topicId = null)
         {
             InputPeer peer = chats.chats[id];
             ChatMessageKind[] kinds = Enum.GetValues<ChatMessageKind>();
-            Messages_SearchCounter[] counters = await client.Messages_GetSearchCounters(peer, kinds.Select(FilterOf).ToArray());
+            Messages_SearchCounter[] counters = await client.Messages_GetSearchCounters(peer, kinds.Select(FilterOf).ToArray(), top_msg_id: topicId);
             Dictionary<ChatMessageKind, int> counts = new Dictionary<ChatMessageKind, int>();
             foreach (ChatMessageKind kind in kinds)
             {
@@ -2592,13 +2630,22 @@ namespace TelegramDownloader.Data
         /// </summary>
         public Task<IReadOnlyList<TelegramChatDocuments>> searchChannelFilter(long id, RefreshFilter filter, int floor, RefreshFilterProgress progress, CancellationToken cancellationToken)
         {
-            InputPeer peer = chats.chats[id];
+            ChatBase chat = chats.chats[id];
+            InputPeer peer = chat;
+            // A group with topics: every file keeps the topic it was sent to.
+            bool forum = Models.Api.ApiChannelDto.IsForumChat(chat);
+            Func<Message, TelegramChatDocuments> Topic(Func<Message, TelegramChatDocuments> map) => msg =>
+            {
+                TelegramChatDocuments doc = map(msg);
+                if (doc != null) doc.topicId = Services.ChannelRefreshPlanner.TopicOf(msg, forum);
+                return doc;
+            };
             return filter switch
             {
-                RefreshFilter.Documents => SearchFilter<InputMessagesFilterDocument>(peer, filter, floor, progress, cancellationToken, MapDocument),
-                RefreshFilter.Audio => SearchFilter<InputMessagesFilterMusic>(peer, filter, floor, progress, cancellationToken, MapAudio),
-                RefreshFilter.Video => SearchFilter<InputMessagesFilterVideo>(peer, filter, floor, progress, cancellationToken, MapVideo),
-                RefreshFilter.Photos => SearchFilter<InputMessagesFilterPhotos>(peer, filter, floor, progress, cancellationToken, MapPhoto),
+                RefreshFilter.Documents => SearchFilter<InputMessagesFilterDocument>(peer, filter, floor, progress, cancellationToken, Topic(MapDocument)),
+                RefreshFilter.Audio => SearchFilter<InputMessagesFilterMusic>(peer, filter, floor, progress, cancellationToken, Topic(MapAudio)),
+                RefreshFilter.Video => SearchFilter<InputMessagesFilterVideo>(peer, filter, floor, progress, cancellationToken, Topic(MapVideo)),
+                RefreshFilter.Photos => SearchFilter<InputMessagesFilterPhotos>(peer, filter, floor, progress, cancellationToken, Topic(MapPhoto)),
                 _ => throw new ArgumentOutOfRangeException(nameof(filter))
             };
         }

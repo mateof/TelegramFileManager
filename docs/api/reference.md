@@ -54,6 +54,7 @@ server serves at **`/swagger/api-v1/swagger.json`** (browsable at
 | GET | `/api/v1/channels/{id}/messages/window` | ✓ | History before, after or around a message (`before`, `after`, `around`, `limit`). |
 | GET | `/api/v1/channels/{id}/messages/search` | ✓ | Search the whole chat on Telegram (`q`, `kind`, `offsetId`, `limit`). |
 | GET | `/api/v1/channels/{id}/messages/counts` | ✓ | Messages of each kind. |
+| GET | `/api/v1/channels/{id}/topics` | ✓ | Topics of a group with topics; `topicId` on the message endpoints reads one. |
 | GET | `/api/v1/channels/{id}/image` | ✓ | Channel avatar (image bytes). |
 | GET | `/api/v1/channels/{id}/invitation` | ✓ | Invitation link. |
 | POST | `/api/v1/channels/join` | ✓ | Join via invite hash. |

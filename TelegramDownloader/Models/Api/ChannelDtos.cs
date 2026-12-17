@@ -26,6 +26,15 @@ namespace TelegramDownloader.Models.Api
         /// <summary>True when the app already has an indexed file database for this channel.</summary>
         public bool HasDatabase { get; set; }
 
+        /// <summary>
+        /// A group with topics: its messages are read topic by topic
+        /// (<c>GET {id}/topics</c>, then <c>topicId</c> on the message endpoints).
+        /// </summary>
+        public bool IsForum { get; set; }
+
+        /// <summary>A supergroup with topics.</summary>
+        public static bool IsForumChat(ChatBase? chat) => chat is Channel c && c.flags.HasFlag(Channel.Flags.forum);
+
         public static ApiChannelDto FromChatViewBase(ChatViewBase chat, bool isFavorite = false, bool isOwner = false, bool isHidden = false)
         {
             var id = chat.chat.ID;
@@ -51,7 +60,8 @@ namespace TelegramDownloader.Models.Api
                 IsOwner = isOwner,
                 IsFavorite = isFavorite,
                 IsHidden = isHidden,
-                ImageUrl = $"/api/channel/image/{id}"
+                ImageUrl = $"/api/channel/image/{id}",
+                IsForum = IsForumChat(chat.chat)
             };
         }
     }
@@ -312,6 +322,35 @@ namespace TelegramDownloader.Models.Api
 
             return dto;
         }
+    }
+
+    /// <summary>A topic of a group with topics.</summary>
+    public class ApiChatTopicDto
+    {
+        /// <summary>What <c>topicId</c> takes. The "General" topic is 1.</summary>
+        public int Id { get; set; }
+        public string Title { get; set; } = string.Empty;
+
+        /// <summary>Colour of its icon, <c>#rrggbb</c>.</summary>
+        public string Color { get; set; } = "#6fb9f0";
+
+        /// <summary>When its latest message was sent.</summary>
+        public DateTime LastMessageDate { get; set; }
+
+        public bool IsPinned { get; set; }
+
+        /// <summary>Closed: only the administrators of the group may write.</summary>
+        public bool IsClosed { get; set; }
+
+        public static ApiChatTopicDto From(ChatTopic topic) => new ApiChatTopicDto
+        {
+            Id = topic.Id,
+            Title = topic.Title,
+            Color = topic.IconColor > 0 ? $"#{topic.IconColor & 0xFFFFFF:x6}" : "#6fb9f0",
+            LastMessageDate = topic.LastMessageDate,
+            IsPinned = topic.Pinned,
+            IsClosed = topic.Closed
+        };
     }
 
     /// <summary>A window of the history of a chat.</summary>

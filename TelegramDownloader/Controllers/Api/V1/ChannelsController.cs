@@ -616,6 +616,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <param name="after">Messages newer than this id.</param>
         /// <param name="around">This message with the ones before and after it.</param>
         /// <param name="limit">Messages to return (1-100).</param>
+        /// <param name="topicId">In a group with topics, only this topic.</param>
         [HttpGet("{id}/messages/window")]
         [ProducesResponseType(typeof(ApiResult<ApiChatWindowDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
@@ -624,12 +625,14 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] int? before = null,
             [FromQuery] int? after = null,
             [FromQuery] int? around = null,
-            [FromQuery] int limit = 50)
+            [FromQuery] int limit = 50,
+            [FromQuery] int? topicId = null)
         {
             if (new[] { before, after, around }.Count(v => v != null) > 1)
                 return BadRequestResult("Send only one of before, after and around");
+            if (topicId <= 0) return BadRequestResult("The topic id must be positive");
             var window = new ChatWindow(before, after, around, Math.Clamp(limit, 1, 100));
-            return await ReadMessages(id, async () => ApiChatWindowDto.From(window, await _telegram.getChatWindow(id, window)));
+            return await ReadMessages(id, async () => ApiChatWindowDto.From(window, await _telegram.getChatWindow(id, window, topicId)));
         }
 
         /// <summary>Searches the messages of a chat on Telegram, by text and/or kind.</summary>
@@ -642,6 +645,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <param name="kind"><c>media</c> (photos and videos), <c>photos</c>, <c>videos</c>, <c>documents</c>, <c>audio</c>, <c>voice</c>, <c>gifs</c> or <c>links</c>.</param>
         /// <param name="offsetId">Only messages older than this id.</param>
         /// <param name="limit">Messages to return (1-100).</param>
+        /// <param name="topicId">In a group with topics, only this topic.</param>
         [HttpGet("{id}/messages/search")]
         [ProducesResponseType(typeof(ApiResult<ApiChatSearchDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
@@ -651,8 +655,10 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] string? q = null,
             [FromQuery] string? kind = null,
             [FromQuery] int offsetId = 0,
-            [FromQuery] int limit = 50)
+            [FromQuery] int limit = 50,
+            [FromQuery] int? topicId = null)
         {
+            if (topicId <= 0) return BadRequestResult("The topic id must be positive");
             ChatMessageKind? wanted = null;
             if (!string.IsNullOrWhiteSpace(kind))
             {
@@ -666,15 +672,34 @@ namespace TelegramDownloader.Controllers.Api.V1
 
             offsetId = Math.Max(0, offsetId);
             return await ReadMessages(id, async () =>
-                ApiChatSearchDto.From(await _telegram.searchChatMessages(id, text, wanted, offsetId, Math.Clamp(limit, 1, 100)), offsetId));
+                ApiChatSearchDto.From(await _telegram.searchChatMessages(id, text, wanted, offsetId, Math.Clamp(limit, 1, 100), topicId), offsetId));
         }
 
         /// <summary>How many messages of each kind a chat has (<c>photos</c>, <c>audio</c>...).</summary>
+        /// <param name="id">Chat id.</param>
+        /// <param name="topicId">In a group with topics, only this topic.</param>
         [HttpGet("{id}/messages/counts")]
         [ProducesResponseType(typeof(ApiResult<Dictionary<string, int>>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
-        public Task<IActionResult> MessageCounts(long id) => ReadMessages(id, async () =>
-            (await _telegram.countChatMessages(id)).ToDictionary(c => c.Key.ToKey(), c => c.Value));
+        public async Task<IActionResult> MessageCounts(long id, [FromQuery] int? topicId = null)
+        {
+            if (topicId <= 0) return BadRequestResult("The topic id must be positive");
+            return await ReadMessages(id, async () =>
+                (await _telegram.countChatMessages(id, topicId)).ToDictionary(c => c.Key.ToKey(), c => c.Value));
+        }
+
+        /// <summary>The topics of a group with topics (<c>isForum</c>), pinned first, then by latest message.</summary>
+        /// <remarks>
+        /// Empty for any other chat. Pass a topic's <c>id</c> as <c>topicId</c>
+        /// to the message endpoints to read only that topic. Topics hidden in
+        /// Telegram (the "General" one can be) are left out.
+        /// </remarks>
+        /// <param name="id">Chat id.</param>
+        [HttpGet("{id}/topics")]
+        [ProducesResponseType(typeof(ApiResult<List<ApiChatTopicDto>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status404NotFound)]
+        public Task<IActionResult> Topics(long id) => ReadMessages(id, async () =>
+            (await _telegram.getChatTopics(id)).Where(t => !t.Hidden).Select(ApiChatTopicDto.From).ToList());
 
         private async Task<IActionResult> ReadMessages<T>(long id, Func<Task<T>> read)
         {

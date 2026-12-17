@@ -521,6 +521,10 @@ const settings: Record<string, string> = {
   'Remove PIN': 'Quitar PIN',
   'Without a PIN, anyone using a profile can switch to the administrator and see everything.': 'Sen PIN, calquera que use un perfil pode cambiar ao administrador e velo todo.',
   '{min} to {max} digits.': 'De {min} a {max} números.',
+  'All the topics': 'Todos os temas',
+  'In a group with topics the library can scan only some of them. Refresh the group once so its files know their topic.': 'Nun grupo con temas, a biblioteca pode revisar só algúns. Actualiza o grupo unha vez para que os seus arquivos saiban o seu tema.',
+  'Only some topics': 'Só algúns temas',
+  'Topics of the groups': 'Temas dos grupos',
 };
 
 export default settings;

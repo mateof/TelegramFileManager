@@ -320,6 +320,11 @@ namespace TelegramDownloader.Models
         public List<long> LibraryIncludedChannels { get; set; } = new List<long>();
         /// <summary>Channels the library never scans, even when included.</summary>
         public List<long> LibraryExcludedChannels { get; set; } = new List<long>();
+        /// <summary>
+        /// Groups with topics of which the library only scans some topics. A
+        /// group that is not listed, or listed without topics, is scanned whole.
+        /// </summary>
+        public List<LibraryChannelTopics> LibraryChannelTopics { get; set; } = new List<LibraryChannelTopics>();
         /// <summary>Fraction of the duration after which a file counts as watched (0.5-1).</summary>
         public double LibraryWatchedThreshold { get; set; } = 0.92;
         /// <summary>Metadata providers, their keys and the order they are asked in.</summary>
@@ -347,6 +352,14 @@ namespace TelegramDownloader.Models
 
     /// <summary>A folder of a channel index and the kind of content the library should expect there.</summary>
     [BsonIgnoreExtraElements]
+    /// <summary>The topics of a group with topics the library scans.</summary>
+    public class LibraryChannelTopics
+    {
+        public long ChannelId { get; set; }
+        /// <summary>Topic ids (1: "General"). Empty: every topic.</summary>
+        public List<int> Topics { get; set; } = new List<int>();
+    }
+
     public class LibraryFolderRule
     {
         public long ChannelId { get; set; }

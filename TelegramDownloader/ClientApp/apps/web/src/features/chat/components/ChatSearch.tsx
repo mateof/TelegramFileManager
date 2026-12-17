@@ -13,18 +13,20 @@ export interface ChatSearchProps {
   onHit: (messageId: number) => void;
   onQueryChange: (query: string) => void;
   onClose: () => void;
+  /** In a group with topics, only this topic. */
+  topicId?: number;
 }
 
 /** Search in the whole chat: the arrows (and Enter) go from result to result, the newest first. */
-export function ChatSearch({ channelId, onHit, onQueryChange, onClose }: ChatSearchProps) {
+export function ChatSearch({ channelId, onHit, onQueryChange, onClose, topicId }: ChatSearchProps) {
   const text = useSearchText('', CHAT_SEARCH_DELAY_MS);
   const q = text.query;
   const [position, setPosition] = useState({ q: '', index: 0 });
   const index = position.q === q ? position.index : 0;
 
   const results = useInfiniteQuery({
-    queryKey: ['chat', 'search', channelId, q],
-    queryFn: ({ pageParam, signal }) => api.channels.searchMessages(channelId, { q, offsetId: pageParam, limit: PAGE_SIZE }, signal),
+    queryKey: ['chat', 'search', channelId, topicId ?? 'all', q],
+    queryFn: ({ pageParam, signal }) => api.channels.searchMessages(channelId, { q, offsetId: pageParam, limit: PAGE_SIZE, topicId }, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextOffsetId ?? undefined,
     enabled: q.length > 0,

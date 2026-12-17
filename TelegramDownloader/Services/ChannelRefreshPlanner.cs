@@ -136,7 +136,21 @@ namespace TelegramDownloader.Services
             model.Type = tcd.extension;
             model.isSplit = false;
             model.isEncrypted = false;
+            model.TopicId = tcd.topicId;
             return model;
+        }
+
+        /// <summary>
+        /// The topic of a message of a group with topics: the topic it was
+        /// sent to, or 1 ("General", whose messages carry no topic). Null in
+        /// any other chat.
+        /// </summary>
+        public static int? TopicOf(TL.Message msg, bool forum)
+        {
+            if (!forum) return null;
+            if (msg.reply_to is TL.MessageReplyHeader header && header.flags.HasFlag(TL.MessageReplyHeader.Flags.forum_topic))
+                return header.reply_to_top_id != 0 ? header.reply_to_top_id : header.reply_to_msg_id;
+            return 1;
         }
     }
 }

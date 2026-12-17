@@ -56,6 +56,13 @@ namespace TelegramDownloader.Models
         public bool isEncrypted { get; set; } = false;
         public string MD5Hash { get; set; }
         public string XXHash { get; set; }
+        /// <summary>
+        /// In a group with topics, the topic of the message (1: "General"), as
+        /// the refresh found it. Null in any other chat, and for files indexed
+        /// before topics were known or uploaded by the app.
+        /// </summary>
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnoreIfNull]
+        public int? TopicId { get; set; }
 
         public BsonFileManagerModel()
         {

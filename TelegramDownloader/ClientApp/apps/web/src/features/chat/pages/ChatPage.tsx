@@ -1,7 +1,7 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Avatar, Button, cn, EmptyState, IconButton, SegmentedControl, Skeleton } from '@tfm/ui';
-import { CheckSquare, LayoutGrid, MessagesSquare, RefreshCw, Search, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, CheckSquare, LayoutGrid, MessagesSquare, RefreshCw, Search, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
@@ -11,22 +11,53 @@ import { ChatSearch } from '../components/ChatSearch';
 import { MediaBrowser } from '../components/MediaBrowser';
 import { MessageList } from '../components/MessageList';
 import { SelectionBar } from '../components/SelectionBar';
+import { TopicList } from '../components/TopicList';
 import { useSelection } from '../useSelection';
 
 type View = 'messages' | 'media';
 
-/** `/chat/:id`: `?message=` opens at a message, `?view=media&kind=` the media by kind. */
+/**
+ * `/chat/:id`: `?message=` opens at a message, `?view=media&kind=` the media by kind.
+ * A group with topics first lists them; `?topic=` is one of them, or `all`.
+ */
 export default function ChatPage() {
   const { id = '' } = useParams();
-  return <Chat key={id} id={id} />;
+  const [params] = useSearchParams();
+  const topic = params.get('topic');
+  return <Chat key={`${id}/${topic ?? ''}`} id={id} topic={topic} />;
 }
 
-function Chat({ id }: { id: string }) {
+/** The topic of `?topic=`: a topic id, every message (`all`), or none chosen. */
+function topicOf(value: string | null): number | 'all' | null {
+  if (value === 'all') return 'all';
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function Chat({ id, topic: topicParam }: { id: string; topic: string | null }) {
   const channels = useChannels();
   const channel = channels.data?.find((c) => String(c.id) === id);
   const name = channel?.name ?? id;
   const qc = useQueryClient();
-  const [params, setParams] = useSearchParams();
+  const [params, setRawParams] = useSearchParams();
+  const forum = channel?.isForum === true;
+  const topic = topicOf(topicParam);
+  const topicId = typeof topic === 'number' ? topic : undefined;
+  const topics = useQuery({
+    queryKey: ['chat', 'topics', id],
+    queryFn: ({ signal }) => api.channels.topics(id, signal),
+    enabled: forum,
+    staleTime: 60_000
+  });
+  const topicTitle = topicId === undefined ? (topic === 'all' ? t('All the messages of the group') : null) : topics.data?.find((x) => x.id === topicId)?.title ?? null;
+  const choosingTopic = forum && topic === null;
+  // The topic stays in the address while moving inside it
+  const setParams = useCallback(
+    (next: Record<string, string>, options?: { replace?: boolean }) =>
+      setRawParams(topicParam && topic !== null ? { ...next, topic: topicParam } : next, options),
+    [setRawParams, topicParam, topic]
+  );
+  const topicHref = (to: number | 'all') => `?topic=${to}`;
   const view: View = params.get('view') === 'media' ? 'media' : 'messages';
   const wanted = Number(params.get('message')) || null;
   const [searching, setSearching] = useState(false);
@@ -35,18 +66,19 @@ function Chat({ id }: { id: string }) {
   const selection = useSelection();
 
   useEffect(() => {
-    document.title = `${name} · TFM`;
-  }, [name]);
+    document.title = topicTitle ? `${topicTitle} · ${name} · TFM` : `${name} · TFM`;
+  }, [name, topicTitle]);
 
   // Where the loaded part of the history starts from: a message, or the end
   const [anchor, setAnchor] = useState<number | null>(wanted);
   const history = useInfiniteQuery({
-    queryKey: ['chat', 'history', id, anchor ?? 'latest'],
-    queryFn: ({ pageParam, signal }) => api.channels.messagesWindow(id, { ...pageParam, limit: PAGE_SIZE }, signal),
+    queryKey: ['chat', 'history', id, topicId ?? 'all', anchor ?? 'latest'],
+    queryFn: ({ pageParam, signal }) => api.channels.messagesWindow(id, { ...pageParam, limit: PAGE_SIZE, topicId }, signal),
     initialPageParam: (anchor === null ? {} : { around: anchor }) as WindowParam,
     getNextPageParam: olderParam,
     getPreviousPageParam: newerParam,
-    enabled: !!id && view === 'messages',
+    // Until the channel is known it may be a group with topics, which first lists them
+    enabled: !!id && view === 'messages' && !choosingTopic && (topic !== null || !channels.isPending),
     staleTime: Infinity,
     // Every page would be asked again: it starts over instead, with one
     gcTime: 0
@@ -76,6 +108,10 @@ function Chat({ id }: { id: string }) {
     setParams({}, { replace: true });
   };
   const reload = () => {
+    if (choosingTopic) {
+      void topics.refetch();
+      return;
+    }
     if (view === 'messages') {
       toLatest();
       void qc.resetQueries({ queryKey: ['chat', 'history', id] });
@@ -92,9 +128,16 @@ function Chat({ id }: { id: string }) {
       <header className="glass z-10 flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 sm:px-6">
         <Avatar src={api.channels.imageUrl(id)} name={name} size="md" square />
         <div className="min-w-40 flex-1">
-          <h1 className="truncate text-lg font-semibold tracking-tight text-fg">{name}</h1>
+          <h1 className="truncate text-lg font-semibold tracking-tight text-fg">{topicTitle ?? name}</h1>
           <p className="truncate text-xs text-fg-subtle">
-            {channel ? (
+            {forum && !choosingTopic ? (
+              <Link to="?" className="inline-flex items-center gap-1 hover:text-fg-muted hover:underline">
+                <ArrowLeft className="size-3" aria-hidden />
+                {t('Topics of {name}', { name })}
+              </Link>
+            ) : choosingTopic ? (
+              t('Choose a topic')
+            ) : channel ? (
               <Link to={`/channels/${encodeURIComponent(id)}`} className="hover:text-fg-muted hover:underline">
                 {t('Open the file manager')}
               </Link>
@@ -103,6 +146,7 @@ function Chat({ id }: { id: string }) {
             )}
           </p>
         </div>
+        {!choosingTopic && (
         <SegmentedControl<View>
           size="sm"
           aria-label={t('View')}
@@ -113,8 +157,9 @@ function Chat({ id }: { id: string }) {
             { value: 'media', label: t('Media'), icon: <LayoutGrid /> }
           ]}
         />
+        )}
         <div className="flex items-center gap-1">
-          {view === 'messages' && (
+          {view === 'messages' && !choosingTopic && (
             <>
               <IconButton
                 label={t('Search in this chat')}
@@ -138,14 +183,17 @@ function Chat({ id }: { id: string }) {
               </IconButton>
             </>
           )}
-          <IconButton label={t('Reload')} onClick={reload} disabled={history.isFetching}>
-            <RefreshCw className={cn(history.isFetching && 'animate-spin')} />
+          <IconButton label={t('Reload')} onClick={reload} disabled={history.isFetching || topics.isFetching}>
+            <RefreshCw className={cn((history.isFetching || topics.isFetching) && 'animate-spin')} />
           </IconButton>
         </div>
       </header>
 
-      {view === 'media' ? (
+      {choosingTopic ? (
+        <TopicList topics={topics} hrefOf={topicHref} />
+      ) : view === 'media' ? (
         <MediaBrowser
+          topicId={topicId}
           channelId={id}
           channelName={name}
           section={params.get('kind')}
@@ -157,6 +205,7 @@ function Chat({ id }: { id: string }) {
           {searching && (
             <ChatSearch
               channelId={id}
+              topicId={topicId}
               onHit={(messageId) => goTo(messageId, false)}
               onQueryChange={setQuery}
               onClose={() => {

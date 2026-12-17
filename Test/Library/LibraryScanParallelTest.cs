@@ -300,7 +300,7 @@ namespace Test.Library
                 Assert.That(regex.IsMatch(type), Is.False, type);
 
             var fields = LibraryDbService.ScanFields.Render(args);
-            Assert.That(fields.Names, Is.EquivalentTo(new[] { "_id", "Name", "IsFile", "Type", "FilterPath", "Size", "DateCreated", "MessageId", "isSplit" }));
+            Assert.That(fields.Names, Is.EquivalentTo(new[] { "_id", "Name", "IsFile", "Type", "FilterPath", "Size", "DateCreated", "MessageId", "isSplit", "TopicId" }));
         }
 
         #endregion

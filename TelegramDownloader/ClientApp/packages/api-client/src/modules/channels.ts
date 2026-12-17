@@ -7,6 +7,7 @@ import type {
   ApiChannelsWithFoldersDto,
   ApiChatMessageDto,
   ApiChatSearchDto,
+  ApiChatTopicDto,
   ApiChatWindowDto,
   ChannelDeleteRequest,
   ChannelId,
@@ -77,7 +78,10 @@ export function createChannelsApi(http: HttpClient) {
     searchMessages: (id: ChannelId, query: ChatSearchQuery, signal?: AbortSignal) =>
       http.get<ApiChatSearchDto>(`${BASE}/${enc(id)}/messages/search`, { query: { ...query }, signal }),
     /** GET /api/v1/channels/{id}/messages/counts: messages of each kind. */
-    messageCounts: (id: ChannelId, signal?: AbortSignal) => http.get<Partial<Record<ChatMessageKind, number>>>(`${BASE}/${enc(id)}/messages/counts`, { signal }),
+    messageCounts: (id: ChannelId, query: { topicId?: number } = {}, signal?: AbortSignal) =>
+      http.get<Partial<Record<ChatMessageKind, number>>>(`${BASE}/${enc(id)}/messages/counts`, { query: { ...query }, signal }),
+    /** GET /api/v1/channels/{id}/topics: the topics of a group with topics (`isForum`), pinned first, then by latest message. */
+    topics: (id: ChannelId, signal?: AbortSignal) => http.get<ApiChatTopicDto[]>(`${BASE}/${enc(id)}/topics`, { signal }),
     /**
      * URL of GET /api/v1/channels/{id}/messages/{messageId}/content: the file of
      * a message, straight from Telegram (no index entry needed), Range-capable.

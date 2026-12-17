@@ -47,7 +47,14 @@ const chat: Record<string, string> = {
   'Videos': 'Vídeos',
   'Nothing here': 'Nada por aquí',
   'This chat has nothing of this kind.': 'Este chat no tiene nada de este tipo.',
-  '{loaded} of {total} loaded': '{loaded} de {total} cargados'
+  '{loaded} of {total} loaded': '{loaded} de {total} cargados',
+  'All the messages of the group': 'Todos los mensajes del grupo',
+  'Choose a topic': 'Elige un tema',
+  'Closed': 'Cerrado',
+  'Could not read the topics': 'No se pudieron leer los temas',
+  'Pinned': 'Fijado',
+  'Topics': 'Temas',
+  'Topics of {name}': 'Temas de {name}',
 };
 
 export default chat;

@@ -28,6 +28,9 @@ namespace TelegramDownloader.Services
     {
         public const string MarksCollection = "refresh_marks";
 
+        /// <summary>Document of <see cref="MarksCollection"/> saying the topics of the indexed files are known.</summary>
+        public const string TopicsMark = "topics";
+
         private readonly string _channelId;
         private readonly ITelegramService _ts;
         private readonly IDbService _db;
@@ -77,6 +80,19 @@ namespace TelegramDownloader.Services
             if (writes.Count > 0)
                 await Marks().BulkWriteAsync(writes);
         }
+
+        public async Task<bool> NeedsTopicsAsync()
+        {
+            if (!_ts.isForum(Convert.ToInt64(_channelId))) return false;
+            return await Marks().Find(d => d.Id == TopicsMark).AnyAsync() == false;
+        }
+
+        public Task SetTopicsAsync(IReadOnlyDictionary<int, int> topicsByMessage) => _db.setFileTopics(_channelId, topicsByMessage);
+
+        public Task MarkTopicsKnownAsync() => Marks().ReplaceOneAsync(
+            d => d.Id == TopicsMark,
+            new RefreshMarkDocument { Id = TopicsMark, LastMessageId = 1, UpdatedAt = DateTime.UtcNow },
+            new ReplaceOptions { IsUpsert = true });
 
         private IMongoCollection<RefreshMarkDocument> Marks() =>
             _db.getDatabase(_channelId).GetCollection<RefreshMarkDocument>(MarksCollection);

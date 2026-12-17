@@ -15,6 +15,13 @@ export type StrmStreamingMode = (typeof StrmStreamingMode)[keyof typeof StrmStre
 /** What a channel folder holds for the media library: `movie`, `series`, `audiobook` or `ignore`. */
 export type LibraryFolderRuleKind = 'movie' | 'series' | 'audiobook' | 'ignore';
 
+/** The topics of a group with topics the library scans (mirrors `Models.LibraryChannelTopics`). */
+export interface LibraryChannelTopics {
+  channelId: number;
+  /** Topic ids (1: "General"). A group not listed is scanned whole. */
+  topics: number[];
+}
+
 /** A folder of a channel index and the kind of content the library should expect there (mirrors `Models.LibraryFolderRule`). */
 export interface LibraryFolderRule {
   channelId: number;
@@ -121,6 +128,8 @@ export interface AppConfigDto {
   /** Channels to scan; empty means every indexed channel. */
   libraryIncludedChannels: number[];
   libraryExcludedChannels: number[];
+  /** Groups with topics of which only some topics are scanned. Missing on older servers. */
+  libraryChannelTopics?: LibraryChannelTopics[];
   libraryWatchedThreshold: number;
   /** Metadata providers with masked keys. Update them with `libraryProviders` in the PATCH body. */
   libraryProviders: ApiLibraryProviderDto[];
@@ -194,6 +203,8 @@ export interface UpdateConfigRequest {
   libraryAutoScan?: boolean | null;
   libraryIncludedChannels?: number[] | null;
   libraryExcludedChannels?: number[] | null;
+  /** Replaces the whole list of topic selections. */
+  libraryChannelTopics?: LibraryChannelTopics[] | null;
   libraryWatchedThreshold?: number | null;
   /** Per provider: `enabled`, `apiKey` (omit to keep, empty to clear) and `priority`. */
   libraryProviders?: LibraryProviderConfigDto[] | null;

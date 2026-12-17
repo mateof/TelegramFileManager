@@ -59,6 +59,32 @@ afterEach(() => {
 });
 
 describe('ChatPage', { timeout: 20_000 }, () => {
+  it('lists the topics of a group with topics and reads only the chosen one', async () => {
+    vi.spyOn(api.channels, 'list').mockResolvedValue({
+      items: [{ id: 1, name: 'Familia', type: 'group', isOwner: false, isFavorite: false, isHidden: false, imageUrl: '', hasDatabase: false, isForum: true }],
+      page: { hasNext: false }
+    } as never);
+    const date = new Date().toISOString();
+    vi.spyOn(api.channels, 'topics').mockResolvedValue([
+      { id: 7, title: 'Películas', color: '#ff93b2', lastMessageDate: date, isPinned: true, isClosed: false },
+      { id: 1, title: 'General', color: '#6fb9f0', lastMessageDate: date, isPinned: false, isClosed: false }
+    ]);
+    const router = show('/chat/1');
+
+    fireEvent.click(await screen.findByRole('link', { name: /Películas/ }));
+    expect(await screen.findByRole('heading', { name: 'Películas' })).toBeInTheDocument();
+    await screen.findByText('message 950');
+    expect(windows.mock.calls.every((c: unknown[]) => (c[1] as ChatWindowQuery).topicId === 7)).toBe(true);
+    expect(router.state.location.search).toBe('?topic=7');
+
+    // Moving inside the topic keeps it in the address
+    fireEvent.click(screen.getByRole('radio', { name: 'Media' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?view=media&topic=7'));
+
+    fireEvent.click(screen.getByRole('link', { name: /Topics of Familia/ }));
+    expect(await screen.findByRole('link', { name: /All the messages of the group/ })).toBeInTheDocument();
+  });
+
   it('opens at the message of the link', async () => {
     show('/chat/1?message=500');
     await screen.findByText('message 510');

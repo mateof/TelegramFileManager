@@ -52,6 +52,7 @@ export function sampleConfig(overrides: Partial<AppConfigDto> = {}): AppConfigDt
     libraryAutoScan: true,
     libraryIncludedChannels: [],
     libraryExcludedChannels: [],
+    libraryChannelTopics: [],
     libraryWatchedThreshold: 0.92,
     libraryProviders: [
       {

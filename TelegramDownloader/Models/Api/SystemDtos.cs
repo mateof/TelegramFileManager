@@ -190,6 +190,8 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Channels to scan; empty means every indexed channel.</summary>
         public List<long> LibraryIncludedChannels { get; set; } = new();
         public List<long> LibraryExcludedChannels { get; set; } = new();
+        /// <summary>Groups with topics of which only some topics are scanned (<c>channelId</c>, <c>topics</c>). Not listed: the whole group.</summary>
+        public List<LibraryChannelTopics> LibraryChannelTopics { get; set; } = new();
         public double LibraryWatchedThreshold { get; set; }
         /// <summary>Metadata providers with masked keys. Update them with <c>libraryProviders</c> in the PATCH body.</summary>
         public List<ApiLibraryProviderDto> LibraryProviders { get; set; } = new();
@@ -221,6 +223,7 @@ namespace TelegramDownloader.Models.Api
             LibraryAutoScan = c.LibraryAutoScan,
             LibraryIncludedChannels = c.LibraryIncludedChannels ?? new List<long>(),
             LibraryExcludedChannels = c.LibraryExcludedChannels ?? new List<long>(),
+            LibraryChannelTopics = c.LibraryChannelTopics ?? new List<LibraryChannelTopics>(),
             LibraryWatchedThreshold = c.LibraryWatchedThreshold,
             LibraryProviders = Services.Library.MetadataProviderRegistry.EffectiveConfigs(c)
                 .Select(p => ApiLibraryProviderDto.From(Services.Library.MetadataProviderRegistry.Describe(p.Id)!, p)).ToList(),
@@ -344,6 +347,8 @@ namespace TelegramDownloader.Models.Api
         public bool? LibraryAutoScan { get; set; }
         public List<long>? LibraryIncludedChannels { get; set; }
         public List<long>? LibraryExcludedChannels { get; set; }
+        /// <summary>Replaces the whole list of topic selections (<c>channelId</c>, <c>topics</c>).</summary>
+        public List<LibraryChannelTopics>? LibraryChannelTopics { get; set; }
         public double? LibraryWatchedThreshold { get; set; }
         /// <summary>Per provider: <c>enabled</c>, <c>apiKey</c> (omit to keep, empty to clear) and <c>priority</c>.</summary>
         public List<LibraryProviderConfigDto>? LibraryProviders { get; set; }

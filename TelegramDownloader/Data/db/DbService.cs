@@ -695,6 +695,19 @@ namespace TelegramDownloader.Data.db
                 .FirstOrDefaultAsync();
         }
 
+        public async Task setFileTopics(string dbName, IReadOnlyDictionary<int, int> topicsByMessage, string collectionName = "directory")
+        {
+            var collection = getDatabase(dbName).GetCollection<BsonFileManagerModel>(collectionName ?? "directory");
+            var f = Builders<BsonFileManagerModel>.Filter;
+            foreach (var batch in topicsByMessage.Chunk(1000))
+            {
+                var writes = batch.Select(kv => (WriteModel<BsonFileManagerModel>)new UpdateManyModel<BsonFileManagerModel>(
+                    f.Eq(x => x.IsFile, true) & f.Eq(x => x.MessageId, kv.Key) & f.Ne(x => x.TopicId, kv.Value),
+                    Builders<BsonFileManagerModel>.Update.Set(x => x.TopicId, kv.Value))).ToList();
+                await collection.BulkWriteAsync(writes, new BulkWriteOptions { IsOrdered = false });
+            }
+        }
+
         public async Task<List<int>> getAllIdsFromChannel(string dbName, string collectionName = "directory")
         {
             if (collectionName == null)
