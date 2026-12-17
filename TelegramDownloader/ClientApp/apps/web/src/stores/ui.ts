@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type ChannelTab = 'mine' | 'favourites' | 'shared' | 'all' | 'folders';
+export type ChannelTab = 'mine' | 'favourites' | 'shared' | 'groups' | 'all' | 'folders';
 
 interface UiState {
   /** Desktop sidebar collapsed to an icon rail. */

@@ -11,7 +11,10 @@ vi.mock('@/lib/api', () => ({
   api: {
     channels: {
       list: vi.fn(async () => ({
-        items: [{ id: 1, name: 'Music', isOwner: true, isFavorite: false, hasDatabase: true, type: 'channel' }],
+        items: [
+          { id: 1, name: 'Music', isOwner: true, isFavorite: false, hasDatabase: true, type: 'channel' },
+          { id: 2, name: 'Family', isOwner: false, isFavorite: false, hasDatabase: false, type: 'group', isForum: true }
+        ],
         page: { hasNext: false }
       }))
     }
@@ -141,6 +144,15 @@ describe('<Sidebar> navigation divider', () => {
     useUi.setState({ sidebarNavHeight: 200 });
     fireEvent.keyDown(divider, { key: 'End' });
     expect(useUi.getState().sidebarNavHeight).toBeNull();
+  });
+});
+
+describe('<Sidebar> channel tabs', () => {
+  it('has a Groups tab', async () => {
+    useUi.setState({ channelTab: 'all', favouritesOnly: false });
+    renderSidebar(false);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Groups' }));
+    expect(useUi.getState().channelTab).toBe('groups');
   });
 });
 

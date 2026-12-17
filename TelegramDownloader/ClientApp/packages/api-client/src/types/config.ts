@@ -27,6 +27,12 @@ export interface LibraryFolderRule {
   channelId: number;
   /** Folder path as stored in the index (`/Series/`); `/` is the whole channel. */
   path: string;
+  /**
+   * In a group with topics, the topic the rule is for (1: "General"): it
+   * decides every file of the topic and wins over the folder rules. Its
+   * `path` is `/`.
+   */
+  topicId?: number | null;
   /** `movie`, `series` or `ignore`. */
   kind: LibraryFolderRuleKind | (string & {});
   /**

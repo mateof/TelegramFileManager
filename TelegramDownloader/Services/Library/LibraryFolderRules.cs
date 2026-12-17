@@ -60,20 +60,28 @@ namespace TelegramDownloader.Services.Library
             return result;
         }
 
-        /// <summary>The kind the explicit rule of a folder sets, or null.</summary>
-        public static string? Resolve(GeneralConfig config, long channelId, string? folderPath) =>
-            ResolveRule(config, channelId, folderPath)?.Kind;
+        /// <summary>The kind the explicit rule of a folder (or topic) sets, or null.</summary>
+        public static string? Resolve(GeneralConfig config, long channelId, string? folderPath, int? topicId = null) =>
+            ResolveRule(config, channelId, folderPath, topicId)?.Kind;
 
-        /// <summary>The explicit rule for a folder, or null.</summary>
-        public static LibraryFolderRule? ResolveRule(GeneralConfig config, long channelId, string? folderPath)
+        /// <summary>
+        /// The explicit rule for a file: the rule of its topic (in a group with
+        /// topics), else the rule of its folder, or null.
+        /// </summary>
+        public static LibraryFolderRule? ResolveRule(GeneralConfig config, long channelId, string? folderPath, int? topicId = null)
         {
             var rules = config.LibraryFolderRules;
             if (rules == null || rules.Count == 0) return null;
+            if (topicId is int topic)
+            {
+                var ofTopic = rules.FirstOrDefault(r => r.ChannelId == channelId && r.TopicId == topic && LibraryRuleKind.IsValid(r.Kind));
+                if (ofTopic != null) return ofTopic;
+            }
             var folder = Normalize(folderPath);
             LibraryFolderRule? best = null;
             foreach (var rule in rules)
             {
-                if (rule.ChannelId != channelId || !LibraryRuleKind.IsValid(rule.Kind)) continue;
+                if (rule.ChannelId != channelId || rule.TopicId != null || !LibraryRuleKind.IsValid(rule.Kind)) continue;
                 var rulePath = Normalize(rule.Path);
                 if (!folder.StartsWith(rulePath, StringComparison.OrdinalIgnoreCase)) continue;
                 if (best == null || rulePath.Length > Normalize(best.Path).Length)
@@ -100,21 +108,25 @@ namespace TelegramDownloader.Services.Library
         public static string? Effective(GeneralConfig config, long channelId, string? folderPath) =>
             Resolve(config, channelId, folderPath) ?? HintFromPath(folderPath);
 
-        /// <summary>The rules with the one of that exact folder replaced, or removed when there is no new one.</summary>
-        public static List<LibraryFolderRule> With(IEnumerable<LibraryFolderRule>? rules, long channelId, string path, LibraryFolderRule? rule)
+        /// <summary>The rules with the one of that exact folder (or topic) replaced, or removed when there is no new one.</summary>
+        public static List<LibraryFolderRule> With(IEnumerable<LibraryFolderRule>? rules, long channelId, string path, LibraryFolderRule? rule, int? topicId = null)
         {
             var normalized = Normalize(path);
             var result = (rules ?? Enumerable.Empty<LibraryFolderRule>())
-                .Where(r => r.ChannelId != channelId || !Normalize(r.Path).Equals(normalized, StringComparison.OrdinalIgnoreCase)).ToList();
+                .Where(r => !Same(r, channelId, normalized, topicId)).ToList();
             if (rule != null) result.Add(rule);
             return result;
         }
 
-        /// <summary>The rule set for exactly that folder.</summary>
-        public static LibraryFolderRule? Find(IEnumerable<LibraryFolderRule>? rules, long channelId, string path)
+        /// <summary>The rule set for exactly that folder (or, with <paramref name="topicId"/>, that topic).</summary>
+        public static LibraryFolderRule? Find(IEnumerable<LibraryFolderRule>? rules, long channelId, string path, int? topicId = null)
         {
             var normalized = Normalize(path);
-            return rules?.FirstOrDefault(r => r.ChannelId == channelId && Normalize(r.Path).Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            return rules?.FirstOrDefault(r => Same(r, channelId, normalized, topicId));
         }
+
+        private static bool Same(LibraryFolderRule r, long channelId, string normalizedPath, int? topicId) =>
+            r.ChannelId == channelId && r.TopicId == topicId
+            && (topicId != null || Normalize(r.Path).Equals(normalizedPath, StringComparison.OrdinalIgnoreCase));
     }
 }

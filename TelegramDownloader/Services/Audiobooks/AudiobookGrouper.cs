@@ -38,7 +38,7 @@ namespace TelegramDownloader.Services.Audiobooks
             {
                 if (!doc.IsFile || string.IsNullOrEmpty(doc.Name) || !AudiobookNames.IsAudio(doc.Type ?? Path.GetExtension(doc.Name))) continue;
                 var folder = LibraryFolderRules.Normalize(doc.FilterPath);
-                var root = RootOf(config, channelId, folder, doc.Type ?? Path.GetExtension(doc.Name));
+                var root = RootOf(config, channelId, folder, doc.Type ?? Path.GetExtension(doc.Name), doc.TopicId);
                 if (root == null) continue;
 
                 string key, bookFolder, name;
@@ -88,11 +88,12 @@ namespace TelegramDownloader.Services.Audiobooks
         /// The audiobook root a file is under: the folder of its <c>audiobook</c> rule, else the
         /// deepest audiobook-named folder; for <c>.m4b</c> files, their own folder. Null: not an audiobook.
         /// </summary>
-        public static string? RootOf(GeneralConfig config, long channelId, string folder, string? extension)
+        public static string? RootOf(GeneralConfig config, long channelId, string folder, string? extension, int? topicId = null)
         {
-            var rule = LibraryFolderRules.ResolveRule(config, channelId, folder);
+            var rule = LibraryFolderRules.ResolveRule(config, channelId, folder, topicId);
             if (rule?.Kind == LibraryRuleKind.Ignore) return null;
-            if (rule?.Kind == LibraryRuleKind.Audiobook) return LibraryFolderRules.Normalize(rule.Path);
+            // A topic of audiobooks: its files are books on their own (or the parts of one), wherever they are
+            if (rule?.Kind == LibraryRuleKind.Audiobook) return rule.TopicId != null ? folder : LibraryFolderRules.Normalize(rule.Path);
             var named = AudiobookNames.BookRootFromPath(folder);
             if (named != null) return named;
             return AudiobookNames.IsBookOnly(extension) ? folder : null;

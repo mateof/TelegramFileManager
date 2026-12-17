@@ -12,7 +12,7 @@ import { ChannelMultiPicker, ChannelSinglePicker } from '../components/ChannelPi
 import { channelName, useChannelOptions, type ChannelOption } from '../components/channelOptions';
 import { FolderPicker } from '../components/FolderPicker';
 import { NumberInput, SettingRow, SettingsGroup, SwitchRow } from '../components/SettingRow';
-import { normalizeFolderPath, type ProviderDraft } from '../model/configForm';
+import { normalizeFolderPath, ruleIdentity, type ProviderDraft } from '../model/configForm';
 import { settingsKeys } from '../model/useSettingsForm';
 import { LibraryTopics } from './LibraryTopics';
 import { NameCleanup } from './NameCleanup';
@@ -134,25 +134,55 @@ function useLibraryScan(form: FormSectionProps['form']) {
 
 type LibraryScan = ReturnType<typeof useLibraryScan>;
 
-const ruleKey = (r: Pick<LibraryFolderRule, 'channelId' | 'path'>) => `${r.channelId}|${normalizeFolderPath(r.path)}`;
+const ruleKey = ruleIdentity;
 
-function FolderRules({ form, values: v, options, scan }: FormSectionProps & { options: ChannelOption[]; scan: LibraryScan }) {
+/** `byFolder`, or the id of a topic, in the topic select of a new rule. */
+const BY_FOLDER = 'folder';
+
+/** The topics of a group with topics, shared with the chat and the topic selection. */
+function useTopics(channelId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['chat', 'topics', String(channelId)],
+    queryFn: ({ signal }) => api.channels.topics(channelId!, signal),
+    enabled: enabled && channelId !== null,
+    staleTime: 60_000
+  });
+}
+
+/** Where a rule applies: its folder, or "Topic: name" for a topic of a group. */
+function RulePlace({ rule }: { rule: LibraryFolderRule }) {
+  const topics = useTopics(rule.channelId, !!rule.topicId);
+  if (!rule.topicId) return <span className="break-words">{rule.path}</span>;
+  const name = topics.data?.find((x) => x.id === rule.topicId)?.title ?? `#${rule.topicId}`;
+  return <span className="break-words font-sans text-sm">{t('Topic: {name}', { name })}</span>;
+}
+
+function FolderRules({ form, values: v, options, scan, forums }: FormSectionProps & { options: ChannelOption[]; scan: LibraryScan; forums: ReadonlySet<number> }) {
   const [channelId, setChannelId] = useState<number | null>(null);
   const [path, setPath] = useState('/');
+  const [topic, setTopic] = useState<string>(BY_FOLDER);
+  const forum = channelId !== null && forums.has(channelId);
+  const topics = useTopics(channelId, forum);
+  const topicId = forum && topic !== BY_FOLDER ? Number(topic) : null;
+  const topicName = topicId ? topics.data?.find((x) => x.id === topicId)?.title : undefined;
+  const topicSelectId = useId();
   const [kind, setKind] = useState<LibraryFolderRuleKind>('series');
   const [title, setTitle] = useState<ApiProviderCandidateDto | null>(null);
   const [picking, setPicking] = useState(false);
   const rules = v.libraryFolderRules;
   const kindId = useId();
-  const sorted = [...rules].sort((a, b) => channelName(options, a.channelId).localeCompare(channelName(options, b.channelId)) || a.path.localeCompare(b.path));
+  const sorted = [...rules].sort(
+    (a, b) => channelName(options, a.channelId).localeCompare(channelName(options, b.channelId)) || (a.topicId ?? 0) - (b.topicId ?? 0) || a.path.localeCompare(b.path)
+  );
 
   const add = () => {
     if (channelId === null) return;
-    const rule: LibraryFolderRule = { channelId, path: normalizeFolderPath(path), kind, providerId: '' };
+    const rule: LibraryFolderRule = topicId ? { channelId, path: '/', topicId, kind, providerId: '' } : { channelId, path: normalizeFolderPath(path), kind, providerId: '' };
     if (kind === 'series' && title) Object.assign(rule, { provider: title.provider, providerId: title.providerId, title: title.title, year: title.year });
-    const others = rules.filter((r) => !(r.channelId === rule.channelId && normalizeFolderPath(r.path) === rule.path));
+    const others = rules.filter((r) => ruleKey(r) !== ruleKey(rule));
     form.setField('libraryFolderRules', [...others, rule]);
     setPath('/');
+    setTopic(BY_FOLDER);
     setTitle(null);
   };
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
@@ -192,7 +222,7 @@ function FolderRules({ form, values: v, options, scan }: FormSectionProps & { op
               </thead>
               <tbody className="divide-y divide-border">
                 {sorted.map((r) => (
-                  <tr key={`${r.channelId}|${r.path}`} className={cn(chosen.has(ruleKey(r)) && 'bg-primary-soft')}>
+                  <tr key={ruleKey(r)} className={cn(chosen.has(ruleKey(r)) && 'bg-primary-soft')}>
                     <td className="py-2 pl-3">
                       <Checkbox
                         checked={chosen.has(ruleKey(r))}
@@ -205,7 +235,7 @@ function FolderRules({ form, values: v, options, scan }: FormSectionProps & { op
                     </td>
                     <td className="px-3 py-2 font-mono text-xs text-fg">
                       <span className="block font-sans text-sm sm:hidden">{channelName(options, r.channelId)}</span>
-                      <span className="break-words">{r.path}</span>
+                      <RulePlace rule={r} />
                     </td>
                     <td className="px-3 py-2">
                       <Badge tone={r.kind === 'ignore' ? 'neutral' : r.kind === 'movie' ? 'info' : 'accent'}>{kindLabel(r.kind)}</Badge>
@@ -270,16 +300,33 @@ function FolderRules({ form, values: v, options, scan }: FormSectionProps & { op
               onChange={(id) => {
                 setChannelId(id);
                 setPath('/');
+                setTopic(BY_FOLDER);
               }}
               placeholder={t('Pick a channel')}
             />
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-xs font-medium text-fg-muted">{t('2. Folder')}</span>
+            <span className="text-xs font-medium text-fg-muted">{forum ? t('2. Topic or folder') : t('2. Folder')}</span>
             {channelId === null ? (
               <p className="py-2 text-xs text-fg-subtle">{t('Pick a channel first.')}</p>
             ) : (
-              <FolderPicker key={channelId} channelId={channelId} value={path} onChange={setPath} />
+              <>
+                {forum && (
+                  <Select<string>
+                    id={topicSelectId}
+                    aria-label={t('Topic')}
+                    value={topic}
+                    onValueChange={setTopic}
+                    options={[{ value: BY_FOLDER, label: t('By folder') }, ...(topics.data ?? []).map((x) => ({ value: String(x.id), label: x.title }))]}
+                    className="w-full"
+                  />
+                )}
+                {topicId ? (
+                  <p className="text-xs text-fg-subtle">{t('Every file of the topic, whatever its folder.')}</p>
+                ) : (
+                  <FolderPicker key={channelId} channelId={channelId} value={path} onChange={setPath} />
+                )}
+              </>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">
@@ -320,7 +367,7 @@ function FolderRules({ form, values: v, options, scan }: FormSectionProps & { op
           {picking && (
             <DialogContent size="lg" title={t('Series of the folder')} description={t('Every video of the folder will be an episode of the series you choose.')}>
               <CandidateSearch
-                initialTitle={title?.title ?? path.split('/').filter(Boolean).at(-1) ?? ''}
+                initialTitle={title?.title ?? topicName ?? path.split('/').filter(Boolean).at(-1) ?? ''}
                 kind="series"
                 onChoose={(c) => {
                   setTitle(c);
@@ -413,6 +460,7 @@ export function LibrarySection(props: FormSectionProps) {
   const { form, values: v } = props;
   const e = form.errors;
   const { options, data: channels } = useChannelOptions(true);
+  const forumIds = new Set((channels ?? []).filter((c) => c.isForum).map((c) => c.id));
   const forums = (channels ?? []).filter((c) => c.hasDatabase && c.isForum && !v.libraryExcludedChannels.includes(c.id) && (v.libraryIncludedChannels.length === 0 || v.libraryIncludedChannels.includes(c.id)));
   const scan = useLibraryScan(form);
   const [onlySelected, setOnlySelected] = useState(v.libraryIncludedChannels.length > 0);
@@ -463,7 +511,7 @@ export function LibrarySection(props: FormSectionProps) {
             <LibraryTopics groups={forums} value={v.libraryChannelTopics ?? []} onChange={(list) => form.setField('libraryChannelTopics', list)} />
           </div>
         </SettingRow>
-        <FolderRules {...props} options={options} scan={scan} />
+        <FolderRules {...props} options={options} scan={scan} forums={forumIds} />
       </SettingsGroup>
 
       <SettingsGroup title={t('Name cleanup')} icon={<WandSparkles />}>

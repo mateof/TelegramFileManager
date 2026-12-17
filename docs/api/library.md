@@ -93,6 +93,12 @@ PATCH /api/v1/config
   number lands in the review queue instead of becoming a movie.
 - `movie`: every file is a movie, even if the name has something like `1x02`.
 - `ignore`: the files stay out of the library, no provider call is made.
+- **A topic of a group with topics** takes a rule too: `{ "channelId": 5, "path": "/", "topicId": 7, "kind": "series" }`.
+  - It decides every file of that topic, whatever its folder, and wins over the folder rules. The files of a group sit at its root, so this is how one topic is "series" and another "movies".
+  - The file must know its topic: refresh the group once after updating.
+  - A topic rule is told apart from the folder rules (same `channelId` and `/`) by its `topicId`.
+  - `audiobook` on a topic makes each file a book, and "Parte 1"/"Parte 2" join.
+  - The audiobook scan also honours `libraryChannelTopics`.
 - Folders whose name is `Series`, `Serie`, `TV`, `Shows`, `Películas`,
   `Peliculas`, `Pelis`, `Cine`, `Movies` or `Films` are recognised **without a
   rule** (deepest folder name wins); an explicit rule overrides that.

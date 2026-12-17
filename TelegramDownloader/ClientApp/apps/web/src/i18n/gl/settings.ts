@@ -142,7 +142,6 @@ const settings: Record<string, string> = {
   'Use a language tag such as es-ES or en-US': 'Usa unha etiqueta de idioma como es-ES ou en-US',
   'Set a WebDAV user too': 'Indica tamén un usuario WebDAV',
   'Priorities must be whole numbers between 0 and 100': 'As prioridades deben ser números enteiros entre 0 e 100',
-  'Two rules point to the same folder': 'Dúas regras apuntan ao mesmo cartafol',
   'The key cannot contain spaces': 'A clave non pode conter espazos',
   'Could not save the settings': 'Non se puideron gardar os axustes',
   'Saved. The server adjusted some values to their valid range.': 'Gardado. O servidor axustou algúns valores ao seu intervalo válido.',
@@ -525,6 +524,12 @@ const settings: Record<string, string> = {
   'In a group with topics the library can scan only some of them. Refresh the group once so its files know their topic.': 'Nun grupo con temas, a biblioteca pode revisar só algúns. Actualiza o grupo unha vez para que os seus arquivos saiban o seu tema.',
   'Only some topics': 'Só algúns temas',
   'Topics of the groups': 'Temas dos grupos',
+  '2. Topic or folder': '2. Tema ou cartafol',
+  'By folder': 'Por cartafol',
+  'Every file of the topic, whatever its folder.': 'Todos os arquivos do tema, estean no cartafol que estean.',
+  'Topic': 'Tema',
+  'Topic: {name}': 'Tema: {name}',
+  'Two rules point to the same folder or topic': 'Dúas regras apuntan ao mesmo cartafol ou tema',
 };
 
 export default settings;

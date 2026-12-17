@@ -8,6 +8,7 @@ import { t } from '@/i18n';
 import { errorMessage } from '@/lib/api';
 import { useUi, type ChannelTab } from '@/stores/ui';
 import { useMe } from '@/auth/useMe';
+import { inChannelTab } from './channelFilter';
 import { useChannelFolders, useChannels, useToggleFavourite } from './useChannels';
 
 const ROW = 40;
@@ -18,6 +19,7 @@ function tabs(): { id: ChannelTab; label: string }[] {
     { id: 'mine', label: t('Mine') },
     { id: 'favourites', label: t('Favourites') },
     { id: 'shared', label: t('Shared') },
+    { id: 'groups', label: t('Groups') },
     { id: 'folders', label: t('Folders') }
   ];
 }
@@ -181,7 +183,7 @@ export interface ChannelListProps {
   onExpandedChange?: (expanded: boolean) => void;
 }
 
-/** Sidebar channel browser: tabs Mine / Favourites / Shared / All / Folders, search, favourite toggle. */
+/** Sidebar channel browser: tabs Mine / Favourites / Shared / Groups / All / Folders, search, favourite toggle. */
 export function ChannelList({ collapsed = false, onNavigate, expanded = false, onExpandedChange }: ChannelListProps) {
   const tab = useUi((s) => s.channelTab);
   const setTab = useUi((s) => s.setChannelTab);
@@ -199,16 +201,7 @@ export function ChannelList({ collapsed = false, onNavigate, expanded = false, o
       if (!matches(c, query)) return false;
       if (restricted) return true;
       if (favouritesOnly && !c.isFavorite) return false;
-      switch (tab) {
-        case 'mine':
-          return c.isOwner;
-        case 'favourites':
-          return c.isFavorite;
-        case 'shared':
-          return !c.isOwner;
-        default:
-          return true;
-      }
+      return inChannelTab(c, tab);
     });
   }, [channels.data, query, tab, favouritesOnly, restricted]);
 

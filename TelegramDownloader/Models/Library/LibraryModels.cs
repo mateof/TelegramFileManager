@@ -250,6 +250,9 @@ namespace TelegramDownloader.Models.Library
         /// <summary>Extension including the dot.</summary>
         public string Type { get; set; } = string.Empty;
         public string FolderPath { get; set; } = "/";
+        /// <summary>In a group with topics, the topic of the file (1: "General"); null elsewhere.</summary>
+        [MongoDB.Bson.Serialization.Attributes.BsonIgnoreIfNull]
+        public int? TopicId { get; set; }
         public long Size { get; set; }
         public DateTime FileDate { get; set; }
         public ParsedName Parsed { get; set; } = new();

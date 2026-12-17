@@ -206,15 +206,20 @@ export function validate(v: FormValues, ctx: { isPremium: boolean }): FormErrors
   if (v.libraryProviders.some((p) => !Number.isInteger(p.priority) || p.priority < 0 || p.priority > 100)) {
     e.libraryProviders = t('Priorities must be whole numbers between 0 and 100');
   }
-  if (hasDuplicateRules(v.libraryFolderRules)) e.libraryFolderRules = t('Two rules point to the same folder');
+  if (hasDuplicateRules(v.libraryFolderRules)) e.libraryFolderRules = t('Two rules point to the same folder or topic');
   if (v.libraryCleanupRules?.some((r) => r.pattern.trim().length === 0)) e.libraryCleanupRules = t('Every rule needs a regular expression');
   return e;
+}
+
+/** What makes two rules the same one: the folder of a channel, or a topic of a group. */
+export function ruleIdentity(r: Pick<LibraryFolderRule, 'channelId' | 'path' | 'topicId'>): string {
+  return r.topicId ? `${r.channelId}#${r.topicId}` : `${r.channelId}|${normalizeFolderPath(r.path)}`;
 }
 
 function hasDuplicateRules(rules: LibraryFolderRule[]): boolean {
   const seen = new Set<string>();
   for (const r of rules) {
-    const k = `${r.channelId}|${normalizeFolderPath(r.path)}`;
+    const k = ruleIdentity(r);
     if (seen.has(k)) return true;
     seen.add(k);
   }

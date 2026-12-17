@@ -1,4 +1,5 @@
 import type { ApiChannelDto } from '@tfm/api-client';
+import type { ChannelTab } from '@/stores/ui';
 
 export type ChannelComboTab = 'mine' | 'favourites' | 'all';
 
@@ -29,4 +30,21 @@ export function initialTab(list: ApiChannelDto[]): ChannelComboTab {
   if (list.some((c) => c.isOwner)) return 'mine';
   if (list.some((c) => c.isFavorite)) return 'favourites';
   return 'all';
+}
+
+/** Whether a channel belongs to a tab of the sidebar list (Folders shows its own view). */
+export function inChannelTab(c: ApiChannelDto, tab: ChannelTab): boolean {
+  switch (tab) {
+    case 'mine':
+      return c.isOwner;
+    case 'favourites':
+      return c.isFavorite;
+    case 'shared':
+      return !c.isOwner;
+    case 'groups':
+      // Telegram groups and supergroups, with topics or not
+      return c.type === 'group';
+    default:
+      return true;
+  }
 }
