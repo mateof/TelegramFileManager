@@ -141,6 +141,19 @@ namespace TelegramDownloader.Controllers.Api.V1
                 if (request.LibraryAutoScan.HasValue) c.LibraryAutoScan = request.LibraryAutoScan.Value;
                 if (request.LibraryIncludedChannels != null) c.LibraryIncludedChannels = request.LibraryIncludedChannels.Distinct().ToList();
                 if (request.LibraryExcludedChannels != null) c.LibraryExcludedChannels = request.LibraryExcludedChannels.Distinct().ToList();
+                if (request.LibraryChannelTopics != null)
+                {
+                    if (request.LibraryChannelTopics.Any(s => s == null || s.ChannelId == 0))
+                        return BadRequestResult("Each topic selection needs a channelId");
+                    if (request.LibraryChannelTopics.Any(s => s.Topics?.Any(t => t <= 0) == true))
+                        return BadRequestResult("Topic ids must be positive");
+                    // One entry per group; a group without topics is scanned whole, so it is not kept.
+                    c.LibraryChannelTopics = request.LibraryChannelTopics
+                        .GroupBy(s => s.ChannelId)
+                        .Select(g => new LibraryChannelTopics { ChannelId = g.Key, Topics = g.SelectMany(s => s.Topics ?? new List<int>()).Distinct().OrderBy(t => t).ToList() })
+                        .Where(s => s.Topics.Count > 0)
+                        .ToList();
+                }
                 if (request.LibraryWatchedThreshold.HasValue) c.LibraryWatchedThreshold = Math.Clamp(request.LibraryWatchedThreshold.Value, 0.5, 1.0);
                 if (request.LibraryProviders != null)
                 {

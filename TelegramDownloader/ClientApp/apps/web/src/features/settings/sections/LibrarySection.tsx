@@ -14,6 +14,7 @@ import { FolderPicker } from '../components/FolderPicker';
 import { NumberInput, SettingRow, SettingsGroup, SwitchRow } from '../components/SettingRow';
 import { normalizeFolderPath, type ProviderDraft } from '../model/configForm';
 import { settingsKeys } from '../model/useSettingsForm';
+import { LibraryTopics } from './LibraryTopics';
 import { NameCleanup } from './NameCleanup';
 import type { FormSectionProps } from './types';
 
@@ -411,7 +412,8 @@ function ScanStatus({ form, scan, options }: { form: FormSectionProps['form']; s
 export function LibrarySection(props: FormSectionProps) {
   const { form, values: v } = props;
   const e = form.errors;
-  const { options } = useChannelOptions(true);
+  const { options, data: channels } = useChannelOptions(true);
+  const forums = (channels ?? []).filter((c) => c.hasDatabase && c.isForum && !v.libraryExcludedChannels.includes(c.id) && (v.libraryIncludedChannels.length === 0 || v.libraryIncludedChannels.includes(c.id)));
   const scan = useLibraryScan(form);
   const [onlySelected, setOnlySelected] = useState(v.libraryIncludedChannels.length > 0);
   const langId = useId();
@@ -458,6 +460,7 @@ export function LibrarySection(props: FormSectionProps) {
               <p className="text-xs text-fg-muted">{t('Channels the library never scans, even when included above.')}</p>
               <ChannelMultiPicker options={options} value={v.libraryExcludedChannels} onChange={(ids) => form.setField('libraryExcludedChannels', ids)} placeholder={t('Choose channels to exclude...')} />
             </div>
+            <LibraryTopics groups={forums} value={v.libraryChannelTopics ?? []} onChange={(list) => form.setField('libraryChannelTopics', list)} />
           </div>
         </SettingRow>
         <FolderRules {...props} options={options} scan={scan} />

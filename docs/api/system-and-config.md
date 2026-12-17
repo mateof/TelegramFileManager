@@ -170,7 +170,7 @@ Returns the full `AppConfigDto`. Highlights:
 | `favouriteChannels` | Ids of favourite channels. |
 | `hiddenChannels` | Ids of channels hidden from the channel lists (read-only here; change via `POST/DELETE /api/v1/channels/{id}/hidden`). |
 | `showHiddenChannels` | When `true`, hidden channels are still shown in the channel lists. |
-| `libraryEnabled`, `libraryLanguage`, `libraryAutoScan`, `libraryIncludedChannels`, `libraryExcludedChannels`, `libraryWatchedThreshold` | Media library settings (see [library.md](library.md)). An empty `libraryIncludedChannels` means every indexed channel. |
+| `libraryEnabled`, `libraryLanguage`, `libraryAutoScan`, `libraryIncludedChannels`, `libraryExcludedChannels`, `libraryChannelTopics`, `libraryWatchedThreshold` | Media library settings (see [library.md](library.md)). An empty `libraryIncludedChannels` means every indexed channel; `libraryChannelTopics` limits groups with topics to some of their topics. |
 | `libraryCleanupPresets` | Built-in name cleanup rules turned on (see [library.md](library.md#name-cleanup)). PATCH replaces the list; an unknown id answers 400. |
 | `libraryCleanupRules` | The user's own name cleanup rules: `[{ pattern, mode, replacement, enabled }]`, `mode` `remove` or `cut`. PATCH replaces the list; an invalid regular expression answers 400. |
 | `libraryFolderRules` | What a channel folder holds: `[{ channelId, path, kind }]` with `kind` `movie`, `series` or `ignore`; a `series` rule can name the series with `provider` and `providerId` (see [library.md](library.md#folder-rules)). PATCH replaces the whole list. |

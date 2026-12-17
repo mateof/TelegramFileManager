@@ -34,13 +34,15 @@ export interface MediaBrowserProps {
   onSectionChange: (section: MediaSection) => void;
   /** Takes to a message in the conversation. */
   onGoTo: (messageId: number) => void;
+  /** In a group with topics, only this topic. */
+  topicId?: number;
 }
 
 /** Everything a chat has, by kind: the whole chat, not only the messages loaded. */
-export function MediaBrowser({ channelId, channelName, section: asked, onSectionChange, onGoTo }: MediaBrowserProps) {
+export function MediaBrowser({ channelId, channelName, section: asked, onSectionChange, onGoTo, topicId }: MediaBrowserProps) {
   const counts = useQuery({
-    queryKey: ['chat', 'counts', channelId],
-    queryFn: ({ signal }) => api.channels.messageCounts(channelId, signal),
+    queryKey: ['chat', 'counts', channelId, topicId ?? 'all'],
+    queryFn: ({ signal }) => api.channels.messageCounts(channelId, { topicId }, signal),
     staleTime: 5 * 60_000
   });
   const section = initialSection(asked, counts.data);
@@ -66,7 +68,7 @@ export function MediaBrowser({ channelId, channelName, section: asked, onSection
       </Tabs>
       {/* Until the counts say which section has something, do not ask for an empty one */}
       {asked || !counts.isPending ? (
-        <Section key={section} channelId={channelId} channelName={channelName} section={section} onGoTo={onGoTo} />
+        <Section key={section} channelId={channelId} channelName={channelName} section={section} onGoTo={onGoTo} topicId={topicId} />
       ) : (
         <SectionSkeleton grid />
       )}
@@ -95,16 +97,17 @@ interface SectionProps {
   channelName: string;
   section: MediaSection;
   onGoTo: (messageId: number) => void;
+  topicId?: number;
 }
 
-function Section({ channelId, channelName, section, onGoTo }: SectionProps) {
+function Section({ channelId, channelName, section, onGoTo, topicId }: SectionProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const selection = useSelection();
   const grid = isGridSection(section);
   const list = useInfiniteQuery({
-    queryKey: ['chat', 'media', channelId, section],
-    queryFn: ({ pageParam, signal }) => api.channels.searchMessages(channelId, { kind: section, offsetId: pageParam, limit: PAGE_SIZE }, signal),
+    queryKey: ['chat', 'media', channelId, topicId ?? 'all', section],
+    queryFn: ({ pageParam, signal }) => api.channels.searchMessages(channelId, { kind: section, offsetId: pageParam, limit: PAGE_SIZE, topicId }, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => last.nextOffsetId ?? undefined,
     staleTime: 60_000,

@@ -393,6 +393,26 @@ voice messages and round videos). Newest first; go on with
 Messages also carry `duration` (seconds) for audio and video, and `title` and
 `performer` for songs. Advertised as `messages.browse`.
 
+### Groups with topics
+
+A group with topics (a forum in Telegram) has `isForum: true` in the channel
+list. Its messages are read topic by topic:
+
+```
+GET /api/v1/channels/{id}/topics
+-> [ { "id": 7, "title": "Películas", "color": "#ff93b2", "lastMessageDate": "2026-12-01T10:00:00Z", "isPinned": true, "isClosed": false },
+     { "id": 1, "title": "General", … } ]
+GET /api/v1/channels/{id}/messages/window?topicId=7
+GET /api/v1/channels/{id}/messages/search?kind=videos&topicId=7
+GET /api/v1/channels/{id}/messages/counts?topicId=7
+```
+
+Pinned topics come first, then by latest message; topics hidden in Telegram
+are left out. The "General" topic is `1`. Without `topicId` the endpoints read
+the whole group, as before. The file index, the library and the permissions
+stay per group: a user given the group sees all its topics. Advertised as
+`messages.topics`.
+
 ## Avatar
 
 ```

@@ -43,6 +43,8 @@ namespace TelegramDownloader.Models
         public DateTime modifiedDate { get; set; }
         public long fileSize { get; set; }
         public DocumentType documentType { get; set; }
+        /// <summary>In a group with topics, the topic of the message (1: "General"); null elsewhere.</summary>
+        public int? topicId { get; set; }
     }
 
     public enum DocumentType

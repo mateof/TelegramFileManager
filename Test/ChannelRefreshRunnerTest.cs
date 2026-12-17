@@ -40,7 +40,7 @@ namespace Test
                 if (FailingSearch.Contains(filter)) throw new InvalidOperationException("telegram down");
                 List<TelegramChatDocuments> all = Channel.TryGetValue(filter, out var l) ? l : new List<TelegramChatDocuments>();
                 List<TelegramChatDocuments> page = all.Where(d => d.id > floor).OrderByDescending(d => d.id)
-                    .Select(d => new TelegramChatDocuments { id = d.id, name = d.name, documentType = d.documentType, extension = d.extension })
+                    .Select(d => new TelegramChatDocuments { id = d.id, name = d.name, documentType = d.documentType, extension = d.extension, topicId = d.topicId })
                     .ToList();
                 progress.ReportPage(page.Count, all.Count);
                 return page;
@@ -58,6 +58,20 @@ namespace Test
             {
                 SavedMarks.Add(new Dictionary<RefreshFilter, int>(marks));
                 foreach (var kv in marks) Marks[kv.Key] = kv.Value;
+                return Task.CompletedTask;
+            }
+
+            public bool NeedsTopics;
+            public Dictionary<int, int> Topics = new Dictionary<int, int>();
+            public Task<bool> NeedsTopicsAsync() => Task.FromResult(NeedsTopics);
+            public Task SetTopicsAsync(IReadOnlyDictionary<int, int> topicsByMessage)
+            {
+                foreach (var kv in topicsByMessage) Topics[kv.Key] = kv.Value;
+                return Task.CompletedTask;
+            }
+            public Task MarkTopicsKnownAsync()
+            {
+                NeedsTopics = false;
                 return Task.CompletedTask;
             }
         }
@@ -88,6 +102,46 @@ namespace Test
             Assert.That(b.Marks[RefreshFilter.Documents], Is.EqualTo(110));
             Assert.That(b.Marks[RefreshFilter.Audio], Is.EqualTo(95));
             Assert.That(result.Failed || result.Canceled, Is.False);
+        }
+
+        [Test]
+        public async Task AGroupWithTopicsLearnsTheTopicsOfItsIndexedFilesOnce()
+        {
+            var b = new FakeBackend { NeedsTopics = true };
+            b.Marks[RefreshFilter.Documents] = 100;
+            b.Marks[RefreshFilter.Audio] = 100;
+            b.Channel[RefreshFilter.Documents] = new()
+            {
+                new TelegramChatDocuments { id = 10, name = "a.mkv", extension = ".mkv", topicId = 7 },
+                new TelegramChatDocuments { id = 20, name = "b.mkv", extension = ".mkv", topicId = 1 },
+                new TelegramChatDocuments { id = 110, name = "c.mkv", extension = ".mkv", topicId = 7 }
+            };
+            b.Indexed.UnionWith(new[] { 10, 20 });
+
+            var result = await Run(b, new ChannelRefreshProgress("1"));
+
+            Assert.That(result.Failed || result.Canceled, Is.False);
+            Assert.That(b.FloorsAsked.Values, Is.All.EqualTo(0), "the files below the marks are read again");
+            Assert.That(b.Topics, Is.EqualTo(new Dictionary<int, int> { [10] = 7, [20] = 1 }), "only the files that were already there");
+            Assert.That(b.InsertedBatches.SelectMany(x => x), Is.EquivalentTo(new[] { 110 }));
+            Assert.That(b.NeedsTopics, Is.False, "done: the next refresh is incremental");
+
+            b.FloorsAsked.Clear();
+            await Run(b, new ChannelRefreshProgress("1"));
+            Assert.That(b.FloorsAsked[RefreshFilter.Documents], Is.EqualTo(110));
+        }
+
+        [Test]
+        public async Task TheTopicsStayToLearnWhenTheRefreshFails()
+        {
+            var b = new FakeBackend { NeedsTopics = true };
+            b.Channel[RefreshFilter.Documents] = new() { new TelegramChatDocuments { id = 10, name = "a.mkv", extension = ".mkv", topicId = 7 } };
+            b.FailingSearch.Add(RefreshFilter.Audio);
+
+            var result = await Run(b, new ChannelRefreshProgress("1"));
+
+            Assert.That(result.Failed, Is.True);
+            Assert.That(b.NeedsTopics, Is.True, "the next refresh scans everything again");
         }
 
         [Test]

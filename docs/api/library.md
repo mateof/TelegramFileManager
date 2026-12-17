@@ -57,6 +57,21 @@ scanned, even when included), `libraryWatchedThreshold` (fraction of the
 duration after which a file counts as watched, default `0.92`). The Config page
 offers both channel lists as searchable pickers.
 
+### Topics of a group with topics
+
+In a group with topics the library can scan only some topics:
+`libraryChannelTopics` is a list of `{ "channelId": 5, "topics": [7, 9] }`
+(topic ids from `GET /api/v1/channels/{id}/topics`; `1` is "General"). A group
+that is not listed, or is listed without topics, is scanned whole; a PATCH
+replaces the whole list and drops the entries without topics.
+
+The channel index keeps the topic of each file (`TopicId`) from the refresh.
+The first refresh of a group with topics after this was added scans the whole
+group once to learn the topic of the files it already had; later refreshes are
+incremental again. A file whose topic is unknown (not refreshed yet, or
+uploaded by the app) is always scanned. Run a scan after changing the topics:
+files of a topic left out leave the library.
+
 ## Folder rules
 
 A channel often mixes content: `Series/` next to `Cine/`, an `Extras/` folder

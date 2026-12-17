@@ -35,6 +35,11 @@ namespace TelegramDownloader.Models
         }
     }
 
+    /// <summary>A topic of a group with topics (a forum). Its id is the id of its first message.</summary>
+    /// <param name="IconColor">RGB colour of its icon, as Telegram gives it.</param>
+    /// <param name="Hidden">The "General" topic hidden from the list in Telegram.</param>
+    public sealed record ChatTopic(int Id, string Title, int IconColor, DateTime LastMessageDate, bool Pinned, bool Closed, bool Hidden);
+
     /// <summary>One page of messages as Telegram answers it, newest first.</summary>
     public sealed class ChatMessagesPage
     {

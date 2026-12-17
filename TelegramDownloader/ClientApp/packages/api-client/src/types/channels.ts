@@ -23,6 +23,22 @@ export interface ApiChannelDto {
   imageUrl: string;
   /** True when the app already has an indexed file database for this channel. */
   hasDatabase: boolean;
+  /** A group with topics: its messages are read topic by topic (`topics`, then `topicId`). Missing on older servers. */
+  isForum?: boolean;
+}
+
+/** A topic of a group with topics (`GET /api/v1/channels/{id}/topics`). */
+export interface ApiChatTopicDto {
+  /** What `topicId` takes. The "General" topic is 1. */
+  id: number;
+  title: string;
+  /** Colour of its icon, `#rrggbb`. */
+  color: string;
+  /** ISO date of its latest message. */
+  lastMessageDate: string;
+  isPinned: boolean;
+  /** Only the administrators of the group may write. */
+  isClosed: boolean;
 }
 
 /** Channel plus indexed-content statistics. */
@@ -213,6 +229,8 @@ export interface ChatWindowQuery {
   around?: number;
   /** 1-100, default 50. */
   limit?: number;
+  /** In a group with topics, only this topic. */
+  topicId?: number;
 }
 
 /** A window of the history of a chat. */
@@ -236,6 +254,8 @@ export interface ChatSearchQuery {
   offsetId?: number;
   /** 1-100, default 50. */
   limit?: number;
+  /** In a group with topics, only this topic. */
+  topicId?: number;
 }
 
 /** One page of a search in a chat. */

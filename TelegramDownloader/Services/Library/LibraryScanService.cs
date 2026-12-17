@@ -127,6 +127,18 @@ namespace TelegramDownloader.Services.Library
         public static List<string> SelectChannels(GeneralConfig config, IEnumerable<string> indexedChannels) =>
             indexedChannels.Where(c => IsChannelSelected(config, c)).ToList();
 
+        /// <summary>
+        /// Whether a file of a group with topics is in a topic the library scans.
+        /// A file whose topic is unknown (indexed before topics were known, or
+        /// uploaded by the app) is kept.
+        /// </summary>
+        public static bool IsTopicSelected(GeneralConfig config, long channelId, int? topicId)
+        {
+            if (topicId is not int topic) return true;
+            var selection = config.LibraryChannelTopics?.FirstOrDefault(s => s.ChannelId == channelId);
+            return selection == null || selection.Topics.Count == 0 || selection.Topics.Contains(topic);
+        }
+
         public static bool IsChannelSelected(GeneralConfig config, string channelId)
         {
             if (!long.TryParse(channelId, out var id)) return false;
@@ -408,7 +420,9 @@ namespace TelegramDownloader.Services.Library
             var entries = new List<ScanEntry>();
             if (!long.TryParse(channelId, out var chId)) return entries;
 
-            var docs = (await _lib.GetChannelVideos(channelId, VideoExtensions)).Where(d => d.IsFile && IsVideo(d.Type)).ToList();
+            var docs = (await _lib.GetChannelVideos(channelId, VideoExtensions))
+                .Where(d => d.IsFile && IsVideo(d.Type) && IsTopicSelected(GeneralConfigStatic.config, chId, d.TopicId))
+                .ToList();
             var existing = (await _lib.GetFilesByChannel(chId)).ToDictionary(f => f.FileId);
             var limits = run.State.Folders?.Where(f => f.ChannelId == chId).Select(f => f.Path).ToList();
             bool InScope(BsonFileManagerModel doc) => limits == null || limits.Any(path => LibraryFolderRules.IsWithin(doc.FilterPath, path));

@@ -263,6 +263,8 @@ namespace Test
                 Assert.That(await Can("/api/v1/channels/9/files/abc/content"), Is.True);
                 Assert.That(await Can("/api/v1/channels/9/messages"), Is.True);
                 Assert.That(await Can("/api/v1/channels/9/messages/12/thumbnail"), Is.True);
+                Assert.That(await Can("/api/v1/channels/9/topics"), Is.True, "the topics of a group it was given");
+                Assert.That(await Can("/api/v1/channels/8/topics"), Is.False, "the topics of another group");
                 Assert.That(await Can("/api/v1/channels/9/refresh"), Is.False, "a GET that changes things");
                 Assert.That(await Can("/api/v1/channels/9/files/export"), Is.True, "files/{id} shape, answered by the files controller");
                 Assert.That(await Can("/api/v1/channels/9/files", "POST"), Is.False);

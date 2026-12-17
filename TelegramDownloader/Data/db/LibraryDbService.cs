@@ -98,7 +98,7 @@ namespace TelegramDownloader.Data.db
         /// <summary>What a scan reads of every file; the rest (hashes, part lists...) stays in the database.</summary>
         public static readonly ProjectionDefinition<BsonFileManagerModel> ScanFields = Builders<BsonFileManagerModel>.Projection
             .Include(x => x.Id).Include(x => x.Name).Include(x => x.IsFile).Include(x => x.Type).Include(x => x.FilterPath)
-            .Include(x => x.Size).Include(x => x.DateCreated).Include(x => x.MessageId).Include(x => x.isSplit);
+            .Include(x => x.Size).Include(x => x.DateCreated).Include(x => x.MessageId).Include(x => x.isSplit).Include(x => x.TopicId);
 
         public async Task<List<string>> GetChannelFolders(string channelId)
         {

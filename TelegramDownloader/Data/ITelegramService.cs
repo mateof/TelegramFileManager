@@ -42,11 +42,18 @@ namespace TelegramDownloader.Data
         Task<List<ChatMessages>> getAllMediaMessages(long id, Boolean onlyFiles = false);
         Task<List<ChatMessages>> getChatHistory(long id, int limit = 30, int addOffset = 0);
         /// <summary>A window of the history of a chat: its end, or before, after or around a message.</summary>
-        Task<ChatMessagesPage> getChatWindow(long id, ChatWindow window);
+        Task<ChatMessagesPage> getChatWindow(long id, ChatWindow window, int? topicId = null);
         /// <summary>Messages of a chat that match a text and/or a kind, newest first, older than <paramref name="offsetId"/> (0: from the newest).</summary>
-        Task<ChatMessagesPage> searchChatMessages(long id, string query, ChatMessageKind? kind, int offsetId, int limit);
+        Task<ChatMessagesPage> searchChatMessages(long id, string query, ChatMessageKind? kind, int offsetId, int limit, int? topicId = null);
         /// <summary>How many messages of each kind a chat has.</summary>
-        Task<IReadOnlyDictionary<ChatMessageKind, int>> countChatMessages(long id);
+        Task<IReadOnlyDictionary<ChatMessageKind, int>> countChatMessages(long id, int? topicId = null);
+        /// <summary>
+        /// The topics of a group with topics (a forum), pinned first and then by
+        /// latest message. Empty for any other chat.
+        /// </summary>
+        Task<IReadOnlyList<ChatTopic>> getChatTopics(long id);
+        /// <summary>Whether a chat the account sees is a group with topics.</summary>
+        bool isForum(long id);
         /// <summary>The messages with these ids that still exist (several requests above 100).</summary>
         Task<IReadOnlyList<Message>> getMessagesById(long id, IReadOnlyList<int> ids);
         string getChatName(long id);

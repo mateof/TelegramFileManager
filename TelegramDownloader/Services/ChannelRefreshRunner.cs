@@ -33,6 +33,18 @@ namespace TelegramDownloader.Services
 
         /// <summary>Stores the given marks (only the filters present are touched).</summary>
         Task SaveMarksAsync(IReadOnlyDictionary<RefreshFilter, int> marks);
+
+        /// <summary>
+        /// A group with topics whose index does not know yet the topic of the
+        /// files it had: the refresh then scans everything once to learn it.
+        /// </summary>
+        Task<bool> NeedsTopicsAsync() => Task.FromResult(false);
+
+        /// <summary>Sets the topic of files already in the index (message id → topic id).</summary>
+        Task SetTopicsAsync(IReadOnlyDictionary<int, int> topicsByMessage) => Task.CompletedTask;
+
+        /// <summary>The topics of every file are known: later refreshes are incremental again.</summary>
+        Task MarkTopicsKnownAsync() => Task.CompletedTask;
     }
 
     /// <summary>
@@ -69,6 +81,8 @@ namespace TelegramDownloader.Services
             public required Task<IReadOnlyCollection<string>> NamesTask;
             public HashSet<int>? Indexed;
             public HashSet<string>? Names;
+            /// <summary>Learning the topics of the files already indexed (one full scan).</summary>
+            public bool Topics;
         }
 
         public static async Task<ChannelRefreshResult> RunAsync(
@@ -97,6 +111,12 @@ namespace TelegramDownloader.Services
                 Task<IReadOnlyCollection<int>> indexedTask = backend.LoadIndexedIdsAsync();
                 Task<IReadOnlyCollection<string>> namesTask = backend.LoadFileNamesAsync();
                 IReadOnlyDictionary<RefreshFilter, int> marks = await backend.LoadMarksAsync();
+                bool topics = await backend.NeedsTopicsAsync();
+                if (topics && !force)
+                {
+                    force = true;
+                    logger.LogInformation("Refresh {ChannelId}: full scan to learn the topics of the files already indexed", channelId);
+                }
 
                 List<RefreshFilter> fullScans = ChannelRefreshPlanner.FiltersNeedingFullScan(filters, marks, force);
                 if (fullScans.Count > 0)
@@ -106,7 +126,7 @@ namespace TelegramDownloader.Services
                 Run run = new Run
                 {
                     ChannelId = channelId, Backend = backend, Progress = progress, Result = result, Logger = logger, BatchSize = batchSize,
-                    Force = force, Marks = marks, IndexedTask = indexedTask, NamesTask = namesTask
+                    Force = force, Marks = marks, IndexedTask = indexedTask, NamesTask = namesTask, Topics = topics
                 };
                 IEnumerable<IReadOnlyList<RefreshFilter>> groups = oneAtATime
                     ? filters.Select(f => (IReadOnlyList<RefreshFilter>)new[] { f })
@@ -117,6 +137,9 @@ namespace TelegramDownloader.Services
                     if (result.Canceled) break;
                     await RunGroupAsync(run, group, ct);
                 }
+                // Every filter was scanned in full and every topic written
+                if (topics && !result.Canceled && !result.Failed)
+                    await backend.MarkTopicsKnownAsync();
             }
             catch (Exception ex)
             {
@@ -226,6 +249,27 @@ namespace TelegramDownloader.Services
                 progress.AddIndexed(batch.Length);
             }
             long indexMs = sw.ElapsedMilliseconds - searchMs;
+
+            if (run.Topics && !result.Canceled && !result.Failed)
+            {
+                // The files that were already there learn their topic.
+                HashSet<int> added = newDocs.Select(d => d.id).ToHashSet();
+                Dictionary<int, int> known = merged
+                    .Where(d => d.topicId != null && !added.Contains(d.id) && indexed.Contains(d.id))
+                    .GroupBy(d => d.id).ToDictionary(g => g.Key, g => g.First().topicId!.Value);
+                if (known.Count > 0)
+                {
+                    try
+                    {
+                        await backend.SetTopicsAsync(known);
+                    }
+                    catch (Exception ex)
+                    {
+                        result.Fail(ex.Message);
+                        logger.LogError(ex, "Refresh {ChannelId}: could not store the topics of {Count} files", channelId, known.Count);
+                    }
+                }
+            }
 
             // Advance the marks of the filters whose search finished, never
             // past a message that is not in the index now.
