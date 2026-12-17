@@ -83,7 +83,7 @@ namespace TelegramDownloader.Services.Library
         private async Task<List<ApiLibraryItemDto>> FilterItemsAsync(LibraryItemsFilter filter, string baseUrl)
         {
             var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
-            if (LibraryKind.IsValid(filter.Kind)) items = items.Where(i => i.Kind == filter.Kind).ToList();
+            items = items.Where(i => LibraryKind.InSection(i, filter.Kind)).ToList();
             if (!WithHidden(filter.IncludeHidden)) items = items.Where(i => !IsHidden(i)).ToList();
             if (!string.IsNullOrWhiteSpace(filter.Genre))
                 items = items.Where(i => i.Genres.Any(g => g.Equals(filter.Genre, StringComparison.OrdinalIgnoreCase))).ToList();
@@ -487,7 +487,7 @@ namespace TelegramDownloader.Services.Library
         public async Task<List<ApiLibraryItemDto>> RecentAsync(string? kind, int limit, string baseUrl, bool includeHidden)
         {
             var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
-            if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
+            items = items.Where(i => LibraryKind.InSection(i, kind)).ToList();
             if (!WithHidden(includeHidden)) items = items.Where(i => !IsHidden(i)).ToList();
             items = items.OrderByDescending(i => i.CreatedAt).Take(limit).ToList();
             var watches = (await _lib.GetWatchByItems(Profile, items.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
@@ -497,7 +497,7 @@ namespace TelegramDownloader.Services.Library
         public async Task<List<ApiLibraryGenreDto>> GenresAsync(string? kind)
         {
             var items = (await _lib.GetAllItems()).Where(CanSee).ToList();
-            if (LibraryKind.IsValid(kind)) items = items.Where(i => i.Kind == kind).ToList();
+            items = items.Where(i => LibraryKind.InSection(i, kind)).ToList();
             return items.SelectMany(i => i.Genres).GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new ApiLibraryGenreDto { Name = g.Key, Count = g.Count() })
                 .OrderBy(g => g.Name).ToList();
@@ -561,16 +561,18 @@ namespace TelegramDownloader.Services.Library
                 // A user gets what it sees, nothing about providers, files or scans.
                 stats.Providers = new();
                 var mine = (await _lib.GetAllItems()).Where(CanSee).ToList();
-                stats.Movies = mine.Count(i => i.Kind == LibraryKind.Movie);
-                stats.Series = mine.Count(i => i.Kind == LibraryKind.Series);
+                stats.Movies = mine.Count(i => LibraryKind.InSection(i, LibraryKind.Movie));
+                stats.Series = mine.Count(i => LibraryKind.InSection(i, LibraryKind.Series));
+                stats.Documentaries = mine.Count(i => i.IsDocumentary);
                 stats.InProgress = (await _lib.GetWatchInProgress(Profile)).Count;
                 return stats;
             }
             try
             {
                 var items = await _lib.GetAllItems();
-                stats.Movies = items.Count(i => i.Kind == LibraryKind.Movie);
-                stats.Series = items.Count(i => i.Kind == LibraryKind.Series);
+                stats.Movies = items.Count(i => LibraryKind.InSection(i, LibraryKind.Movie));
+                stats.Series = items.Count(i => LibraryKind.InSection(i, LibraryKind.Series));
+                stats.Documentaries = items.Count(i => i.IsDocumentary);
                 stats.Files = await _lib.CountFilesByStatus();
                 stats.InProgress = (await _lib.GetWatchInProgress(Profile)).Count;
                 stats.Scan = ApiLibraryScanStateDto.From(await _scan.GetStateAsync());

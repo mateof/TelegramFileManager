@@ -92,6 +92,9 @@ PATCH /api/v1/config
 - `series`: every file is looked up as a series; one without a season/episode
   number lands in the review queue instead of becoming a movie.
 - `movie`: every file is a movie, even if the name has something like `1x02`.
+- `documentary`: each file is a movie or an episode, as its name says, and the
+  title goes to the documentaries (see below). A folder named "Documentales",
+  "Documentaries"... counts as this rule when no rule says otherwise.
 - `ignore`: the files stay out of the library, no provider call is made.
 - **A topic of a group with topics** takes a rule too: `{ "channelId": 5, "path": "/", "topicId": 7, "kind": "series" }`.
   - It decides every file of that topic, whatever its folder, and wins over the folder rules. The files of a group sit at its root, so this is how one topic is "series" and another "movies".
@@ -242,13 +245,26 @@ disabled.
 
 ### List items
 
+### Documentaries
+
+A documentary is still a movie or a series (its `kind`), identified like any
+other, but it has its own section of the catalogue (server feature
+`library.documentaries`). A title is a documentary (`isDocumentary` in the
+items) when the provider gives it the genre "Documentary" (TMDB genre 99,
+whatever the language: "Documental", "Documentaire"...), or when one of its
+files is in a folder or topic whose rule is `documentary`.
+
+- `kind=documentary` in `GET items`, `/random`, `/recent`, `/genres` and the
+  smart lists keeps the documentaries; `movie` and `series` leave them out.
+- `/stats` counts `movies` and `series` without them, and `documentaries`.
+
 ```
 GET /api/v1/library/items
 ```
 
 | Query | Default | Notes |
 | --- | --- | --- |
-| `kind` | – | `movie` or `series`. |
+| `kind` | – | `movie` or `series` (documentaries left out), or `documentary`. |
 | `search` | – | Substring on title / original title (accents ignored). |
 | `genre` | – | Exact genre name (see `/genres`). |
 | `status` | – | `review` keeps only items with a file to review. |

@@ -11,6 +11,6 @@ export const routes: RouteObject[] = [
   { path: 'library/sagas', lazy: lazyPage(() => import('./pages/LibrarySagasPage')) },
   { path: 'library/lists', lazy: lazyPage(() => import('./pages/LibraryListsPage')) },
   { path: 'library/lists/:id', lazy: lazyPage(() => import('./pages/LibraryListPage')) },
-  // movies | series (anything else redirects to the home page)
+  // movies | series | documentaries | all (anything else redirects to the home page)
   { path: 'library/:section', lazy: lazyPage(() => import('./pages/LibrarySectionPage')) }
 ];

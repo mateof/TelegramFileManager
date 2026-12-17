@@ -11,7 +11,7 @@ import {
   type ApiWatchStateDto,
   type LibraryItemsFilters,
   type LibraryItemsSortBy,
-  type LibraryKind,
+  type LibrarySection,
   type LibraryWatchFilter
 } from '@tfm/api-client';
 
@@ -190,7 +190,7 @@ export function scanPercent(state: ApiLibraryScanStateDto | null | undefined): n
 
 /** Browse filters as kept in the URL. */
 export interface BrowseFilters {
-  kind: LibraryKind | 'all';
+  kind: LibrarySection | 'all';
   genre: string | null;
   /** First year of a decade (1990 = the 1990s). */
   decade: number | null;
@@ -210,7 +210,7 @@ const WATCH_FILTERS: LibraryWatchFilter[] = ['unwatched', 'inProgress', 'watched
 export const RATING_STEPS = [6, 7, 8];
 export const RUNTIME_STEPS = [30, 60, 90, 120];
 
-export function parseBrowseFilters(params: URLSearchParams, kind: LibraryKind | 'all'): BrowseFilters {
+export function parseBrowseFilters(params: URLSearchParams, kind: LibrarySection | 'all'): BrowseFilters {
   const sort = params.get('sort') as LibraryItemsSortBy | null;
   const decade = Number(params.get('decade'));
   const rating = Number(params.get('rating'));

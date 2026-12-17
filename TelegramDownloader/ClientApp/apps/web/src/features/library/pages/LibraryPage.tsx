@@ -19,6 +19,7 @@ export default function LibraryPage() {
   const recent = useRecent(undefined, enabled);
   const recentMovies = useRecent('movie', enabled);
   const recentSeries = useRecent('series', enabled);
+  const recentDocumentaries = useRecent('documentary', enabled);
   const cont = useContinueWatching();
   const upNext = useUpNext(enabled);
   const genres = useGenres(undefined, enabled);
@@ -124,6 +125,7 @@ export default function LibraryPage() {
           <ItemsRow title={t('Recently added')} items={recent.data} loading={recent.isPending} to="/library/all?sort=added" />
           <ItemsRow title={t('New movies')} items={recentMovies.data} loading={recentMovies.isPending} to="/library/movies?sort=added" />
           <ItemsRow title={t('New series')} items={recentSeries.data} loading={recentSeries.isPending} to="/library/series?sort=added" />
+          <ItemsRow title={t('New documentaries')} items={recentDocumentaries.data} loading={recentDocumentaries.isPending} to="/library/documentaries?sort=added" />
           {genreRows(genres.data ?? []).map((g) => (
             <GenreRow key={g.name} genre={g} />
           ))}

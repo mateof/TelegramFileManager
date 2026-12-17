@@ -1,8 +1,8 @@
 import type { ApiLibraryScanStateDto, ApiProviderCandidateDto, LibraryFolderRule, LibraryFolderRuleKind, LibraryScanRequest } from '@tfm/api-client';
 import { isApiError } from '@tfm/api-client';
 import { Badge, Button, Checkbox, cn, Dialog, DialogContent, IconButton, Input, Progress, RadioGroup, Select, Skeleton, Switch, toast } from '@tfm/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Clapperboard, Eraser, KeyRound, ListFilter, Plus, Radar, RotateCcw, Square, Trash2, Tv, WandSparkles, X } from 'lucide-react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ArrowUpRight, ChevronLeft, ChevronRight, Clapperboard, Eraser, FilterX, KeyRound, ListFilter, Plus, Radar, RotateCcw, Search, Square, Trash2, Tv, WandSparkles, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { CandidateSearch } from '@/features/library/components/CandidateSearch';
 import { getLanguage, t } from '@/i18n';
@@ -13,6 +13,7 @@ import { channelName, useChannelOptions, type ChannelOption } from '../component
 import { FolderPicker } from '../components/FolderPicker';
 import { NumberInput, SettingRow, SettingsGroup, SwitchRow } from '../components/SettingRow';
 import { normalizeFolderPath, ruleIdentity, type ProviderDraft } from '../model/configForm';
+import { defaultFolderRulesView, FOLDER_RULE_PAGE_SIZES, viewFolderRules, type FolderRuleSort, type FolderRulesView } from '../model/folderRulesView';
 import { settingsKeys } from '../model/useSettingsForm';
 import { LibraryTopics } from './LibraryTopics';
 import { NameCleanup } from './NameCleanup';
@@ -21,6 +22,7 @@ import type { FormSectionProps } from './types';
 function kindLabel(kind: string): string {
   if (kind === 'series') return t('Series');
   if (kind === 'movie') return t('Movies');
+  if (kind === 'documentary') return t('Documentaries');
   if (kind === 'ignore') return t('Ignore');
   if (kind === 'audiobook') return t('Audiobooks');
   return kind;
@@ -136,6 +138,9 @@ type LibraryScan = ReturnType<typeof useLibraryScan>;
 
 const ruleKey = ruleIdentity;
 
+/** "Every channel" / "Every kind" in the filters of the rules. */
+const ANY = '__any';
+
 /** `byFolder`, or the id of a topic, in the topic select of a new rule. */
 const BY_FOLDER = 'folder';
 
@@ -164,16 +169,30 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
   const forum = channelId !== null && forums.has(channelId);
   const topics = useTopics(channelId, forum);
   const topicId = forum && topic !== BY_FOLDER ? Number(topic) : null;
-  const topicName = topicId ? topics.data?.find((x) => x.id === topicId)?.title : undefined;
+  const newTopicName = topicId ? topics.data?.find((x) => x.id === topicId)?.title : undefined;
   const topicSelectId = useId();
   const [kind, setKind] = useState<LibraryFolderRuleKind>('series');
   const [title, setTitle] = useState<ApiProviderCandidateDto | null>(null);
   const [picking, setPicking] = useState(false);
   const rules = v.libraryFolderRules;
   const kindId = useId();
-  const sorted = [...rules].sort(
-    (a, b) => channelName(options, a.channelId).localeCompare(channelName(options, b.channelId)) || (a.topicId ?? 0) - (b.topicId ?? 0) || a.path.localeCompare(b.path)
-  );
+  // The topic names of the rules of a topic, for the search and the order (the cache of RulePlace)
+  const topicChannels = [...new Set(rules.filter((r) => r.topicId).map((r) => r.channelId))];
+  const topicLists = useQueries({
+    queries: topicChannels.map((id) => ({
+      queryKey: ['chat', 'topics', String(id)],
+      queryFn: ({ signal }: { signal: AbortSignal }) => api.channels.topics(id, signal),
+      staleTime: 60_000
+    }))
+  });
+  const topicName = (r: LibraryFolderRule) => topicLists[topicChannels.indexOf(r.channelId)]?.data?.find((x) => x.id === r.topicId)?.title;
+  const [view, setView] = useState<FolderRulesView>(defaultFolderRulesView);
+  const change = (patch: Partial<FolderRulesView>) => setView((prev) => ({ ...prev, page: 1, ...patch }));
+  const shown = viewFolderRules(rules, view, { channel: (id) => channelName(options, id), topic: topicName, kind: kindLabel });
+  const sorted = shown.matching;
+  const filtered = view.search.trim() !== '' || view.channelId !== null || view.kind !== null;
+  const ruleChannels = [...new Set(rules.map((r) => r.channelId))].sort((a, b) => channelName(options, a).localeCompare(channelName(options, b)));
+  const ruleKinds = [...new Set(rules.map((r) => r.kind))].sort((a, b) => kindLabel(a).localeCompare(kindLabel(b)));
 
   const add = () => {
     if (channelId === null) return;
@@ -200,6 +219,53 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
   return (
     <SettingRow id="libraryFolderRules" stacked error={form.errors.libraryFolderRules}>
       <div className="flex flex-col gap-4">
+        {rules.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="search"
+              leading={<Search />}
+              value={view.search}
+              onChange={(ev) => change({ search: ev.target.value })}
+              placeholder={t('Search rules...')}
+              aria-label={t('Search rules')}
+              className="min-w-48 flex-1"
+            />
+            <Select<string>
+              aria-label={t('Channel')}
+              value={view.channelId === null ? ANY : String(view.channelId)}
+              onValueChange={(id) => change({ channelId: id === ANY ? null : Number(id) })}
+              options={[{ value: ANY, label: t('Every channel') }, ...ruleChannels.map((id) => ({ value: String(id), label: channelName(options, id) }))]}
+              className="w-44"
+            />
+            <Select<string>
+              aria-label={t('Kind')}
+              value={view.kind ?? ANY}
+              onValueChange={(k) => change({ kind: k === ANY ? null : k })}
+              options={[{ value: ANY, label: t('Every kind') }, ...ruleKinds.map((k) => ({ value: k, label: kindLabel(k) }))]}
+              className="w-36"
+            />
+            <Select<FolderRuleSort>
+              aria-label={t('Sort by')}
+              value={view.sort}
+              onValueChange={(sort) => change({ sort })}
+              options={[
+                { value: 'channel', label: t('Channel') },
+                { value: 'folder', label: t('Folder') },
+                { value: 'kind', label: t('Kind') }
+              ]}
+              className="w-32"
+            />
+            <IconButton label={view.desc ? t('Descending') : t('Ascending')} variant="secondary" onClick={() => change({ desc: !view.desc })}>
+              {view.desc ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
+            </IconButton>
+            {filtered && (
+              <IconButton label={t('Clear the filters')} variant="ghost" onClick={() => change({ search: '', channelId: null, kind: null })}>
+                <FilterX />
+              </IconButton>
+            )}
+          </div>
+        )}
+        {rules.length > 0 && sorted.length === 0 && <p className="text-xs text-fg-subtle">{t('No rule matches the search or the filters.')}</p>}
         {sorted.length > 0 ? (
           <div className="overflow-x-auto rounded-xl border border-border">
             <table className="w-full text-sm">
@@ -221,7 +287,7 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {sorted.map((r) => (
+                {shown.rows.map((r) => (
                   <tr key={ruleKey(r)} className={cn(chosen.has(ruleKey(r)) && 'bg-primary-soft')}>
                     <td className="py-2 pl-3">
                       <Checkbox
@@ -238,7 +304,7 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
                       <RulePlace rule={r} />
                     </td>
                     <td className="px-3 py-2">
-                      <Badge tone={r.kind === 'ignore' ? 'neutral' : r.kind === 'movie' ? 'info' : 'accent'}>{kindLabel(r.kind)}</Badge>
+                      <Badge tone={r.kind === 'ignore' ? 'neutral' : r.kind === 'movie' ? 'info' : r.kind === 'documentary' ? 'success' : 'accent'}>{kindLabel(r.kind)}</Badge>
                       {r.kind === 'series' && r.providerId && (
                         <span className="ml-2 text-xs text-fg">
                           {r.title ?? r.providerId}
@@ -268,7 +334,30 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
             </table>
           </div>
         ) : (
-          <p className="text-xs text-fg-subtle">{t('No folder rules yet.')}</p>
+          rules.length === 0 && <p className="text-xs text-fg-subtle">{t('No folder rules yet.')}</p>
+        )}
+        {sorted.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+            <span>
+              {filtered ? t('{shown} of {total} rules', { shown: sorted.length, total: rules.length }) : t('{count} rules', { count: rules.length })}
+            </span>
+            <div className="flex items-center gap-2">
+              <Select<string>
+                aria-label={t('Rules per page')}
+                value={String(view.pageSize)}
+                onValueChange={(n) => change({ pageSize: Number(n) })}
+                options={FOLDER_RULE_PAGE_SIZES.map((n) => ({ value: String(n), label: t('{count} per page', { count: n }) }))}
+                className="w-32"
+              />
+              <IconButton label={t('Previous page')} size="sm" variant="ghost" disabled={shown.page <= 1} onClick={() => setView({ ...view, page: shown.page - 1 })}>
+                <ChevronLeft />
+              </IconButton>
+              <span aria-live="polite">{t('Page {page} of {pages}', { page: shown.page, pages: shown.pages })}</span>
+              <IconButton label={t('Next page')} size="sm" variant="ghost" disabled={shown.page >= shown.pages} onClick={() => setView({ ...view, page: shown.page + 1 })}>
+                <ChevronRight />
+              </IconButton>
+            </div>
+          </div>
         )}
         {selected.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -340,11 +429,13 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
               options={[
                 { value: 'series', label: t('Series') },
                 { value: 'movie', label: t('Movies') },
+                { value: 'documentary', label: t('Documentaries') },
                 { value: 'audiobook', label: t('Audiobooks') },
                 { value: 'ignore', label: t('Ignore') }
               ]}
               className="w-full"
             />
+            {kind === 'documentary' && <p className="text-xs text-fg-subtle">{t('Movies or series, as the names say; they go to Documentaries.')}</p>}
             {kind === 'series' && (
               <div className="flex min-w-0 items-center gap-1">
                 <Button size="sm" variant="secondary" icon={<Tv />} onClick={() => setPicking(true)} className="min-w-0 flex-1" title={title?.title}>
@@ -367,7 +458,7 @@ function FolderRules({ form, values: v, options, scan, forums }: FormSectionProp
           {picking && (
             <DialogContent size="lg" title={t('Series of the folder')} description={t('Every video of the folder will be an episode of the series you choose.')}>
               <CandidateSearch
-                initialTitle={title?.title ?? topicName ?? path.split('/').filter(Boolean).at(-1) ?? ''}
+                initialTitle={title?.title ?? newTopicName ?? path.split('/').filter(Boolean).at(-1) ?? ''}
                 kind="series"
                 onChoose={(c) => {
                   setTitle(c);

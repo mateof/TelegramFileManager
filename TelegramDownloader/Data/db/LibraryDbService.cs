@@ -199,7 +199,8 @@ namespace TelegramDownloader.Data.db
                 Builders<LibraryItem>.Update
                     .Set(x => x.FileCount, item.FileCount)
                     .Set(x => x.EpisodeCount, item.EpisodeCount)
-                    .Set(x => x.ChannelIds, item.ChannelIds))).ToList();
+                    .Set(x => x.ChannelIds, item.ChannelIds)
+                    .Set(x => x.DocumentaryByRule, item.DocumentaryByRule))).ToList();
             return writes.Count == 0 ? Task.CompletedTask : Items.BulkWriteAsync(writes, new BulkWriteOptions { IsOrdered = false });
         }
 

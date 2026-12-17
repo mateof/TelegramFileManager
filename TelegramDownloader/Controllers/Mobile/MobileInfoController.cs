@@ -59,6 +59,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "users.profiles",        // profiles of the administrator with an optional PIN: GET /api/v1/web-auth/profiles, POST /api/v1/web-auth/profile, hasProfiles and profileId in /web-auth/status
             "library.extras",        // cast, crew, trailers, collection, recommendations, certification and missing episodes in GET /api/v1/library/items/{id}; GET /api/v1/library/people/{id}, /collections/{id}, /up-next, /random; minYear, maxYear, minRating, maxRuntime and watch in GET /api/v1/library/items
             "messages.topics",       // groups with topics: isForum in the channel list, GET /api/v1/channels/{id}/topics, topicId in /messages/window, /messages/search and /messages/counts
+            "library.documentaries", // kind=documentary in GET /api/v1/library/items, /random, /recent, /genres and smart lists (movie and series leave documentaries out); isDocumentary in the items; documentaries in /library/stats; the documentary kind of the folder rules
         };
 
         private static readonly string ServerVersion = ResolveServerVersion();

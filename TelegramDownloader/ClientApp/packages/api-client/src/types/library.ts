@@ -12,6 +12,13 @@ export const LibraryKind = {
 
 export type LibraryKind = (typeof LibraryKind)[keyof typeof LibraryKind];
 
+/**
+ * A section of the catalogue: the movies or the series (documentaries left
+ * out), or the documentaries, movies and series (server feature
+ * `library.documentaries`).
+ */
+export type LibrarySection = LibraryKind | 'documentary';
+
 /** Identification status of a library file. */
 export const LibraryFileStatus = {
   Matched: 'matched',
@@ -109,6 +116,8 @@ export interface ApiLibraryItemDto {
   id: string;
   /** `movie` or `series`. */
   kind: LibraryKind | (string & {});
+  /** In the documentaries, not in the movies or series (server feature `library.documentaries`; missing before). */
+  isDocumentary?: boolean;
   title: string;
   originalTitle: string | null;
   year: number | null;
@@ -406,8 +415,12 @@ export interface ApiLibraryStatsDto {
   providers: ApiLibraryProviderDto[];
   /** True when at least one enabled provider has its key. */
   ready: boolean;
+  /** Movies that are not documentaries. */
   movies: number;
+  /** Series that are not documentaries. */
   series: number;
+  /** Movies and series that are documentaries (server feature `library.documentaries`). */
+  documentaries?: number;
   /** Files by status: matched, review, unmatched, ignored. */
   files: Record<string, number>;
   inProgress: number;
@@ -560,7 +573,7 @@ export interface LibraryItemsFilters {
 
 /** Query of `GET /api/v1/library/items`. `sortBy`: `title` (default), `year`, `added`, `rating`, `lastPlayed`. */
 export interface LibraryItemsQuery extends PagedQuery, LibraryItemsFilters {
-  kind?: LibraryKind;
+  kind?: LibrarySection;
   search?: string;
   genre?: string;
   /** `review` keeps only items that have a file whose identification deserves a look. */
@@ -570,7 +583,7 @@ export interface LibraryItemsQuery extends PagedQuery, LibraryItemsFilters {
 
 /** Query of `GET /api/v1/library/random`: `watch` defaults to `unwatched` (`any` for every title). */
 export interface LibraryRandomQuery extends Omit<LibraryItemsFilters, 'watch'> {
-  kind?: LibraryKind;
+  kind?: LibrarySection;
   genre?: string;
   includeHidden?: boolean;
   watch?: LibraryWatchFilter | 'any';
@@ -598,7 +611,7 @@ export interface LibraryLimitQuery {
 
 /** Query of `GET /api/v1/library/recent`. */
 export interface LibraryRecentQuery {
-  kind?: LibraryKind;
+  kind?: LibrarySection;
   /** 1-500 (default 30). */
   limit?: number;
   includeHidden?: boolean;
@@ -621,7 +634,7 @@ export type LibraryListKind = 'manual' | 'smart';
 
 /** What a title of a smart list must be. */
 export interface LibraryListFilter {
-  kind?: LibraryKind | null;
+  kind?: LibrarySection | null;
   genre?: string | null;
   search?: string | null;
   minYear?: number | null;

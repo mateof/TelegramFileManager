@@ -1,6 +1,6 @@
-import type { LibraryItemsSortBy, LibraryKind, LibraryWatchFilter } from '@tfm/api-client';
+import type { LibraryItemsSortBy, LibrarySection, LibraryWatchFilter } from '@tfm/api-client';
 import { Button, EmptyState, IconButton, Input, Select, Spinner } from '@tfm/ui';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Save, Search, SearchX, Sparkles, TriangleAlert, Tv, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Save, Search, SearchX, Sparkles, Telescope, TriangleAlert, Tv, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tfm/ui';
@@ -17,7 +17,7 @@ import '../library.css';
 import { activeFilterCount, decades, formatRuntime, isLibraryDisabled, itemsFilters, parseBrowseFilters, RATING_STEPS, RUNTIME_STEPS } from '../libraryModel';
 import { useGenres, useItemsInfinite, useLibraryStats } from '../queries';
 
-const SECTIONS: Record<string, LibraryKind | 'all'> = { movies: 'movie', series: 'series', all: 'all' };
+const SECTIONS: Record<string, LibrarySection | 'all'> = { movies: 'movie', series: 'series', documentaries: 'documentary', all: 'all' };
 const ANY = '__any';
 
 export default function LibrarySectionPage() {
@@ -27,7 +27,7 @@ export default function LibrarySectionPage() {
   return <Browse key={section} kind={kind} />;
 }
 
-function Browse({ kind }: { kind: LibraryKind | 'all' }) {
+function Browse({ kind }: { kind: LibrarySection | 'all' }) {
   const [params, setParams] = useSearchParams();
   const filters = parseBrowseFilters(params, kind);
   const apiKind = kind === 'all' ? undefined : kind;
@@ -97,8 +97,8 @@ function Browse({ kind }: { kind: LibraryKind | 'all' }) {
 
   if (stats.data?.enabled === false || isLibraryDisabled(items.error)) return <LibraryDisabled />;
 
-  const title = kind === 'movie' ? t('Movies') : kind === 'series' ? t('Series') : t('All titles');
-  const icon = kind === 'movie' ? <Film /> : kind === 'series' ? <Tv /> : <Clapperboard />;
+  const title = kind === 'movie' ? t('Movies') : kind === 'series' ? t('Series') : kind === 'documentary' ? t('Documentaries') : t('All titles');
+  const icon = kind === 'movie' ? <Film /> : kind === 'series' ? <Tv /> : kind === 'documentary' ? <Telescope /> : <Clapperboard />;
   const sortOptions: { value: LibraryItemsSortBy; label: string }[] = [
     { value: 'added', label: t('Date added') },
     { value: 'title', label: t('Title') },

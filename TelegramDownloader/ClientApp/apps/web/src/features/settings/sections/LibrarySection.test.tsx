@@ -34,7 +34,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function show() {
+async function show(first = '/Cine/') {
   const router = createMemoryRouter([{ path: '/settings/:section', element: <SettingsPage /> }], { initialEntries: ['/settings/library'] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -42,7 +42,7 @@ async function show() {
       <ConfirmHost />
     </QueryClientProvider>
   );
-  await screen.findByText('/Cine/');
+  await screen.findByText(first);
   return userEvent.setup();
 }
 
@@ -138,5 +138,21 @@ describe('rules of a topic', { timeout: 30_000 }, () => {
     vi.spyOn(api.channels, 'topics').mockResolvedValue([{ id: 7, title: 'Series', color: '#ff93b2', lastMessageDate: new Date().toISOString(), isPinned: false, isClosed: false }]);
     await show();
     expect(await screen.findByText('Topic: Series')).toBeInTheDocument();
+  });
+
+  it('searches the rules and pages them', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ channelId: 1, path: `/Carpeta ${String(i + 1).padStart(2, '0')}/`, kind: 'movie' }));
+    vi.mocked(api.config.get).mockImplementation(async () => sampleConfig({ libraryEnabled: true, libraryFolderRules: many }));
+    const user = await show('/Carpeta 01/');
+    expect(screen.queryByText('/Carpeta 11/')).not.toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(screen.getByText('/Carpeta 11/')).toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Search rules' }), 'carpeta 03');
+    expect(screen.getByText('/Carpeta 03/')).toBeInTheDocument();
+    expect(screen.queryByText('/Carpeta 11/')).not.toBeInTheDocument();
+    expect(screen.getByText('1 of 12 rules')).toBeInTheDocument();
   });
 });

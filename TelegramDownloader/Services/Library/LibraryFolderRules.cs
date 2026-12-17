@@ -10,8 +10,10 @@ namespace TelegramDownloader.Services.Library
         public const string Ignore = "ignore";
         /// <summary>Audiobooks: the movie and series scan leaves the folder alone, the audiobook scan reads it.</summary>
         public const string Audiobook = "audiobook";
+        /// <summary>Documentaries: each file is a movie or an episode, as its name says, and the title goes to the documentaries.</summary>
+        public const string Documentary = LibraryKind.Documentary;
 
-        public static bool IsValid(string? kind) => kind == Movie || kind == Series || kind == Ignore || kind == Audiobook;
+        public static bool IsValid(string? kind) => kind == Movie || kind == Series || kind == Ignore || kind == Audiobook || kind == Documentary;
 
         /// <summary>Kinds whose files the movie and series scan does not identify.</summary>
         public static bool IsNotVideoLibrary(string? kind) => kind == Ignore || kind == Audiobook;
@@ -32,6 +34,11 @@ namespace TelegramDownloader.Services.Library
         private static readonly HashSet<string> MovieNames = new(StringComparer.OrdinalIgnoreCase)
         {
             "peliculas", "pelicula", "pelis", "cine", "movies", "movie", "films", "film"
+        };
+
+        private static readonly HashSet<string> DocumentaryNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "documentales", "documental", "documentaries", "documentary", "documentaires", "documentaire", "documentarios", "documentario", "docus"
         };
 
         /// <summary>Canonical folder path: forward slashes, leading and trailing slash.</summary>
@@ -98,6 +105,7 @@ namespace TelegramDownloader.Services.Library
             {
                 var name = MediaNameParser.NormalizeForMatch(segments[i]);
                 if (Audiobooks.AudiobookNames.IsBookFolderName(segments[i])) return LibraryRuleKind.Audiobook;
+                if (DocumentaryNames.Contains(name)) return LibraryRuleKind.Documentary;
                 if (SeriesNames.Contains(name)) return LibraryRuleKind.Series;
                 if (MovieNames.Contains(name)) return LibraryRuleKind.Movie;
             }

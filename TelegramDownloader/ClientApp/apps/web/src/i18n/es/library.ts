@@ -293,6 +293,9 @@ const library: Record<string, string> = {
   '{count} movies': '{count} películas',
   '{count} sagas': '{count} sagas',
   '{watched} of {owned} watched': '{watched} de {owned} vistas',
+  'Documentaries': 'Documentales',
+  'New documentaries': 'Documentales nuevos',
+  'Lists': 'Listas',
 };
 
 export default library;

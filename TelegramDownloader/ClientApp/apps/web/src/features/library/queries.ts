@@ -1,4 +1,4 @@
-import type { ApiLibraryScanStateDto, LibraryFileStatus, LibraryItemsQuery, LibraryKind } from '@tfm/api-client';
+import type { ApiLibraryScanStateDto, LibraryFileStatus, LibraryItemsQuery, LibraryKind, LibrarySection } from '@tfm/api-client';
 import { isApiError } from '@tfm/api-client';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tfm/ui';
@@ -13,8 +13,8 @@ export const libraryKeys = {
   stats: ['library', 'stats'] as const,
   scan: ['library', 'scan'] as const,
   continue: ['library', 'continue'] as const,
-  recent: (kind?: LibraryKind) => ['library', 'recent', kind ?? 'all'] as const,
-  genres: (kind?: LibraryKind) => ['library', 'genres', kind ?? 'all'] as const,
+  recent: (kind?: LibrarySection) => ['library', 'recent', kind ?? 'all'] as const,
+  genres: (kind?: LibrarySection) => ['library', 'genres', kind ?? 'all'] as const,
   items: (query: LibraryItemsQuery) => ['library', 'items', query] as const,
   item: (id: string) => ['library', 'item', id] as const,
   person: (id: string) => ['library', 'person', id] as const,
@@ -36,7 +36,7 @@ export function useContinueWatching() {
   return useQuery({ queryKey: libraryKeys.continue, queryFn: ({ signal }) => api.library.continue({ limit: 30 }, signal) });
 }
 
-export function useRecent(kind?: LibraryKind, enabled = true) {
+export function useRecent(kind?: LibrarySection, enabled = true) {
   return useQuery({
     queryKey: libraryKeys.recent(kind),
     queryFn: ({ signal }) => api.library.recent({ kind, limit: 30 }, signal),
@@ -44,7 +44,7 @@ export function useRecent(kind?: LibraryKind, enabled = true) {
   });
 }
 
-export function useGenres(kind?: LibraryKind, enabled = true) {
+export function useGenres(kind?: LibrarySection, enabled = true) {
   return useQuery({
     queryKey: libraryKeys.genres(kind),
     queryFn: ({ signal }) => api.library.genres(kind, signal),

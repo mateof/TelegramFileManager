@@ -530,6 +530,20 @@ const settings: Record<string, string> = {
   'Topic': 'Tema',
   'Topic: {name}': 'Tema: {name}',
   'Two rules point to the same folder or topic': 'Dúas regras apuntan ao mesmo cartafol ou tema',
+  'Clear the filters': 'Quitar os filtros',
+  'Every channel': 'Todas as canles',
+  'Every kind': 'Todos os tipos',
+  'Movies or series, as the names say; they go to Documentaries.': 'Películas ou series, segundo digan os nomes; van a Documentais.',
+  'Next page': 'Páxina seguinte',
+  'No rule matches the search or the filters.': 'Ningunha regra coincide coa busca ou os filtros.',
+  'Page {page} of {pages}': 'Páxina {page} de {pages}',
+  'Previous page': 'Páxina anterior',
+  'Rules per page': 'Regras por páxina',
+  'Search rules': 'Buscar regras',
+  'Search rules...': 'Buscar regras...',
+  '{count} per page': '{count} por páxina',
+  '{count} rules': '{count} regras',
+  '{shown} of {total} rules': '{shown} de {total} regras',
 };
 
 export default settings;

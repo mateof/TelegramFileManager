@@ -239,7 +239,7 @@ namespace TelegramDownloader.Services.Library
         private static string? ValidateFilter(LibraryListFilter? f)
         {
             if (f == null) return null;
-            if (f.Kind != null && !LibraryKind.IsValid(f.Kind)) return "kind must be movie or series";
+            if (f.Kind != null && !LibraryKind.IsSection(f.Kind)) return "kind must be movie, series or documentary";
             // Case does not matter, like in the catalogue (the web sends inProgress and lastPlayed)
             if (f.Watch != null && f.Watch.ToLowerInvariant() is not (LibraryWatchFilter.Unwatched or LibraryWatchFilter.InProgress or LibraryWatchFilter.Watched))
                 return "watch must be unwatched, inprogress or watched";
