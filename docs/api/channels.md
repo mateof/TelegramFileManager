@@ -157,7 +157,9 @@ DELETE /api/v1/channels/{id}/database   # drop the index (files stay in Telegram
 ```
 
 Dropping the index only makes the app forget the folder structure; nothing is
-deleted from Telegram. Rebuild it with a refresh.
+deleted from Telegram. Rebuild it with a refresh. The channel's movies, series
+and audiobooks leave the library too (those with files in other channels keep
+them).
 
 ## Leave or delete a channel
 

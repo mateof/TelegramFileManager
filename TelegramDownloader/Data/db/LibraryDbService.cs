@@ -303,6 +303,9 @@ namespace TelegramDownloader.Data.db
             return r.DeletedCount;
         }
 
+        public async Task<List<long>> GetFileChannelIds() =>
+            await (await Files.DistinctAsync(x => x.ChannelId, FilterDefinition<LibraryFile>.Empty)).ToListAsync();
+
         #endregion
 
         #region Watch

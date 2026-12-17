@@ -173,7 +173,15 @@ A **scan is incremental**: files already identified are not searched again
 unless `force` is set or their name now reads differently (see below), files
 that disappeared from the index are dropped, and anything the user identified
 by hand (`locked`) is never touched. The same title found in several channels
-is **one item** with several files.
+is **one item** with several files. Movies and series left without files are
+removed.
+
+A channel that **leaves the library** takes its files with it: when its index
+is dropped (`DELETE /channels/{id}/database`, or leaving it with
+`deleteLocalDatabase`) its files, and the items left without files, go at once.
+A scan of every channel also forgets the files of any channel that is no
+longer indexed or chosen for the library. Audiobooks do the same, with their
+listening progress.
 
 ### Name cleanup
 

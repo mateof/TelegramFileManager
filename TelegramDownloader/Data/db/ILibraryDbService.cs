@@ -63,6 +63,8 @@ namespace TelegramDownloader.Data.db
         Task DeleteFile(long channelId, string fileId);
         Task DeleteFiles(long channelId, IEnumerable<string> fileIds);
         Task<long> DeleteFilesByChannel(long channelId);
+        /// <summary>The channels that have files in the library.</summary>
+        Task<List<long>> GetFileChannelIds();
 
         // Watch state
         // Watch state, of one profile (a user; "default" is the administrator)

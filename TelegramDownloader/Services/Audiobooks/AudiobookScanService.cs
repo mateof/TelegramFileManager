@@ -133,10 +133,11 @@ namespace TelegramDownloader.Services.Audiobooks
             try
             {
                 var config = GeneralConfigStatic.config;
-                var channels = state.Scope == "all"
+                var all = state.Scope == "all";
+                var channels = all
                     ? LibraryScanService.SelectChannels(config, await _lib.GetChannelDatabaseNames())
                     : new List<string> { state.Scope };
-                await ScanAsync(state, channels, ct);
+                await ScanAsync(state, channels, ct, forgetOthers: all);
             }
             catch (Exception ex)
             {
@@ -183,13 +184,27 @@ namespace TelegramDownloader.Services.Audiobooks
             }
         }
 
-        public async Task ScanAsync(AudiobookScanState state, List<string> channels, CancellationToken ct)
+        /// <param name="forgetOthers">
+        /// Whether <paramref name="channels"/> are all the channels of the library:
+        /// the books of any other channel (deleted, left, its index dropped or
+        /// no longer chosen) are forgotten.
+        /// </param>
+        public async Task ScanAsync(AudiobookScanState state, List<string> channels, CancellationToken ct, bool forgetOthers = false)
         {
             var run = new ScanRun { State = state };
             state.ChannelsTotal = channels.Count;
             await _db.SaveScanState(state);
             try
             {
+                if (forgetOthers)
+                {
+                    var keep = channels.Select(c => long.TryParse(c, out var id) ? id : 0).ToHashSet();
+                    foreach (var channelId in (await _db.GetBookChannelIds()).Where(c => !keep.Contains(c)))
+                    {
+                        var removed = await ForgetChannelAsync(channelId);
+                        run.Update(st => st.BooksRemoved += removed);
+                    }
+                }
                 var work = new List<Work>();
                 foreach (var channel in channels)
                 {
@@ -254,6 +269,20 @@ namespace TelegramDownloader.Services.Audiobooks
                 copy = run.State.Clone();
             }
             try { await _db.SaveScanState(copy); } catch (Exception ex) { _logger.LogDebug(ex, "Could not save the audiobook scan progress"); }
+        }
+
+        /// <summary>
+        /// Forgets the books of a channel that is gone (deleted, left or its
+        /// index dropped), with their listening progress. Returns the books removed.
+        /// </summary>
+        public async Task<int> ForgetChannelAsync(long channelId)
+        {
+            var books = await _db.GetBooksByChannel(channelId);
+            if (books.Count == 0) return 0;
+            await _db.DeleteBooks(books.Select(b => b.Id));
+            foreach (var book in books) await _db.DeleteProgress(book.Id);
+            _logger.LogInformation("Audiobooks: forgot {Count} books of channel {Channel}, which is no longer in the library", books.Count, channelId);
+            return books.Count;
         }
 
         /// <summary>Groups the audio files of a channel in books, drops the books that are gone and returns what has to be read or identified.</summary>

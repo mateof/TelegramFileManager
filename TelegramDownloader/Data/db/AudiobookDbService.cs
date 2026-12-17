@@ -13,6 +13,8 @@ namespace TelegramDownloader.Data.db
         Task<List<Audiobook>> GetBooksByChannel(long channelId);
         Task UpsertBook(Audiobook book);
         Task DeleteBooks(IEnumerable<string> ids);
+        /// <summary>The channels that have audiobooks.</summary>
+        Task<List<long>> GetBookChannelIds();
 
         Task<AudiobookProgress?> GetProgress(string bookId);
         Task<List<AudiobookProgress>> GetAllProgress();
@@ -79,6 +81,9 @@ namespace TelegramDownloader.Data.db
 
         public Task UpsertBook(Audiobook book) =>
             Books.ReplaceOneAsync(x => x.Id == book.Id, book, new ReplaceOptions { IsUpsert = true });
+
+        public async Task<List<long>> GetBookChannelIds() =>
+            await (await Books.DistinctAsync(x => x.ChannelId, FilterDefinition<Audiobook>.Empty)).ToListAsync();
 
         public async Task DeleteBooks(IEnumerable<string> ids)
         {

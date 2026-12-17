@@ -223,13 +223,14 @@ namespace TelegramDownloader.Services.Library
             {
                 var config = GeneralConfigStatic.config;
                 List<string> channels;
+                var all = state.Folders == null && state.Scope == "all";
                 if (state.Folders != null)
                     channels = state.Folders.Select(f => f.ChannelId.ToString()).Distinct().ToList();
-                else if (state.Scope == "all")
+                else if (all)
                     channels = SelectChannels(config, await _lib.GetChannelDatabaseNames());
                 else
                     channels = new List<string> { state.Scope };
-                await ScanAsync(state, channels, state.Force, ct);
+                await ScanAsync(state, channels, state.Force, ct, forgetOthers: all);
             }
             catch (Exception ex)
             {
@@ -326,7 +327,12 @@ namespace TelegramDownloader.Services.Library
             }
         }
 
-        public async Task ScanAsync(LibraryScanState state, List<string> channels, bool force, CancellationToken ct)
+        /// <param name="forgetOthers">
+        /// Whether <paramref name="channels"/> are all the channels of the library:
+        /// the files of any other channel (deleted, left, its index dropped or
+        /// no longer chosen) are forgotten, and the items left without files go.
+        /// </param>
+        public async Task ScanAsync(LibraryScanState state, List<string> channels, bool force, CancellationToken ct, bool forgetOthers = false)
         {
             _seasonCache.Clear();
             var run = new ScanRun { State = state };
@@ -334,6 +340,8 @@ namespace TelegramDownloader.Services.Library
             await _lib.SaveScanState(state);
             try
             {
+                if (forgetOthers)
+                    await ForgetOtherChannelsAsync(channels, run);
                 var entries = await FindChangesAsync(channels, force, run, ct);
                 var groups = GroupByTitle(entries);
                 state.FilesToProcess = entries.Count;
@@ -386,6 +394,40 @@ namespace TelegramDownloader.Services.Library
                     }
                 }
             }
+        }
+
+        private async Task ForgetOtherChannelsAsync(List<string> channels, ScanRun run)
+        {
+            var keep = channels.Select(c => long.TryParse(c, out var id) ? id : 0).ToHashSet();
+            foreach (var channelId in (await _lib.GetFileChannelIds()).Where(c => !keep.Contains(c)))
+            {
+                var (items, removed) = await DeleteChannelFilesAsync(channelId);
+                foreach (var item in items) run.Touch(item);
+                run.Update(st => st.FilesRemoved += removed);
+            }
+        }
+
+        /// <summary>
+        /// Forgets the files of a channel that is gone (deleted, left or its
+        /// index dropped). The movies and series left without files go; those
+        /// with files of other channels stay with them. Returns the files removed.
+        /// </summary>
+        public async Task<int> ForgetChannelAsync(long channelId)
+        {
+            var (items, removed) = await DeleteChannelFilesAsync(channelId);
+            if (removed > 0) await RecountAsync(items);
+            return removed;
+        }
+
+        /// <summary>Deletes the library files of a channel and returns the items they belonged to.</summary>
+        private async Task<(List<string> Items, int Removed)> DeleteChannelFilesAsync(long channelId)
+        {
+            var files = await _lib.GetFilesByChannel(channelId);
+            if (files.Count == 0) return (new List<string>(), 0);
+            var items = files.Where(f => f.ItemId != null).Select(f => f.ItemId!).Distinct().ToList();
+            var removed = (int)await _lib.DeleteFilesByChannel(channelId);
+            _logger.LogInformation("Library: forgot {Count} files of channel {Channel}, which is no longer in the library", removed, channelId);
+            return (items, removed);
         }
 
         /// <summary>
