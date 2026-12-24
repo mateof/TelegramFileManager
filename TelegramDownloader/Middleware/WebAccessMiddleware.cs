@@ -106,6 +106,8 @@ namespace TelegramDownloader.Middleware
                 CookieAuthenticated = WebAuthSession.IsSignedIn(context),
                 TcpRemoteAddress = original.RemoteAddress,
                 ProxyHeadersPresent = original.ProxyHeadersPresent,
+                // After UseForwardedHeaders: the real client behind a trusted proxy
+                RemoteClient = !NetworkRules.IsPrivateOrLoopback(context.Connection.RemoteIpAddress),
                 Origin = req.Headers.Origin.ToString(),
                 SecFetchSite = req.Headers["Sec-Fetch-Site"].ToString(),
                 RequestedWith = req.Headers[WebAccessPolicy.CsrfHeaderName].ToString()
@@ -142,6 +144,14 @@ namespace TelegramDownloader.Middleware
                     await WriteError(context, StatusCodes.Status403Forbidden, ApiErrorCodes.CsrfHeaderMissing,
                         "Missing anti-forgery header",
                         $"Send '{WebAccessPolicy.CsrfHeaderName}: {WebAccessPolicy.CsrfHeaderValue}' on state-changing requests");
+                    return;
+
+                case AccessFailure.RemoteNeedsPassword:
+                    _logger.LogWarning("Rejected {Method} {Path} from {IP}: no web password and not on the local network",
+                        context.Request.Method, context.Request.Path, ip);
+                    await WriteError(context, StatusCodes.Status403Forbidden, ApiErrorCodes.RemoteNeedsPassword,
+                        "Set a web password to use the server from outside the local network",
+                        $"Without a web password only the local network, or a client with the API key in the {ApiKeyHeader} header, may use the server");
                     return;
 
                 case AccessFailure.InvalidApiKey:

@@ -107,7 +107,7 @@ namespace TelegramDownloader.Controllers.Mobile
                 var name = fileName ?? doc.Filename ?? $"audio_{fileId}";
 
                 // Check if file is cached locally - serve immediately with range support
-                var cacheFileName = $"{channelId}-{fileId}-{name}";
+                var cacheFileName = FileService.TempCacheName($"{channelId}-{fileId}-{name}");
                 var tempPath = Path.Combine(FileService.TEMPDIR, "_temp");
                 var cachedFilePath = Path.Combine(tempPath, cacheFileName);
 
@@ -231,7 +231,7 @@ namespace TelegramDownloader.Controllers.Mobile
                 var mimeType = FileService.getMimeType(dbFile.Type?.TrimStart('.') ?? "mp3");
 
                 // Build cache file path
-                var cacheFileName = $"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}";
+                var cacheFileName = FileService.TempCacheName($"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}");
                 var tempPath = Path.Combine(FileService.TEMPDIR, "_temp");
                 var filePath = Path.Combine(tempPath, cacheFileName);
 
@@ -495,7 +495,7 @@ namespace TelegramDownloader.Controllers.Mobile
 
                 // Security check
                 var resolvedPath = Path.GetFullPath(fullPath);
-                if (!resolvedPath.StartsWith(Path.GetFullPath(basePath)))
+                if (!TelegramDownloader.Services.Api.LocalPathGuard.IsSameOrInside(Path.GetFullPath(basePath), resolvedPath))
                 {
                     return BadRequest(ApiResponse<object>.Fail("Invalid path"));
                 }
@@ -631,7 +631,7 @@ namespace TelegramDownloader.Controllers.Mobile
                 }
 
                 var name = doc.Filename ?? $"audio_{fileId}";
-                var tempPath = Path.Combine(FileService.TEMPDIR, "_temp", $"{channelId}-{fileId}-{name}");
+                var tempPath = FileService.TempCachePath($"{channelId}-{fileId}-{name}");
 
                 // Check if already cached
                 if (System.IO.File.Exists(tempPath) && new FileInfo(tempPath).Length == doc.size)
@@ -722,7 +722,7 @@ namespace TelegramDownloader.Controllers.Mobile
                 var mimeType = FileService.getMimeType(dbFile.Type?.TrimStart('.') ?? "mp3");
 
                 // Build cache file path - same format as StreamAudioByTfmId
-                var cacheFileName = $"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}";
+                var cacheFileName = FileService.TempCacheName($"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}");
                 var tempPath = Path.Combine(FileService.TEMPDIR, "_temp");
                 var filePath = Path.Combine(tempPath, cacheFileName);
 
@@ -1021,7 +1021,7 @@ namespace TelegramDownloader.Controllers.Mobile
                 var decodedPath = Uri.UnescapeDataString(path).TrimStart('/');
                 var fullPath = Path.Combine(basePath, decodedPath);
                 var resolvedPath = Path.GetFullPath(fullPath);
-                if (!resolvedPath.StartsWith(Path.GetFullPath(basePath)))
+                if (!TelegramDownloader.Services.Api.LocalPathGuard.IsSameOrInside(Path.GetFullPath(basePath), resolvedPath))
                 {
                     return BadRequest(ApiResponse<object>.Fail("Invalid path"));
                 }

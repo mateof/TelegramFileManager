@@ -52,6 +52,21 @@ namespace TelegramDownloader.Services.WebAuth
             return PrivateNetworks.Any(n => n.BaseAddress.AddressFamily == ip.AddressFamily && n.Contains(ip));
         }
 
+        /// <summary>
+        /// The key a rate limiter counts a client by: the IPv4 address, or the /64
+        /// network of an IPv6 address (one home or server gets a whole /64, so
+        /// counting single addresses would let it try without limit).
+        /// </summary>
+        public static string RateLimitKey(IPAddress? address)
+        {
+            if (address == null) return "unknown";
+            var ip = Normalize(address);
+            if (ip.AddressFamily != AddressFamily.InterNetworkV6 || IPAddress.IsLoopback(ip)) return ip.ToString();
+            var bytes = ip.GetAddressBytes();
+            for (var i = 8; i < bytes.Length; i++) bytes[i] = 0;
+            return new IPAddress(bytes).ToString() + "/64";
+        }
+
         /// <summary>True when any reverse proxy header is present.</summary>
         public static bool HasProxyHeaders(IHeaderDictionary headers) =>
             ProxyHeaders.Any(h => headers.ContainsKey(h));

@@ -72,6 +72,7 @@ const auth: Record<string, string> = {
   'Who is watching?': 'Quen está a ver?',
   'With PIN': 'Con PIN',
   'Wrong PIN': 'PIN incorrecto',
+  'The first password can only be set from the local network. Open the server from a device at home and try again.': 'O primeiro contrasinal só se pode poñer dende a rede local. Abre o servidor dende un dispositivo da casa e téntao de novo.',
 };
 
 export default auth;

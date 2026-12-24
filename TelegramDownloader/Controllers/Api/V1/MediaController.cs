@@ -423,7 +423,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             var folder = Path.Combine(FileService.TEMPDIR, "_temp");
             Directory.CreateDirectory(folder);
             var key = entry.MessageId != null ? entry.MessageId.ToString() : entry.Id;
-            return Path.Combine(folder, $"{channelId}-{key}-{entry.Name}");
+            return FileService.TempCachePath($"{channelId}-{key}-{entry.Name}");
         }
 
         private void SetDisposition(string? fileName, bool attachment)

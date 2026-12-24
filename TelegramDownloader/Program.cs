@@ -362,6 +362,10 @@ var app = builder.Build();
 // must decide on the real TCP peer, never on a client-supplied header.
 app.UseMiddleware<TelegramDownloader.Middleware.ConnectionInfoCaptureMiddleware>();
 
+// nosniff / frame / referrer headers, and a script-less sandbox for HTML or SVG
+// files served as files (a Telegram file must not run with the app's origin).
+app.UseMiddleware<TelegramDownloader.Middleware.SecurityHeadersMiddleware>();
+
 // Configure forwarded headers for reverse proxy support (HTTPS via nginx, traefik, etc.)
 // Only proxies listed in TrustedProxies (IPs/CIDRs; appsettings/env
 // "TrustedProxies" or config.json "trusted_proxies"; default: loopback and

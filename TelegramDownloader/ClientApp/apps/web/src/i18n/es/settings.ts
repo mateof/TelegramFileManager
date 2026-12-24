@@ -107,7 +107,7 @@ const settings: Record<string, string> = {
   'API key for apps': 'API key para apps',
   'TFM apps': 'Apps de TFM',
   'WebDAV user': 'Usuario WebDAV',
-  'HTTP Basic user of the native WebDAV endpoint (/webdav). Leave it empty to leave WebDAV open.': 'Usuario HTTP Basic del endpoint WebDAV nativo (/webdav). Déjalo vacío para dejar WebDAV abierto.',
+  'HTTP Basic user of the native WebDAV endpoint (/webdav). Without a user, WebDAV only answers the local network.': 'Usuario HTTP Basic del endpoint WebDAV nativo (/webdav). Sin usuario, WebDAV solo responde a la red local.',
   'WebDAV password': 'Contraseña WebDAV',
   'HTTP Basic password of the WebDAV endpoint. Serve WebDAV over HTTPS: Basic authentication is encoded, not encrypted.': 'Contraseña HTTP Basic del endpoint WebDAV. Sirve WebDAV por HTTPS: la autenticación Basic va codificada, no cifrada.',
   'WebDAV address': 'Dirección WebDAV',

@@ -188,7 +188,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         {
             if (request == null || string.IsNullOrWhiteSpace(request.Name))
                 return BadRequestResult("A folder name is required");
-            if (request.Name.Contains('/') || request.Name.Contains('\\'))
+            if (!IsPlainName(request.Name))
                 return BadRequestResult("A folder name cannot contain path separators");
 
             if (!TryResolve(request.Path, out var parentAbsolute, out var parentRelative, out var error))
@@ -211,6 +211,16 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
         }
 
+        /// <summary>
+        /// One name of a file or folder: no separators, no drive colon (on Windows
+        /// "C:x" is a path of its own) and not "." or "..".
+        /// </summary>
+        public static bool IsPlainName(string name)
+        {
+            var n = name.Trim();
+            return n.Length > 0 && n != "." && n != ".." && n.IndexOfAny(new[] { '/', '\\', ':' }) < 0;
+        }
+
         /// <summary>Renames a local file or directory.</summary>
         [HttpPost("rename")]
         [ProducesResponseType(typeof(ApiResult<ApiFileDto>), StatusCodes.Status200OK)]
@@ -218,7 +228,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         {
             if (request == null || string.IsNullOrWhiteSpace(request.NewName))
                 return BadRequestResult("A new name is required");
-            if (request.NewName.Contains('/') || request.NewName.Contains('\\'))
+            if (!IsPlainName(request.NewName))
                 return BadRequestResult("A name cannot contain path separators");
 
             if (!TryResolve(request.Path, out var absolute, out var relative, out var error))

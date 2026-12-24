@@ -201,7 +201,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             var folder = Path.Combine(FileService.TEMPDIR, "_temp");
             Directory.CreateDirectory(folder);
             var key = entry.MessageId != null ? entry.MessageId.ToString() : entry.Id;
-            var cachePath = Path.Combine(folder, $"{channelId}-{key}-{entry.Name}");
+            var cachePath = FileService.TempCachePath($"{channelId}-{key}-{entry.Name}");
             if (System.IO.File.Exists(cachePath) && new FileInfo(cachePath).Length >= entry.Size)
                 return await System.IO.File.ReadAllBytesAsync(cachePath);
 

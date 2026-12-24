@@ -211,7 +211,7 @@ namespace TelegramDownloader.Controllers.Mobile
 
                 // Security check - ensure path is within LOCALDIR
                 var resolvedPath = Path.GetFullPath(fullPath);
-                if (!resolvedPath.StartsWith(Path.GetFullPath(basePath)))
+                if (!TelegramDownloader.Services.Api.LocalPathGuard.IsSameOrInside(Path.GetFullPath(basePath), resolvedPath))
                 {
                     return BadRequest(ApiResponse<FolderContentsDto>.Fail("Invalid path"));
                 }

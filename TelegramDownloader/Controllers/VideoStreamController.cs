@@ -207,7 +207,7 @@ namespace TelegramDownloader.Controllers
         private static string CachePathOf(string idChannel, BsonFileManagerModel file, string name)
         {
             string tempFileName = $"{idChannel}-{(file.MessageId != null ? file.MessageId.ToString() : file.Id)}-{name}";
-            return Path.Combine(FileService.TEMPDIR, "_temp", tempFileName);
+            return FileService.TempCachePath(tempFileName);
         }
 
         private async Task<string> EnsureFileDownloaded(string idChannel, BsonFileManagerModel file, string name)

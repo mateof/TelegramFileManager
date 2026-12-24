@@ -51,11 +51,9 @@ namespace TelegramDownloader.Controllers
                 return BadRequest("Path is required");
             }
 
-            // Decode and clean the path
-            path = Uri.UnescapeDataString(path);
-
-            // Build the full path from the local directory
-            var fullPath = Path.Combine(FileService.LOCALDIR, path.TrimStart('/').Replace("/", Path.DirectorySeparatorChar.ToString()));
+            // Only files inside the local folder (no "..", absolute or drive paths)
+            var fullPath = ResolveLocal(path);
+            if (fullPath == null) return BadRequest("Invalid path");
 
             if (!System.IO.File.Exists(fullPath))
             {
@@ -130,8 +128,8 @@ namespace TelegramDownloader.Controllers
                     return BadRequest("Path is required");
                 }
 
-                path = Uri.UnescapeDataString(path);
-                var fullPath = Path.Combine(FileService.LOCALDIR, path.TrimStart('/').Replace("/", Path.DirectorySeparatorChar.ToString()));
+                var fullPath = ResolveLocal(path);
+                if (fullPath == null) return BadRequest("Invalid path");
 
                 if (!System.IO.File.Exists(fullPath))
                 {
@@ -200,6 +198,15 @@ namespace TelegramDownloader.Controllers
             }
         }
 
+        /// <summary>
+        /// The file a client path names inside the local folder, or null when the
+        /// path leaves it (the query string is already decoded by ASP.NET Core).
+        /// </summary>
+        public static string? ResolveLocal(string path) =>
+            TelegramDownloader.Services.Api.LocalPathGuard.TryResolve(FileService.LOCALDIR, path, out var absolute, out _, out _)
+                ? absolute
+                : null;
+
         private async Task TranscodeAndStream(string sourcePath, Stream outputStream, CancellationToken cancellationToken)
         {
             // FFmpeg arguments for transcoding to browser-compatible MP4
@@ -213,26 +220,28 @@ namespace TelegramDownloader.Controllers
             // -f mp4: output format
             // pipe:1: output to stdout
 
-            var ffmpegArgs = $"-i \"{sourcePath}\" " +
-                            "-c:v libx264 -preset ultrafast -crf 23 " +
-                            "-c:a aac -b:a 128k " +
-                            "-movflags frag_keyframe+empty_moov+faststart " +
-                            "-f mp4 pipe:1";
-
-            _logger.LogDebug("FFmpeg command: ffmpeg {Args}", ffmpegArgs);
-
-            using var process = new Process
+            // One argument each: a quote in the file name cannot add options
+            string[] ffmpegArgs =
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = "ffmpeg",
-                    Arguments = ffmpegArgs,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
+                "-i", sourcePath,
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+                "-c:a", "aac", "-b:a", "128k",
+                "-movflags", "frag_keyframe+empty_moov+faststart",
+                "-f", "mp4", "pipe:1"
             };
+
+            _logger.LogDebug("FFmpeg command: ffmpeg {Args}", string.Join(' ', ffmpegArgs));
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "ffmpeg",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in ffmpegArgs) startInfo.ArgumentList.Add(arg);
+            using var process = new Process { StartInfo = startInfo };
 
             process.Start();
 
