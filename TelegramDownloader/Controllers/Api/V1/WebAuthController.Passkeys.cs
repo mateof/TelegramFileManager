@@ -41,7 +41,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong current password"));
             }
             if (!result.Succeeded) return PasskeyError(result);
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            _auth.RateLimiter.RegisterSuccess(RateKey);
             return OkResult(ToBeginDto(begin!));
         }
 
@@ -102,7 +102,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
             if (!result.Succeeded) return PasskeyError(result);
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            _auth.RateLimiter.RegisterSuccess(RateKey);
             await WebAuthSession.SignInAsync(HttpContext, _auth, request.Remember);
             _logger.LogInformation("Web sign-in with a passkey from {IP}", ClientIp);
             return OkResult(BuildStatus(signedIn: true, CurrentUser.Admin));
@@ -187,7 +187,11 @@ namespace TelegramDownloader.Controllers.Api.V1
             }
             var decision = HttpContext.GetWebAccess();
             var mode = User?.FindFirst(WebAuthSession.ModeClaim)?.Value;
-            if (decision is { Allowed: true, Method: AccessMethod.Cookie } && WebAuthSession.IsSignedIn(HttpContext) && mode == "password")
+            // The administrator itself: a session using one of its profiles may not
+            // touch the passkeys (they open the administrator's account).
+            var profile = User?.FindFirst(WebAuthSession.ProfileClaim)?.Value;
+            if (decision is { Allowed: true, Method: AccessMethod.Cookie } && WebAuthSession.IsSignedIn(HttpContext) && mode == "password"
+                && string.IsNullOrEmpty(profile))
                 return true;
 
             denied = StatusCode(StatusCodes.Status403Forbidden,

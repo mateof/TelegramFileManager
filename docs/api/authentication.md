@@ -246,14 +246,23 @@ The web app (`/app`) can be protected with a **password**. It is optional and of
 | | No password (default) | Password set |
 |---|---|---|
 | `/` and the page URLs of the former Blazor UI (`/config`, `/fm/{id}`…) | public (they only redirect to `/app/…`) | public (the web app shows its login page) |
-| `/api/v1/**`, `/api/mobile/**`, `/hubs/**` | API key when one is configured, otherwise open. A web session cookie also works | cookie, API key or LAN bypass |
-| Media/file endpoints outside v1 (`/api/file/*`, `/api/video/*`, `/api/localvideo/*`, `/api/channel/image/*`, `/api/Log/Download`, `/api/app/*`), `/local/**`, `/img/telegram/**` | open | cookie, API key or LAN bypass |
-| Swagger (`/api-docs`, `/swagger`) | open | cookie, API key or LAN bypass |
-| `/api/v1/web-auth/**` | always reachable | always reachable (the endpoint checks what it needs) |
+| `/api/v1/**`, `/api/mobile/**`, `/hubs/**` | Local network: API key when one is configured, otherwise open; a web session cookie also works. Outside it: only the API key | cookie, API key or LAN bypass |
+| Media/file endpoints outside v1 (`/api/file/*`, `/api/video/*`, `/api/localvideo/*`, `/api/channel/image/*`, `/api/app/*`), `/local/**`, `/img/telegram/**` | Local network: open. Outside it: only the API key | cookie, API key or LAN bypass |
+| Swagger (`/api-docs`, `/swagger`) | Local network: open. Outside it: only the API key | cookie, API key or LAN bypass |
+| `/api/v1/web-auth/**` | always reachable; from outside the local network as nobody (no open session, and the first password cannot be set) | always reachable (the endpoint checks what it needs) |
 | `/api/v1/system/ping` | like the rest of `/api/v1` | reachable without credentials; a **wrong** API key still gets `401` |
-| `/webdav/**` | its own HTTP Basic auth (unchanged) | its own HTTP Basic auth (unchanged) |
+| `/webdav/**` | its own HTTP Basic auth; without a WebDAV user, only the local network | its own HTTP Basic auth; without a WebDAV user, only the local network |
 | `/app/**`, `wwwroot` assets (`/favicon.ico`) | public | public |
-| Any other path | open | cookie, API key or LAN bypass |
+| Any other path | Local network: open. Outside it: only the API key | cookie, API key or LAN bypass |
+
+**Without a password, only the local network.** "Local network" is the
+client address — the socket peer, or the address a trusted reverse proxy
+forwarded (`TrustedProxies`) — being loopback or private. From anywhere else a
+server without a web password answers only requests that carry the API key
+(`403 remote_needs_password` otherwise), does not hand out the open-mode
+session cookie, and refuses `POST /api/v1/web-auth/setup`: the first password
+is set from the local network, so whoever reaches an exposed server first
+cannot take it over.
 
 "API key" means the same key as always, sent as `X-Api-Key`, `?apiKey=`,
 `?access_token=` or `Authorization: Bearer`. While a password is set, the API
@@ -307,6 +316,15 @@ header to a cross-origin request without a CORS preflight. The SignalR JS
 client must pass the header too:
 `new HubConnectionBuilder().withUrl("/hubs/events", { headers: { "X-Requested-With": "tfm" } })`.
 
+### Security headers
+
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options:
+SAMEORIGIN` and `Referrer-Policy: same-origin`. HTML, XHTML, SVG and XML served
+as files (Telegram files, `/local/**`, WebDAV…) also get
+`Content-Security-Policy: sandbox`: they open in a unique origin without
+scripts, so a file posted in a channel cannot use the API with the session.
+The web app (`/app`) and Swagger are not sandboxed.
+
 ### The cookie
 
 `tfm_session`: HttpOnly, `SameSite=Strict`, `Secure` when the request is HTTPS
@@ -316,7 +334,7 @@ session cookie with a 12 h idle timeout. Setting, changing or removing the
 password signs out every session.
 
 Without a password, `GET /api/v1/web-auth/status` from a same-origin browser
-issues a session cookie too, so the web app can call the API even when an API
+on the local network issues a session cookie too, so the web app can call the API even when an API
 key is configured (the open web UI gives the same access anyway). Those
 cookies stop working as soon as a password is set.
 
@@ -354,7 +372,7 @@ The web app shows the login page when `passwordSet && !authenticated && !lanBypa
 
 | Method | Path | Body | Needs | Errors |
 |---|---|---|---|---|
-| `POST` | `/api/v1/web-auth/setup` | `{ "password": "…" }` | no password set yet | `400 weak_password` (under 8 chars), `409 password_already_set` |
+| `POST` | `/api/v1/web-auth/setup` | `{ "password": "…" }` | no password set yet, from the local network | `400 weak_password` (under 8 chars), `403 remote_needs_password`, `409 password_already_set` |
 | `POST` | `/api/v1/web-auth/login` | `{ "username": "…", "password": "…", "remember": true }` (no `username`: the administrator) | — | `401 invalid_credentials`, `409 password_not_set`, `429 too_many_attempts` (+ `Retry-After` seconds) |
 | `POST` | `/api/v1/web-auth/logout` | — | — | — |
 | `POST` | `/api/v1/web-auth/password` | `{ "currentPassword": "…", "newPassword": "…" }` | authenticated | `401 unauthorized` / `401 invalid_credentials`, `400 weak_password`, `409 password_not_set`, `429 too_many_attempts` |
@@ -365,9 +383,12 @@ The web app shows the login page when `passwordSet && !authenticated && !lanBypa
 under the new password; `logout` clears it. "Authenticated" means cookie, API
 key or LAN bypass while a password is set.
 
-Wrong passwords are limited per client IP: 5 per minute are tolerated, the next
-one locks the IP out for 1 minute, doubling on every further lockout up to 30
-minutes. Every failure is logged with the IP.
+Wrong passwords are limited per client IP (an IPv6 client is counted by its
+`/64`): 5 per minute are tolerated, the next one locks the IP out for 1 minute,
+doubling on every further lockout up to 30 minutes. Every failure is logged
+with the IP. Only signing in as the administrator clears the failures of an
+IP; a user signing in with its own account does not, so it cannot be used to
+keep guessing the administrator's password.
 
 The password is stored as a PBKDF2 hash (ASP.NET Core Identity `PasswordHasher`,
 HMAC-SHA512, random salt, 100 000 iterations) in the config database
@@ -507,6 +528,9 @@ sign in; the password keeps working as the fallback. Any authenticator works:
 password managers with synced passkeys (Bitwarden, 1Password, iCloud Keychain,
 Google Password Manager), the platform authenticator (Windows Hello, Touch ID,
 Android) and security keys. Capability string: `webAuth.passkeys`.
+
+Only the administrator's own browser session manages them: a session switched to
+one of its profiles gets `403 session_required`.
 
 | Method | Path | Body | Needs | Errors |
 |---|---|---|---|---|

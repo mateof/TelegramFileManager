@@ -166,7 +166,13 @@ export function WebSetupScreen() {
             <PasswordInput id={id} value={repeat} onChange={setRepeat} autoComplete="new-password" describedBy={describedBy} invalid={invalid} />
           )}
         </Field>
-        {setup.isError && <p className="text-sm text-danger">{errorMessage(setup.error)}</p>}
+        {setup.isError && (
+          <p className="text-sm text-danger">
+            {isApiError(setup.error) && setup.error.code === ApiErrorCodes.RemoteNeedsPassword
+              ? t('The first password can only be set from the local network. Open the server from a device at home and try again.')
+              : errorMessage(setup.error)}
+          </p>
+        )}
         <Button type="submit" size="lg" loading={setup.isPending} disabled={!valid} icon={<ShieldCheck />}>
           {t('Save and continue')}
         </Button>

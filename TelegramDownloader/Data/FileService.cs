@@ -330,9 +330,24 @@ namespace TelegramDownloader.Data
             return response;
         }
 
+        /// <summary>
+        /// A name of the temporary cache made of client input or of a Telegram file
+        /// name, as one safe file name: separators, drive colons and control
+        /// characters become '_', so it can never point outside the cache.
+        /// </summary>
+        public static string TempCacheName(string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return "_";
+            var safe = new string(name.Select(c => c == '/' || c == '\\' || c == ':' || char.IsControl(c) ? '_' : c).ToArray());
+            return safe == "." || safe == ".." ? "_" : safe;
+        }
+
+        /// <summary>The path of a file of the temporary cache (see <see cref="TempCacheName"/>).</summary>
+        public static string TempCachePath(string? name) => System.IO.Path.Combine(TEMPDIR, "_temp", TempCacheName(name));
+
         public FileStream? ExistFileIntempFolder(string id)
         {
-            String filePath = System.IO.Path.Combine(TEMPDIR, "_temp", id);
+            String filePath = TempCachePath(id);
             if (File.Exists(filePath))
             {
                 return new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -1280,9 +1295,32 @@ namespace TelegramDownloader.Data
                 + (keyQuery.Length > 0 ? "?" + keyQuery : string.Empty);
         }
 
+        /// <summary>
+        /// A channel database name as clients send it (a channel id): letters,
+        /// digits, '-' and '_' only, so it is never a path.
+        /// </summary>
+        public static bool IsChannelDbName(string? name) =>
+            !string.IsNullOrEmpty(name) && name.Length <= 64 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_');
+
+        /// <summary>The folder of a channel path a .strm export is written to: one safe name.</summary>
+        private static string StrmFolderName(string path)
+        {
+            var name = Path.GetFileName((path ?? "").TrimEnd('/'));
+            return name.Length == 0 ? "" : TempCacheName(name);
+        }
+
+        /// <summary>Where one entry of a .strm export goes, or null when its index path would leave <paramref name="basePath"/>.</summary>
+        private static string? StrmEntryPath(string basePath, string path, BsonFileManagerModel file)
+        {
+            var relative = file.FilePath.Length >= path.Length ? file.FilePath.Substring(path.Length) : "";
+            var full = Path.GetFullPath(Path.Combine(basePath, relative.TrimStart('/', '\\')));
+            return TelegramDownloader.Services.Api.LocalPathGuard.IsSameOrInside(Path.GetFullPath(basePath), full) ? full : null;
+        }
+
         public async Task<String> CreateStrmFiles(string path, string dbName, string host)
         {
-            String folderPathName = Path.GetFileName(path.TrimEnd('/'));
+            if (!IsChannelDbName(dbName)) throw new ArgumentException("Invalid channel id", nameof(dbName));
+            String folderPathName = StrmFolderName(path);
             String strmPath = Path.Combine(TEMPDIR, "Strm");
 
 
@@ -1323,7 +1361,8 @@ namespace TelegramDownloader.Data
             List<BsonFileManagerModel> filesAndFolders = await _db.getAllChildFilesInDirectory(dbName, path);
             foreach (BsonFileManagerModel file in filesAndFolders)
             {
-                String filePath = Path.Combine(basePath, file.FilePath.Substring(path.Length));
+                String? filePath = StrmEntryPath(basePath, path, file);
+                if (filePath == null) continue;
                 if (file.IsFile)
                 {
                     if (FileExtensionTypeTest.isVideoExtension(file.Type) || FileExtensionTypeTest.isAudioExtension(file.Type))
@@ -1348,8 +1387,12 @@ namespace TelegramDownloader.Data
 
         public async Task CreateStrmFilesToLocal(string path, string dbName, string host, string destinationFolder)
         {
-            String folderPathName = Path.GetFileName(path.TrimEnd('/'));
-            String basePath = Path.Combine(LOCALDIR, destinationFolder, folderPathName);
+            if (!IsChannelDbName(dbName)) throw new ArgumentException("Invalid channel id", nameof(dbName));
+            // The destination is a folder of the local storage, never a path outside it
+            if (!TelegramDownloader.Services.Api.LocalPathGuard.TryResolve(LOCALDIR, destinationFolder, out var destination, out _, out var error))
+                throw new ArgumentException(error ?? "Invalid destination folder", nameof(destinationFolder));
+            String folderPathName = StrmFolderName(path);
+            String basePath = Path.Combine(destination, folderPathName);
 
             // Create destination directory
             Directory.CreateDirectory(basePath);
@@ -1357,7 +1400,8 @@ namespace TelegramDownloader.Data
             List<BsonFileManagerModel> filesAndFolders = await _db.getAllChildFilesInDirectory(dbName, path);
             foreach (BsonFileManagerModel file in filesAndFolders)
             {
-                String filePath = Path.Combine(basePath, file.FilePath.Substring(path.Length));
+                String? filePath = StrmEntryPath(basePath, path, file);
+                if (filePath == null) continue;
                 if (file.IsFile)
                 {
                     if (FileExtensionTypeTest.isVideoExtension(file.Type) || FileExtensionTypeTest.isAudioExtension(file.Type))

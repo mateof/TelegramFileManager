@@ -45,7 +45,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         public async Task<IActionResult> Status()
         {
             var signedIn = WebAuthSession.IsSignedIn(HttpContext);
-            if (!_auth.PasswordSet && !signedIn && IsSameOriginBrowser())
+            // The open-mode session is only for the local network
+            if (!_auth.PasswordSet && !signedIn && !IsRemoteClient && IsSameOriginBrowser())
             {
                 await WebAuthSession.SignInAsync(HttpContext, _auth, remember: false, openMode: true);
                 signedIn = true;
@@ -62,6 +63,15 @@ namespace TelegramDownloader.Controllers.Api.V1
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status409Conflict)]
         public async Task<IActionResult> Setup([FromBody] WebAuthSetupRequest request)
         {
+            // Whoever reaches a server without password first would own it: the first
+            // password is set from the local network only.
+            if (!_auth.PasswordSet && IsRemoteClient)
+            {
+                _logger.LogWarning("Refused to set the first web password from {IP}: not on the local network", ClientIp);
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    ApiResult.Fail(ApiErrorCodes.RemoteNeedsPassword, "The first web password can only be set from the local network"));
+            }
+
             var result = await _auth.SetupAsync(request?.Password);
             switch (result.Outcome)
             {
@@ -99,7 +109,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                     RegisterFailure("user login");
                     return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong name or password"));
                 }
-                _auth.RateLimiter.RegisterSuccess(ClientIp);
+                // A user's own login never clears the failures of this IP: they may be
+                // guesses of the administrator's password (only the administrator's password clears them).
                 await WebAuthSession.SignInUserAsync(HttpContext, user, request.Remember);
                 _logger.LogInformation("User {User} signed in from {IP}", user.Name, ClientIp);
                 return OkResult(BuildStatus(signedIn: true, CurrentUser.From(user)));
@@ -111,7 +122,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return Unauthorized(ApiResult.Fail(ApiErrorCodes.InvalidCredentials, "Wrong password"));
             }
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            _auth.RateLimiter.RegisterSuccess(RateKey);
             await WebAuthSession.SignInAsync(HttpContext, _auth, request?.Remember == true);
             _logger.LogInformation("Web sign-in from {IP}", ClientIp);
             return OkResult(BuildStatus(signedIn: true, CurrentUser.Admin));
@@ -153,7 +164,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                     return ConflictResult("No web password is set", ApiErrorCodes.PasswordNotSet);
             }
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            _auth.RateLimiter.RegisterSuccess(RateKey);
             var signedIn = false;
             if (persistent.HasValue)
             {
@@ -185,7 +196,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             if (result.Outcome == WebAuthOutcome.NotSet)
                 return ConflictResult("No web password is set", ApiErrorCodes.PasswordNotSet);
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            _auth.RateLimiter.RegisterSuccess(RateKey);
             _logger.LogWarning("Web password removed from {IP}", ClientIp);
             if (hadCookie)
                 // Open mode: keep this browser able to call the API.
@@ -225,7 +236,6 @@ namespace TelegramDownloader.Controllers.Api.V1
             var error = await _users.SetPasswordAsync(me.Id, request?.NewPassword);
             if (error != null) return BadRequestResult(error, ApiErrorCodes.WeakPassword);
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
             var persistent = await CurrentCookieIsPersistent();
             var user = _users.Get(me.Id);
             if (persistent.HasValue && user != null)
@@ -272,7 +282,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                 who = CurrentUser.From(user);
             }
 
-            _auth.RateLimiter.RegisterSuccess(ClientIp);
+            if (who.IsAdmin) _auth.RateLimiter.RegisterSuccess(RateKey);
             var (device, token) = await _users.AddDeviceAsync(who.Id, request?.DeviceName);
             _logger.LogInformation("App {Device} signed in as {User} from {IP}", device.Name, who.Name, ClientIp);
             return OkResult(new WebAuthDeviceTokenDto
@@ -346,6 +356,9 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return ip == null ? "unknown" : NetworkRules.Normalize(ip).ToString();
             }
         }
+
+        /// <summary>Key of the login rate limiter: the IPv4 address, or the /64 of an IPv6 one (a host owns the whole /64).</summary>
+        private string RateKey => NetworkRules.RateLimitKey(HttpContext.Connection.RemoteIpAddress);
 
         private WebAuthStatusDto BuildStatus(bool signedIn, CurrentUser? user = null)
         {
@@ -424,7 +437,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         private bool TooManyAttempts(out IActionResult? result)
         {
             result = null;
-            if (_auth.RateLimiter.IsAllowed(ClientIp, out var retryAfter)) return false;
+            if (_auth.RateLimiter.IsAllowed(RateKey, out var retryAfter)) return false;
 
             var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers.RetryAfter = seconds.ToString();
@@ -435,7 +448,7 @@ namespace TelegramDownloader.Controllers.Api.V1
 
         private void RegisterFailure(string operation)
         {
-            var locked = _auth.RateLimiter.RegisterFailure(ClientIp);
+            var locked = _auth.RateLimiter.RegisterFailure(RateKey);
             _logger.LogWarning("Wrong web password ({Operation}) from {IP}{Locked}", operation, ClientIp,
                 locked ? "; IP temporarily locked out" : string.Empty);
         }
@@ -449,6 +462,9 @@ namespace TelegramDownloader.Controllers.Api.V1
         }
 
         /// <summary>A request made by a page of this server (or typed in the address bar).</summary>
+        /// <summary>The client is outside the local network (see <see cref="WebAccessRequest.RemoteClient"/>); unknown = remote.</summary>
+        private bool IsRemoteClient => HttpContext.GetWebAccessRequest()?.RemoteClient ?? true;
+
         private bool IsSameOriginBrowser()
         {
             var site = Request.Headers["Sec-Fetch-Site"].ToString();

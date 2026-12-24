@@ -78,6 +78,8 @@ export const ApiErrorCodes = {
   PasskeyChallengeInvalid: 'passkey_challenge_invalid',
   PasskeyExists: 'passkey_exists',
   PasskeyUnsupported: 'passkey_unsupported',
+  /** No web password yet and the request comes from outside the local network. */
+  RemoteNeedsPassword: 'remote_needs_password',
   /** Client side: the request never reached the server or the answer was not JSON. */
   NetworkError: 'network_error',
   /** Client side: the request was aborted through its AbortSignal. */

@@ -224,7 +224,7 @@ export function settingDefs(): SettingDef[] {
     { id: 'sisterApps', section: 'apps', label: t('TFM apps'), keywords: 'android tv player pwa' },
 
     // webdav
-    { id: 'webDavUser', section: 'webdav', label: t('WebDAV user'), description: t('HTTP Basic user of the native WebDAV endpoint (/webdav). Leave it empty to leave WebDAV open.') },
+    { id: 'webDavUser', section: 'webdav', label: t('WebDAV user'), description: t('HTTP Basic user of the native WebDAV endpoint (/webdav). Without a user, WebDAV only answers the local network.') },
     { id: 'webDavPassword', section: 'webdav', label: t('WebDAV password'), description: t('HTTP Basic password of the WebDAV endpoint. Serve WebDAV over HTTPS: Basic authentication is encoded, not encrypted.') },
     { id: 'webDavUrl', section: 'webdav', label: t('WebDAV address'), keywords: 'hyper backup rclone synology' },
 

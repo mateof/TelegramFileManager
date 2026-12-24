@@ -431,7 +431,7 @@ namespace TelegramDownloader.Data
                     try
                     {
                         // Build the temp file name: {channelId}-{MessageId}-{fileName}
-                        string tempFileName = $"{channelId}-{file.MessageId}-{file.Name}";
+                        string tempFileName = TempCacheName($"{channelId}-{file.MessageId}-{file.Name}");
                         string tempFilePath = System.IO.Path.Combine(tempPath, tempFileName);
 
                         // Check if file already exists and is complete

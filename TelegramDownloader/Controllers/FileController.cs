@@ -78,7 +78,7 @@ namespace TelegramDownloader.Controllers
             var file = _fs.ExistFileIntempFolder($"{idChannel}-{idFile}-{id}");
             if ( file == null )
             {
-                string filePath = System.IO.Path.Combine(FileService.TEMPDIR, "_temp", $"{idChannel}-{idFile}-{id}");
+                string filePath = FileService.TempCachePath($"{idChannel}-{idFile}-{id}");
 
                 // Check if file exists (might be downloading by another request - race condition)
                 if (System.IO.File.Exists(filePath))
@@ -159,7 +159,7 @@ namespace TelegramDownloader.Controllers
                 TL.Message idM = await _ts.getMessageFile(idChannel, Convert.ToInt32(idFile));
                 ChatMessages cm = new ChatMessages();
                 cm.message = idM;
-                string filePath = System.IO.Path.Combine(FileService.TEMPDIR, "_temp", $"{idChannel}-{idFile}-{id}");
+                string filePath = FileService.TempCachePath($"{idChannel}-{idFile}-{id}");
                 file = new FileStream(filePath, FileMode.Create, FileAccess.ReadWrite);
                 DownloadModel dm = new DownloadModel();
                 dm.tis = _tis;
@@ -213,7 +213,7 @@ namespace TelegramDownloader.Controllers
                 TL.Message idM = await _ts.getMessageFile(idChannel, Convert.ToInt32(dbFile.MessageId));
                 ChatMessages cm = new ChatMessages();
                 cm.message = idM;
-                String filePath = System.IO.Path.Combine(FileService.TEMPDIR, "_temp", $"{idChannel}-{idFile}-{id}");
+                String filePath = FileService.TempCachePath($"{idChannel}-{idFile}-{id}");
                 file = new FileStream(filePath, FileMode.Create, FileAccess.ReadWrite);
                 DownloadModel dm = new DownloadModel();
                 dm.tis = _tis;
@@ -255,7 +255,7 @@ namespace TelegramDownloader.Controllers
             
             dbFile.Name = $"{idChannel}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{id}";
             String path = Path.Combine(FileService.TEMPDIR, "_temp");
-            String filePath = Path.Combine(path, dbFile.Name);
+            String filePath = FileService.TempCachePath(dbFile.Name);
             var mutexState = semaphoreSlim.Wait(10000);
             FileStream? file = null;
             if (!mutexState)
@@ -521,7 +521,7 @@ namespace TelegramDownloader.Controllers
             }
 
             var fileName = dbFile.Name;
-            var cacheFileName = $"{idChannel}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{fileName}";
+            var cacheFileName = FileService.TempCacheName($"{idChannel}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{fileName}");
             var tempPath = Path.Combine(FileService.TEMPDIR, "_temp");
             var filePath = Path.Combine(tempPath, cacheFileName);
             Directory.CreateDirectory(tempPath);

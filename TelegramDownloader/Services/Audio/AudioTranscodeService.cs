@@ -129,7 +129,7 @@ namespace TelegramDownloader.Services.Audio
             string channelId, BsonFileManagerModel dbFile, string format, int bitrate, string? fileName, CancellationToken ct)
         {
             var name = fileName ?? dbFile.Name;
-            var cacheFileName = $"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}";
+            var cacheFileName = FileService.TempCacheName($"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}");
             var sourcePath = Path.Combine(TempPath, cacheFileName);
             Directory.CreateDirectory(TranscodedDir);
 
@@ -157,7 +157,7 @@ namespace TelegramDownloader.Services.Audio
         public AudioTranscodeResult? CachedChannelFile(string channelId, BsonFileManagerModel dbFile, string format, int bitrate, string? fileName)
         {
             var name = fileName ?? dbFile.Name;
-            var cacheFileName = $"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}";
+            var cacheFileName = FileService.TempCacheName($"{channelId}-{(dbFile.MessageId != null ? dbFile.MessageId.ToString() : dbFile.Id)}-{name}");
             var targetPath = Path.Combine(TranscodedDir, AudioTranscodeOptions.ChannelTargetName(cacheFileName, format, bitrate));
             return File.Exists(targetPath)
                 ? new AudioTranscodeResult(targetPath, AudioTranscodeOptions.MimeTypeFor(format), AudioTranscodeOptions.DownloadName(name, format))

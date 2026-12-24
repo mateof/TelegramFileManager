@@ -200,7 +200,7 @@ namespace TelegramDownloader.Controllers.WebDav
             long length = totalLength == 0 ? 0 : to - from + 1;
 
             // ---- Locate / prime the download-once disk cache ----
-            var cacheFileName = $"{channel}-{(node.MessageId != null ? node.MessageId.ToString() : node.Id)}-{node.Name}";
+            var cacheFileName = FileService.TempCacheName($"{channel}-{(node.MessageId != null ? node.MessageId.ToString() : node.Id)}-{node.Name}");
             var tempPath = Path.Combine(FileService.TEMPDIR, "_temp");
             Directory.CreateDirectory(tempPath);
             var filePath = Path.Combine(tempPath, cacheFileName);
@@ -820,25 +820,17 @@ namespace TelegramDownloader.Controllers.WebDav
                 pass = GeneralConfigStatic.tlconfig?.webdav_password ?? "";
             }
 
-            // No credentials configured => open (dev mode), mirroring ApiKeyMiddleware.
-            if (string.IsNullOrEmpty(user))
-                return true;
+            // Without a WebDAV user only genuinely local requests get in (the LAN
+            // bypass rule: a private socket peer and no proxy header).
+            var original = HttpContext.Items.TryGetValue(TelegramDownloader.Middleware.ConnectionInfoCaptureMiddleware.ItemKey, out var o)
+                           && o is TelegramDownloader.Middleware.OriginalConnectionInfo info
+                ? info
+                : new TelegramDownloader.Middleware.OriginalConnectionInfo(HttpContext.Connection.RemoteIpAddress, true);
+            var local = TelegramDownloader.Services.WebAuth.NetworkRules.IsGenuinelyLocal(original.RemoteAddress, original.ProxyHeadersPresent);
+            var clientKey = "webdav:" + TelegramDownloader.Services.WebAuth.NetworkRules.RateLimitKey(HttpContext.Connection.RemoteIpAddress);
 
-            var header = Request.Headers["Authorization"].ToString();
-            if (!header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            try
-            {
-                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(header.Substring("Basic ".Length).Trim()));
-                var sep = decoded.IndexOf(':');
-                if (sep < 0) return false;
-                return decoded.Substring(0, sep) == user && decoded.Substring(sep + 1) == pass;
-            }
-            catch
-            {
-                return false;
-            }
+            return TelegramDownloader.Services.WebAuth.WebDavAccess.IsAuthorized(
+                user, pass, Request.Headers["Authorization"].ToString(), local, clientKey);
         }
 
         private IActionResult Challenge401()

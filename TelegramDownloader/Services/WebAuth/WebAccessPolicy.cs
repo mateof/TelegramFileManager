@@ -51,7 +51,9 @@ namespace TelegramDownloader.Services.WebAuth
         /// <summary>Password set: sign in (cookie) or provide the API key.</summary>
         LoginRequired,
         /// <summary>Cookie/LAN authenticated state-changing request without <c>X-Requested-With: tfm</c>.</summary>
-        CsrfHeaderMissing
+        CsrfHeaderMissing,
+        /// <summary>No web password set and the client is not on the local network (and has no valid API key).</summary>
+        RemoteNeedsPassword
     }
 
     /// <summary>The facts about one request the policy decides on.</summary>
@@ -78,6 +80,11 @@ namespace TelegramDownloader.Services.WebAuth
         public IPAddress? TcpRemoteAddress { get; init; }
         /// <summary>Whether any proxy header was present on arrival.</summary>
         public bool ProxyHeadersPresent { get; init; }
+        /// <summary>
+        /// The client is outside the local network: its address (the socket peer, or
+        /// the one a trusted reverse proxy forwarded) is not loopback or private.
+        /// </summary>
+        public bool RemoteClient { get; init; }
         public string? Origin { get; init; }
         public string? SecFetchSite { get; init; }
         public string? RequestedWith { get; init; }
@@ -211,10 +218,24 @@ namespace TelegramDownloader.Services.WebAuth
             return CheckCsrf(r, decision);
         }
 
-        /// <summary>Pre-password behaviour, plus the cookie of the new web app.</summary>
+        /// <summary>
+        /// Pre-password behaviour, plus the cookie of the new web app. Only for the
+        /// local network: from outside it nothing but a valid API key gets in (the
+        /// web-auth endpoints answer, as nobody, so the web app can explain it).
+        /// </summary>
         private static WebAccessDecision EvaluateOpenMode(WebAccessRequest r, WebPathKind kind,
             bool keyConfigured, bool keyValid, bool keyInvalid)
         {
+            if (r.RemoteClient)
+            {
+                if (keyValid) return WebAccessDecision.Allow(AccessMethod.ApiKey, kind);
+                if (kind == WebPathKind.Ping || kind == WebPathKind.WebAuth) return WebAccessDecision.Allow(AccessMethod.None, kind);
+                return WebAccessDecision.Deny(
+                    keyInvalid ? AccessFailure.InvalidApiKey
+                    : keyConfigured ? AccessFailure.ApiKeyRequired
+                    : AccessFailure.RemoteNeedsPassword, kind);
+            }
+
             if (kind != WebPathKind.Api && kind != WebPathKind.Ping && kind != WebPathKind.WebAuth)
                 return WebAccessDecision.Allow(AccessMethod.Open, kind);
 

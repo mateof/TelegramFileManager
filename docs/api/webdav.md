@@ -33,8 +33,15 @@ children. The channel root (`/webdav/{channelId}/`) is always a collection.
 HTTP **Basic** auth. Set the credentials on the **Config** page
 (`WebDAV User` / `WebDAV Password`); they are stored in MongoDB and take effect
 immediately, with a fallback to `webdav_user` / `webdav_password` in
-`Configuration/config.json`. If no user is configured the endpoint is **open**
-(development only).
+`Configuration/config.json`. The user and the password are compared in
+constant time, and wrong passwords lock the client address out for a while
+(the same back-off as the web password: 5 a minute, then 1 minute doubling up
+to 30).
+
+If no user is configured, WebDAV only answers **genuinely local** requests (a
+private socket peer and no reverse proxy header, the rule of the LAN bypass);
+anything else gets `401`. Set a user before using WebDAV through a proxy or
+from outside the local network.
 
 > **Serve over HTTPS.** Basic auth sends the credentials base64-encoded, not
 > encrypted. Put the endpoint behind TLS (a reverse proxy, or your NAS) before

@@ -808,7 +808,7 @@ namespace TelegramDownloader.Controllers.Api.V1
             var absolute = Path.GetFullPath(Path.Combine(FileService.LOCALDIR, normalized));
             var root = Path.GetFullPath(FileService.LOCALDIR);
 
-            if (!absolute.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (!LocalPathGuard.IsSameOrInside(root, absolute))
                 return null;
 
             var parent = Path.GetDirectoryName(normalized)?.Replace("\\", "/") ?? string.Empty;
