@@ -27,9 +27,12 @@ namespace TelegramDownloader.Middleware
 
         public Task InvokeAsync(HttpContext context)
         {
+            // The path as it arrived: the SPA fallback rewrites it to /index.html
+            // before the response starts, and /app must not be sandboxed.
+            var path = context.Request.PathBase + context.Request.Path;
             context.Response.OnStarting(() =>
             {
-                Apply(context.Request.Path, context.Response.ContentType, context.Response.Headers);
+                Apply(path, context.Response.ContentType, context.Response.Headers);
                 return Task.CompletedTask;
             });
             return _next(context);

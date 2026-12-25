@@ -306,5 +306,39 @@ namespace Test
             });
             if (sandbox) Assert.That(headers["Content-Security-Policy"].ToString(), Is.EqualTo("sandbox"));
         }
+
+        /// <summary>A response feature that runs the OnStarting callbacks when asked to.</summary>
+        private sealed class StartableResponse : Microsoft.AspNetCore.Http.Features.HttpResponseFeature
+        {
+            private readonly List<(Func<object, Task> Callback, object State)> _starting = new();
+            public override void OnStarting(Func<object, Task> callback, object state) => _starting.Add((callback, state));
+            public async Task StartAsync()
+            {
+                foreach (var (callback, state) in Enumerable.Reverse(_starting)) await callback(state);
+            }
+        }
+
+        [TestCase("/app/")]
+        [TestCase("/app/library/movies")]
+        public async Task TheWebAppIsNotSandboxedWhenTheFallbackRewritesItsPath(string path)
+        {
+            var response = new StartableResponse();
+            var ctx = new DefaultHttpContext();
+            ctx.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(response);
+            ctx.Request.Path = path;
+            var middleware = new SecurityHeadersMiddleware(c =>
+            {
+                // What MapFallbackToFile does before the static file is sent
+                c.Request.Path = "/index.html";
+                c.Response.ContentType = "text/html";
+                return Task.CompletedTask;
+            });
+
+            await middleware.InvokeAsync(ctx);
+            await response.StartAsync();
+
+            Assert.That(ctx.Response.Headers.ContainsKey("Content-Security-Policy"), Is.False);
+            Assert.That(ctx.Response.Headers["X-Content-Type-Options"].ToString(), Is.EqualTo("nosniff"));
+        }
     }
 }
