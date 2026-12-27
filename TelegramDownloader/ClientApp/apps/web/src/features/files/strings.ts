@@ -59,6 +59,8 @@ export function fileManagerStrings(): Partial<FileManagerStrings> {
     type: t('Type'),
     location: t('Location'),
     contents: t('Contents'),
+    folderContents: t('{files} files, {folders} folders'),
+    calculating: t('Calculating...'),
     folder: t('Folder'),
     file: t('File'),
     items: t('{count} items'),

@@ -33,18 +33,26 @@ function Preview({ entry }: { entry: FileEntry }) {
   );
 }
 
-/** Side panel with the preview, metadata and actions of the selection. */
-export function DetailsPanel({ onClose, className, children }: { onClose?: () => void; className?: string; children?: ReactNode }) {
+export interface DetailsPanelProps {
+  /** What to show: the selection, or the entries whose menu asked for it. */
+  entries: FileEntry[];
+  onClose?: () => void;
+  className?: string;
+  children?: ReactNode;
+}
+
+/** Side panel with the preview, metadata and actions of some entries. */
+export function DetailsPanel({ entries: selected, onClose, className, children }: DetailsPanelProps) {
   const { fm, strings, locale } = useFileManagerUi();
-  const selected = fm.selection.entries;
   const single = selected.length === 1 ? selected[0] : null;
   const actions = useResolvedActions('details', selected);
   const stat = fm.provider.stat;
-  const { data: detailed } = useQuery({
-    queryKey: ['tfm-file-manager-stat', fm.provider.id, single?.id],
+  const { data: detailed, isFetching: measuring } = useQuery({
+    queryKey: ['tfm-file-manager-stat', fm.provider.id, fm.provider.listingKey, single?.id, single?.name, single?.modifiedAt],
     queryFn: ({ signal }) => stat!.call(fm.provider, single!, signal),
     enabled: !!single && !!stat,
-    staleTime: 60_000
+    // What is inside a folder changes without the folder itself changing
+    staleTime: single?.kind === 'folder' ? 5_000 : 60_000
   });
   const entry = single ? (detailed && detailed.id === single.id ? detailed : single) : null;
   const totalBytes = selected.reduce((s, e) => s + (e.size ?? 0), 0);
@@ -70,9 +78,13 @@ export function DetailsPanel({ onClose, className, children }: { onClose?: () =>
               <p className="text-xs text-fg-subtle">{entry.kind === 'folder' ? strings.folder : (entry.extension ?? '').toUpperCase() || strings.file}</p>
             </div>
             <dl className="divide-y divide-border/60">
-              <Row label={strings.size}>{entry.kind === 'file' || entry.size ? formatBytes(entry.size) : ''}</Row>
+              <Row label={strings.size}>{entry.kind === 'file' || entry.size !== undefined ? formatBytes(entry.size) : measuring ? strings.calculating : ''}</Row>
               <Row label={strings.contents}>
-                {entry.kind === 'folder' && entry.childCount !== undefined ? entry.childCount : ''}
+                {entry.kind !== 'folder'
+                  ? ''
+                  : entry.fileCount !== undefined
+                    ? fmt(strings.folderContents, { files: entry.fileCount.toLocaleString(locale), folders: (entry.folderCount ?? 0).toLocaleString(locale) })
+                    : entry.childCount ?? ''}
               </Row>
               <Row label={strings.modified}>{formatDate(entry.modifiedAt, locale)}</Row>
               <Row label={strings.created}>{formatDate(entry.createdAt, locale)}</Row>

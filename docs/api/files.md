@@ -278,6 +278,13 @@ POST /api/v1/transfers/uploads
 
 See [transfers.md](transfers.md).
 
+## Topics of a group
+
+In a **group with topics** (`isForum`), browse, search and stats take `topicId`
+(from `GET /api/v1/channels/{channelId}/topics`): only the files of that topic,
+and the folders that hold any of them at any depth. Files whose topic is not known
+(uploaded by the app) are left out.
+
 ## Shared collections
 
 Browse, search, details and stats also read an **imported shared collection**

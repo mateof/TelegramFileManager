@@ -29,8 +29,8 @@ What it includes:
   metrics and maintenance.
 - **Settings** for the server, plus appearance (themes, accent colour, effects, density) and the
   language: **Español, Galego and English**.
-- Command palette (`Ctrl/Cmd+K`), mobile layout with a bottom navigation bar and a drawer, and the
-  player always visible.
+- Command palette (`Ctrl/Cmd+K`), mobile layout with a bottom navigation bar and two drawers
+  (swipe right for the menu, left for the channels), and the player always visible.
 - **Installable app (PWA)** with an offline shell and an update prompt (needs HTTPS or
   `localhost`), sign-in with the web password or **passkeys**.
 

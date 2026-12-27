@@ -110,6 +110,8 @@ export interface BrowseQuery extends PagedQuery {
   filesOnly?: boolean;
   /** Read an imported shared collection instead of the channel's own index (channel listings only). */
   collectionId?: string;
+  /** In a group with topics, only the files of this topic and the folders that hold any (channel listings only). */
+  topicId?: number;
 }
 
 /** Query of `GET /api/v1/channels/{channelId}/files/search`: the text plus the browse options (`path` scopes the subtree). */
@@ -123,6 +125,8 @@ export interface FolderStatsQuery {
   path?: string;
   folderId?: string;
   collectionId?: string;
+  /** In a group with topics, count only this topic. */
+  topicId?: number;
 }
 
 /** Body of `POST /api/v1/channels/{channelId}/files/folders`. */

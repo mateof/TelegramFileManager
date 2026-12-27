@@ -35,6 +35,9 @@ export interface FileEntry {
   mediaKind?: MediaKind;
   /** Number of children (folders), when the provider knows it. */
   childCount?: number;
+  /** Files and folders inside a folder at any depth (from `stat`). */
+  fileCount?: number;
+  folderCount?: number;
   /** The folder has children (tree expanders). */
   hasChildren?: boolean;
   /** Provider-specific payload (e.g. the original API DTO). */
@@ -127,9 +130,15 @@ export interface FileSystemProvider {
   /** Display name of the root (breadcrumb). */
   readonly rootName: string;
   readonly capabilities: ProviderCapabilities;
+  /**
+   * What the app narrows the listings to (e.g. a topic), when it does: listings
+   * are cached apart and the selection starts again, but it is still the same
+   * provider (`id`) for the clipboard, the uploads and invalidations.
+   */
+  readonly listingKey?: string;
 
   list(path: string, options?: ListOptions): Promise<Page<FileEntry>>;
-  /** Entry metadata (details panel); the listing entry is used when absent. */
+  /** Entry metadata (details panel), e.g. the size of a folder; the listing entry is used when absent. */
   stat?(entry: FileEntry, signal?: AbortSignal): Promise<FileEntry>;
   /** Recursive search under `path`. Without it, the search box filters the current folder. */
   search?(path: string, query: string, options?: SearchOptions): Promise<Page<FileEntry>>;

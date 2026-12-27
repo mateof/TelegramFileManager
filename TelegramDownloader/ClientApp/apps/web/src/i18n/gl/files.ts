@@ -99,6 +99,8 @@ const files: Record<string, string> = {
   'Created': 'Creado',
   'Location': 'Localización',
   'Contents': 'Contido',
+  '{files} files, {folders} folders': '{files} ficheiros, {folders} cartafoles',
+  'Calculating...': 'Calculando...',
   'Folder': 'Cartafol',
   'File': 'Ficheiro',
   '{count} items': '{count} elementos',

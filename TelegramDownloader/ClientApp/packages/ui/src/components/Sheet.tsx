@@ -1,9 +1,10 @@
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { X } from 'lucide-react';
-import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { forwardRef, useCallback, useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { OVERLAY } from '../lib/classes';
 import { cn } from '../lib/cn';
 import { uiStrings } from '../lib/strings';
+import { useSwipeDismiss } from '../lib/swipe';
 import { IconButton } from './Button';
 
 export const Sheet = DialogPrimitive.Root;
@@ -26,16 +27,26 @@ export interface SheetContentProps extends Omit<ComponentPropsWithoutRef<typeof 
   hideHeader?: boolean;
 }
 
-/** Side panel (or bottom drawer on mobile with `side="bottom"`). */
+/** Side panel, closed by dragging it back to its side too (or bottom drawer on mobile with `side="bottom"`). */
 export const SheetContent = forwardRef<HTMLDivElement, SheetContentProps>(function SheetContent(
   { side = 'right', className, children, title, description, hideHeader, ...props },
   ref
 ) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const swipeRef = useSwipeDismiss<HTMLDivElement>(side === 'bottom' ? null : side, () => closeRef.current?.click());
+  const contentRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (typeof ref === 'function') ref(el);
+      else if (ref) ref.current = el;
+      return swipeRef(el);
+    },
+    [ref, swipeRef]
+  );
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={OVERLAY} />
       <DialogPrimitive.Content
-        ref={ref}
+        ref={contentRef}
         className={cn('glass-strong fixed z-50 flex flex-col border-border shadow-elevated outline-none', SHEET_SIDES[side], className)}
         {...(description ? {} : { 'aria-describedby': undefined })}
         {...props}
@@ -47,7 +58,7 @@ export const SheetContent = forwardRef<HTMLDivElement, SheetContentProps>(functi
             {description && <DialogPrimitive.Description className="text-sm text-fg-muted">{description}</DialogPrimitive.Description>}
           </div>
           <DialogPrimitive.Close asChild>
-            <IconButton label={uiStrings.close} size="sm">
+            <IconButton ref={closeRef} label={uiStrings.close} size="sm">
               <X />
             </IconButton>
           </DialogPrimitive.Close>

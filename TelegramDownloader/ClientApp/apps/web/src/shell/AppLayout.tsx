@@ -1,6 +1,7 @@
-import { cn, Spinner } from '@tfm/ui';
-import { Suspense } from 'react';
+import { cn, Spinner, useMediaQuery, useSwipe } from '@tfm/ui';
+import { Suspense, useRef } from 'react';
 import { Outlet, useNavigation } from 'react-router';
+import { hasChannels, useMe } from '@/auth/useMe';
 import { ArchiveProgressHost } from '@/features/files/archives/ArchiveProgressHost';
 import { DeleteProgressHost } from '@/features/files/deletes/DeleteProgressHost';
 import { ChannelCommands } from '@/features/maintenance/ChannelCommands';
@@ -8,7 +9,7 @@ import { PlayerSlot } from '@/features/player/PlayerSlot';
 import { t } from '@/i18n';
 import { useUi } from '@/stores/ui';
 import { CommandPaletteHost } from './CommandPaletteHost';
-import { BottomNav, MobileDrawer } from './MobileNav';
+import { BottomNav, ChannelsDrawer, MobileDrawer } from './MobileNav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
@@ -34,6 +35,9 @@ function RouteFallback() {
  *              BottomNav (< lg)
  * ```
  *
+ * Below lg the pages are in a drawer on the left (swipe right) and the
+ * channels in another on the right (swipe left); the top bar opens both too.
+ *
  * The content area is the scroll container (`#tfm-main`): pages that need
  * their own full-height layout (file manager) can use `h-full`.
  */
@@ -41,11 +45,23 @@ export function AppLayout() {
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const navigation = useNavigation();
   const loading = navigation.state === 'loading';
+  const root = useRef<HTMLDivElement>(null);
+  const drawers = !useMediaQuery('(min-width: 1024px)');
+  const channels = hasChannels(useMe());
+  useSwipe(
+    root,
+    (direction) => {
+      const ui = useUi.getState();
+      if (direction === 'right') ui.setMobileNavOpen(true);
+      else if (channels) ui.setMobileChannelsOpen(true);
+    },
+    drawers
+  );
 
   return (
     // Side safe-area insets (landscape phones with a notch, installed app); the
     // top bar, sidebar and bottom nav pad the top/bottom insets themselves.
-    <div className="relative flex h-dvh overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div ref={root} className="relative flex h-dvh overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <div aria-hidden className="tfm-ambient" />
       <a
         href="#tfm-main"
@@ -89,6 +105,7 @@ export function AppLayout() {
       </div>
 
       <MobileDrawer />
+      <ChannelsDrawer />
       <CommandPaletteHost />
       <ChannelCommands />
     </div>

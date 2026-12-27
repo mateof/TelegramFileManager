@@ -31,6 +31,7 @@ export function createRootedProvider(inner: FileSystemProvider, root: string, id
       const page = await inner.list(addRoot(base, path), options);
       return { ...page, items: page.items.map(rebase) };
     },
+    stat: inner.stat && (async (entry, signal) => rebase(await inner.stat!(outside(entry), signal))),
     createFolder: inner.createFolder && (async (parent, name) => maybe(await inner.createFolder!(addRoot(base, parent), name))),
     rename: inner.rename && (async (entry, name) => maybe(await inner.rename!(outside(entry), name))),
     move: inner.move && ((entries, target) => inner.move!(entries.map(outside), addRoot(base, target))),

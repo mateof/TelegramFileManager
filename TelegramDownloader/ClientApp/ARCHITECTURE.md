@@ -38,7 +38,7 @@ src/
     TelegramLogin.tsx    phone → code → 2FA, and QR with polling + QR 2FA (lazy)
     useTelegramStatus.ts
   shell/
-    AppLayout.tsx        sidebar + top bar + <Outlet/> + PlayerSlot + bottom nav + drawer
+    AppLayout.tsx        sidebar + top bar + <Outlet/> + PlayerSlot + bottom nav + drawers (menu left, channels right; button or swipe)
     Sidebar.tsx, ChannelList.tsx, TopBar.tsx, MobileNav.tsx
     CommandPaletteHost.tsx / CommandPaletteContent.tsx   Ctrl/Cmd+K (lazy)
     commands.ts          useRegisterCommands(): features add palette commands

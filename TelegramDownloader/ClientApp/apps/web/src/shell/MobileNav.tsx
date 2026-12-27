@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { useRealtime } from '@/lib/realtime';
 import { useUi } from '@/stores/ui';
 import { mobileNavItems } from './nav';
+import { ChannelList } from './ChannelList';
 import { Sidebar } from './Sidebar';
 
 /** Bottom tab bar on phones/tablets (< lg). The last tab opens the drawer. */
@@ -45,7 +46,7 @@ export function BottomNav() {
   );
 }
 
-/** Drawer with the full sidebar (channels + every page) on phones. */
+/** Left drawer with every page on phones. Opens with a swipe to the right too. */
 export function MobileDrawer() {
   const open = useUi((s) => s.mobileNavOpen);
   const setOpen = useUi((s) => s.setMobileNavOpen);
@@ -54,6 +55,21 @@ export function MobileDrawer() {
       <SheetContent side="left" title={t('Menu')} hideHeader className="lg:hidden">
         <div className="flex h-full flex-col pt-[env(safe-area-inset-top)]">
           <Sidebar inDrawer onNavigate={() => setOpen(false)} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Right drawer with the channel list on phones. Opens with a swipe to the left too. */
+export function ChannelsDrawer() {
+  const open = useUi((s) => s.mobileChannelsOpen);
+  const setOpen = useUi((s) => s.setMobileChannelsOpen);
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetContent side="right" title={t('Channels')} hideHeader className="w-[min(22rem,88vw)] lg:hidden">
+        <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+          <ChannelList onNavigate={() => setOpen(false)} />
         </div>
       </SheetContent>
     </Sheet>

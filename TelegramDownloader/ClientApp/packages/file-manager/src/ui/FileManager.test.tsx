@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TooltipProvider } from '@tfm/ui';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClipboardStore } from '../core/clipboard';
 import { createMemoryProvider } from '../providers/memoryProvider';
-import type { FileAction } from '../types';
+import type { FileAction, FileEntry } from '../types';
 import { FileManager, type FileManagerViewProps } from './FileManager';
 
 // jsdom has no layout: give elements a size so the virtualizer renders rows
@@ -174,4 +174,51 @@ describe('<FileManager>', () => {
     await waitFor(() => expect(screen.queryByText('song.mp3')).toBeNull());
     expect(screen.getByText('a.pdf')).toBeTruthy();
   });
+
+  it('shows the details of the entry whose menu asked for them, selected or not, with the size of a folder', async () => {
+    const provider = {
+      ...createMemoryProvider({ files: [{ path: '/docs/a.pdf', size: 2048 }, { path: '/song.mp3', size: 4096 }] }),
+      stat: vi.fn(async (entry: FileEntry) => (entry.kind === 'folder' ? { ...entry, size: 3 * 1024 * 1024, fileCount: 12, folderCount: 2 } : entry))
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <FileManager provider={provider} clipboard={createClipboardStore()} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    fireEvent.click(await screen.findByText('song.mp3'));
+    await screen.findByText('1 selected');
+    // Folders come first: the menu of "docs", while the song is the one selected
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'Actions' })[0], { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Details' }));
+    const panel = await screen.findByRole('complementary', { name: 'Details' });
+    expect(within(panel).getByRole('heading', { name: 'docs' })).toBeTruthy();
+    expect(await within(panel).findByText(/^3(\.0+)? MB$/)).toBeTruthy();
+    expect(within(panel).getByText('12 files, 2 folders')).toBeTruthy();
+    // A new selection takes over
+    fireEvent.click(screen.getAllByText('song.mp3')[0], { ctrlKey: true });
+    await waitFor(() => expect(within(panel).queryByRole('heading', { name: 'docs' })).toBeNull());
+  });
+
+  it('selects the whole folder, loading the pages that were left', async () => {
+    const files = Array.from({ length: 25 }, (_, i) => ({ path: `/f${String(i).padStart(3, '0')}.mp3`, size: 1 }));
+    const provider = createMemoryProvider({ files, capabilities: { paging: true, sortFields: ['name'] } });
+    const list = vi.spyOn(provider, 'list');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <FileManager provider={provider} clipboard={createClipboardStore()} pageSize={10} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    fireEvent.click(await screen.findByText('f000.mp3'));
+    await screen.findByText('1 selected');
+    fireEvent.click(screen.getByText('Select all'));
+    expect(await screen.findByText('25 selected')).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(screen.getByText('Select all').closest('button')).toHaveProperty('disabled', true);
+  }, 15_000);
 });

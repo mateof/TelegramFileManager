@@ -1,4 +1,4 @@
-import { cn, IconButton } from '@tfm/ui';
+import { cn, IconButton, useSwipeDismiss } from '@tfm/ui';
 import { ChevronDown, ListMusic, ListPlus } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { audioToCandidate } from '@/features/playlists/convert';
@@ -32,12 +32,13 @@ function BigSeek() {
   );
 }
 
-/** Full-screen "now playing": large artwork over a blurred ambient copy of it, controls and the queue. */
+/** Full-screen "now playing": large artwork over a blurred ambient copy of it, controls and the queue. Dragging it down minimizes it. */
 export default function ExpandedPlayer() {
   const { track, title, subtitle, album, cover, meta } = useNowPlaying();
   const queueOpen = usePlayer((s) => s.queueOpen);
   const book = useBookNow();
   const { setExpanded, setQueueOpen } = usePlayer.getState();
+  const swipeRef = useSwipeDismiss<HTMLDivElement>('down', () => setExpanded(false));
   if (!track) return null;
   const panelTitle = book ? t('Chapters') : t('Queue');
   const candidate = audioToCandidate(track);
@@ -46,6 +47,7 @@ export default function ExpandedPlayer() {
     <DialogPrimitive.Root open onOpenChange={(o) => !o && setExpanded(false)}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
+          ref={swipeRef}
           data-player-keys
           aria-describedby={undefined}
           className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-bg text-fg outline-none data-[state=open]:animate-slide-in-bottom"

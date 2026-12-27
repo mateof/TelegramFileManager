@@ -16,6 +16,8 @@ export interface ChannelProviderOptions {
   collectionId?: string;
   /** Only browse and open (a user who is not the administrator). */
   readOnly?: boolean;
+  /** In a group with topics, only the files of this topic. */
+  topicId?: number;
 }
 
 /** Provider id of a channel (or of a collection), used to invalidate its listings. */
@@ -28,7 +30,7 @@ export function channelProviderId(channelId: string, collectionId?: string): str
  * provider. With `collectionId` it reads an imported shared collection and
  * is read only (mutations always act on the channel's own index).
  */
-export function createChannelProvider({ channelId, rootName, collectionId, readOnly: browseOnly }: ChannelProviderOptions): FileSystemProvider {
+export function createChannelProvider({ channelId, rootName, collectionId, readOnly: browseOnly, topicId }: ChannelProviderOptions): FileSystemProvider {
   const readOnly = !!collectionId || !!browseOnly;
   const capabilities: ProviderCapabilities = {
     rename: !readOnly,
@@ -67,6 +69,7 @@ export function createChannelProvider({ channelId, rootName, collectionId, readO
     id,
     rootName,
     capabilities,
+    listingKey: topicId === undefined ? undefined : `topic:${topicId}`,
 
     async list(path, options) {
       const res = await api.files.list(
@@ -78,7 +81,8 @@ export function createChannelProvider({ channelId, rootName, collectionId, readO
           ...apiSort(options?.sort),
           filter: apiFilter(options?.filter),
           search: options?.filter?.text || undefined,
-          collectionId
+          collectionId,
+          topicId
         },
         options?.signal
       );
@@ -97,11 +101,19 @@ export function createChannelProvider({ channelId, rootName, collectionId, readO
           pageSize: options?.pageSize,
           ...apiSort(options?.sort),
           filter: apiFilter(options?.filter),
-          collectionId
+          collectionId,
+          topicId
         },
         options?.signal
       );
       return page(withAudioInfo(withoutPendingDeletes(id, res.items.map(toEntry))), res.page);
+    },
+
+    // The index has no size for the folders: it is added up when their details are asked
+    async stat(entry, signal) {
+      if (entry.kind === 'file') return entry;
+      const stats = await api.files.stats(channelId, { folderId: entry.id, collectionId, topicId }, signal);
+      return { ...entry, size: stats.totalSize, fileCount: stats.fileCount, folderCount: stats.folderCount };
     },
 
     async createFolder(parentPath, name) {
