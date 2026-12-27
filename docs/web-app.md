@@ -11,6 +11,8 @@ What it includes:
   multiple selection, folder tree, details panel, new folders, uploads, downloads to your device
   or to the server, rename / copy / move / delete (deletes show their progress and can be
   cancelled).
+- **Files that already exist**: when downloading to the server or uploading to Telegram, choose to
+  overwrite, skip, skip only the ones with the same size or keep both; the dialog tells how many there are.
 - **Local files**: the server's storage, with upload to a Telegram channel.
 - **Media library**: movies and series identified from the channel indexes (TMDB / OMDb), with
   posters, "continue watching", the next episode of each series, seasons and episodes (and the

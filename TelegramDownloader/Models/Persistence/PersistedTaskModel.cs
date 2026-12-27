@@ -2,6 +2,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using TelegramDownloader.Models.FileSystem;
+using TelegramDownloader.Services.Transfers;
 
 namespace TelegramDownloader.Models.Persistence
 {
@@ -29,6 +30,11 @@ namespace TelegramDownloader.Models.Persistence
         // File metadata
         public string Name { get; set; }
         public string DestinationPath { get; set; }
+        /// <summary>
+        /// Downloads that replace an existing file: where the bytes are until the
+        /// file is complete. Null when they go straight to <see cref="DestinationPath"/>.
+        /// </summary>
+        public string WorkingPath { get; set; }
         public string SourcePath { get; set; }
         public long TotalSize { get; set; }
         public long TransmittedBytes { get; set; }
@@ -69,6 +75,13 @@ namespace TelegramDownloader.Models.Persistence
         /// instead of sending the same parts again.
         /// </summary>
         public PersistedUploadProgress CurrentFile { get; set; }
+
+        /// <summary>Batch uploads: what to do with the files already in the channel.</summary>
+        public ExistingFileAction ExistingFiles { get; set; } = ExistingFileAction.Auto;
+
+        /// <summary>The file the download writes to.</summary>
+        [BsonIgnore]
+        public string WrittenPath => string.IsNullOrEmpty(WorkingPath) ? DestinationPath : WorkingPath;
 
         // Timestamps
         public DateTime CreationDate { get; set; }
@@ -202,6 +215,7 @@ namespace TelegramDownloader.Models.Persistence
                 MessageIds = fileInfo?.ListMessageId,
                 Name = dm.name,
                 DestinationPath = dm.path,
+                WorkingPath = dm.WorkingPath,
                 TotalSize = dm._size,
                 TransmittedBytes = dm._transmitted,
                 Progress = dm.progress,
@@ -282,6 +296,7 @@ namespace TelegramDownloader.Models.Persistence
                         Type = f.Type
                     }).ToList(),
                 CurrentFile = idt.GetUploadInProgress(),
+                ExistingFiles = idt.ExistingFiles,
                 ChildTasks = new List<PersistedTaskModel>()
             };
         }
@@ -308,6 +323,7 @@ namespace TelegramDownloader.Models.Persistence
         {
             return new DownloadModel
             {
+                WorkingPath = persisted.WorkingPath,
                 _internalId = persisted.InternalId,
                 name = persisted.Name,
                 path = persisted.DestinationPath,

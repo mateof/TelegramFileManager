@@ -193,7 +193,19 @@ const files: Record<string, string> = {
   'The operation failed.': 'A operación fallou.',
   'Archive': 'Comprimido',
   'Extract...': 'Descomprimir...',
-  'Compress...': 'Comprimir...'
+  'Compress...': 'Comprimir...',
+  // Files already in the destination
+  'Skip the ones with the same size, replace the rest': 'Omitir os que teñen o mesmo tamaño e substituír o resto',
+  'Some files already exist': 'Algúns ficheiros xa existen',
+  '{count} of {total} files are already in the folder.': '{count} de {total} ficheiros xa están no cartafol.',
+  'None of the files is in the folder.': 'Ningún dos ficheiros está no cartafol.',
+  '{count} with the same size': '{count} co mesmo tamaño',
+  '{count} with another size': '{count} con outro tamaño',
+  '{count} half downloaded': '{count} a medio descargar',
+  '{count} downloading now': '{count} descargándose agora',
+  'Overwrite': 'Sobrescribir',
+  'Keep both': 'Conservar os dous',
+  'Skip the existing ones': 'Omitir os que xa existen',
 };
 
 export default files;

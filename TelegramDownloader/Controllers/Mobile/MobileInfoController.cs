@@ -50,6 +50,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "files.audioInfo",       // POST /api/v1/channels/{id}/files/audio-info (Telegram title, performer, duration, cover)
             "local.archives",        // /api/v1/local/archives/info|entries|extract|compress, /api/v1/archive-operations + ArchiveProgress on /hubs/events
             "transfers.autoExtract", // extractArchives, deleteArchivesAfterExtract, archivePassword in POST /api/v1/transfers/downloads and /messages
+            "transfers.existingFiles", // existingFiles in POST /api/v1/transfers/downloads, /uploads, /uploads/preview and the channel upload; POST /api/v1/transfers/downloads/preview, POST /api/v1/channels/{id}/files/existing-names
             "audiobooks",            // /api/v1/audiobooks/** (catalogue, scan, identification, progress, bookmarks), audiobook folder rules
             "library.nameCleanup",   // libraryCleanupPresets and libraryCleanupRules in the config, POST /api/v1/library/name-cleanup/test
             "library.offline",       // canDownload in /web-auth/status and the user permissions (attachments answer 403 without it); playedAt in PUT /api/v1/library/watch/{ch}/{file} for progress saved offline
@@ -96,6 +97,8 @@ namespace TelegramDownloader.Controllers.Mobile
         /// - `files.audioInfo`: POST /api/v1/channels/{id}/files/audio-info (título, intérprete, duración y carátula que guarda Telegram, sin descargar el fichero)
         /// - `local.archives`: comprimidos de los ficheros locales: GET /api/v1/local/archives/info, POST .../entries, .../extract y .../compress; progreso en /api/v1/archive-operations y `ArchiveProgress` en /hubs/events
         /// - `transfers.autoExtract`: `extractArchives`, `deleteArchivesAfterExtract` y `archivePassword` en POST /api/v1/transfers/downloads y /messages (descomprimir al terminar la descarga)
+        /// - `transfers.existingFiles`: `existingFiles` (qué hacer con los ficheros que ya están en el destino) en POST /api/v1/transfers/downloads, /uploads, /uploads/preview
+        ///   y en la subida a un canal; POST /api/v1/transfers/downloads/preview y POST /api/v1/channels/{id}/files/existing-names dicen antes cuáles hay
         ///
         /// Los servidores antiguos no tienen este endpoint: un **404** debe interpretarse
         /// como "sin funcionalidades opcionales". No accede a base de datos.

@@ -41,6 +41,12 @@ const local: Record<string, string> = {
   'Empty': 'Baleirar',
   'Empty the playback cache': 'Baleirar a caché de reprodución',
   'What the server keeps for a while: the playback cache, the transcoded audio, the STRM exports and the uploads in progress.': 'O que o servidor garda temporalmente: a caché de reprodución, o audio convertido, as exportacións STRM e as subidas en curso.',
+  // Files already in the destination
+  'Replace them only if the local file is newer': 'Substituílos só se o local é máis recente',
+  'Already in the channel, skipped': 'Xa está na canle, omítese',
+  'Same size, skipped': 'Mesmo tamaño, omítese',
+  'Renamed': 'Renomeados',
+  '{empty} empty, {existing} already in the channel': '{empty} baleiros, {existing} xa na canle',
 };
 
 export default local;

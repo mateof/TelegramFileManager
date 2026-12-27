@@ -2,6 +2,7 @@
 using System.Dynamic;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.FileSystem;
+using TelegramDownloader.Services.Transfers;
 
 namespace TelegramDownloader.Data
 {
@@ -16,7 +17,12 @@ namespace TelegramDownloader.Data
         Task<BsonSharedInfoModel> GetSharedInfoById(string id);
         Task<BsonFileManagerModel> getSharedItemById(string id, string collection);
         Task DeleteShared(string id, string collectionId);
-        Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null);
+        /// <param name="existing">What to do with the files already in the destination; null writes straight over them (the streaming cache).</param>
+        Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null, DownloadTargetPlanner existing = null);
+        /// <summary>The planner of one download request, aware of the running and unfinished downloads.</summary>
+        Task<DownloadTargetPlanner> CreateDownloadTargetPlanner(ExistingFileAction action);
+        /// <summary>Adds to <paramref name="result"/> what the destination of a download already holds. Queues nothing.</summary>
+        Task PreviewDownload(string dbName, List<FsEntry> files, string targetPath, string? collectionId, DownloadTargetPlanner planner, DownloadPreviewResult result, CancellationToken cancellationToken = default);
         Task downloadFile(string dbName, string path, List<string> files, string targetPath, string? collectionId = null, string? channelId = null);
         Task DownloadFileFromChat(ChatMessages message, string fileName = null, string folder = null, DownloadModel model = null);
         Task downloadFileToServer(string dbName, string path, string destPath);
@@ -54,7 +60,7 @@ namespace TelegramDownloader.Data
         /// files whose size matches a hashed channel file and reports those
         /// whose content is already elsewhere in the channel.
         /// </summary>
-        Task<TelegramDownloader.Services.Upload.UploadPreviewResult> PreviewUploadFromServer(string dbName, string currentPath, List<FsEntry> files, bool findDuplicates = false, int maxItems = TelegramDownloader.Services.Upload.UploadPreviewPlanner.DefaultMaxItems, CancellationToken cancellationToken = default);
+        Task<TelegramDownloader.Services.Upload.UploadPreviewResult> PreviewUploadFromServer(string dbName, string currentPath, List<FsEntry> files, bool findDuplicates = false, int maxItems = TelegramDownloader.Services.Upload.UploadPreviewPlanner.DefaultMaxItems, CancellationToken cancellationToken = default, ExistingFileAction existing = ExistingFileAction.Auto);
         Task CreateEmptyFile(string dbName, string currentPath, string fileName);
         Task refreshChannelFIles(string channelId, bool force = false, RefreshChannelOptions? refreshOptions = null);
         bool isChannelRefreshing(string channelId);

@@ -17,10 +17,18 @@ import { isValidName, normalizePath, parentPath, pathSegments } from '../core/pa
 import { emptySelection, selectionReducer, type SelectionAction, type SelectionState } from '../core/selection';
 import { filterEntries, sortEntries } from '../core/sortFilter';
 import { UploadQueue, type UploadItem } from '../core/uploadQueue';
-import type { FileActionContext, FileEntry, FileSystemProvider, ListFilter, Page, SortSpec, ViewMode } from '../types';
+import type { FileActionContext, FileEntry, FileSystemProvider, ListFilter, Page, SortSpec, UploadOptions, ViewMode } from '../types';
 import { useDebouncedValue } from './useDebouncedValue';
 
 /** Operations reported to `onError` / `onSuccess`. */
+/** Files waiting for the user to say what to do with the names already in the folder. */
+export interface UploadConflict {
+  targetPath: string;
+  files: File[];
+  /** The names already there. */
+  existing: string[];
+}
+
 export type FileOperation = 'list' | 'createFolder' | 'rename' | 'move' | 'copy' | 'delete' | 'upload' | 'download';
 
 export interface UseFileManagerOptions {
@@ -138,6 +146,10 @@ export interface FileManagerController {
   uploads: {
     items: readonly UploadItem[];
     add(files: File[], targetPath?: string): void;
+    /** Set while the user has to choose; nothing of that batch has been uploaded. */
+    conflict: UploadConflict | null;
+    /** `skip` uploads only the new names; `cancel` uploads nothing. */
+    resolveConflict(choice: 'overwrite' | 'rename' | 'skip' | 'cancel'): void;
     cancel(id: string): void;
     retry(id: string): void;
     remove(id: string): void;
@@ -416,16 +428,44 @@ export function useFileManager(options: UseFileManagerOptions): FileManagerContr
     [queue, queryClient, optionsRef]
   );
   const uploadItems = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
+  const [conflicts, setConflicts] = useState<(UploadConflict & { enqueue(files: File[], existing?: UploadOptions['existing']): void })[]>([]);
   const addUploads = useCallback(
     (files: File[], targetPath?: string) => {
       const upload = provider.upload;
       if (!caps.upload || !upload || files.length === 0) return;
+      const target = normalizePath(targetPath ?? path);
       // Each item keeps its own provider: navigating away does not redirect running uploads
-      queue.add(files, normalizePath(targetPath ?? path), provider.id, (item, ctx) =>
-        upload.call(provider, item.targetPath, item.file, { signal: ctx.signal, onProgress: (p) => ctx.onProgress(p.loaded, p.total) })
+      const enqueue = (batch: File[], existing?: UploadOptions['existing']) =>
+        queue.add(batch, target, provider.id, (item, ctx) =>
+          upload.call(provider, item.targetPath, item.file, { existing, signal: ctx.signal, onProgress: (p) => ctx.onProgress(p.loaded, p.total) })
+        );
+      if (!provider.existingNames) {
+        enqueue(files);
+        return;
+      }
+      provider.existingNames(target, files.map((f) => f.name)).then(
+        (names) => {
+          if (names.length === 0) enqueue(files);
+          else setConflicts((list) => [...list, { targetPath: target, files, existing: names, enqueue }]);
+        },
+        // Not uploaded blindly: it could replace a file
+        (error: unknown) => optionsRef.current.onError?.(error, 'upload')
       );
     },
-    [caps.upload, provider, queue, path]
+    [caps.upload, provider, queue, path, optionsRef]
+  );
+  const conflict = conflicts[0] ?? null;
+  const resolveConflict = useCallback(
+    (choice: 'overwrite' | 'rename' | 'skip' | 'cancel') => {
+      if (!conflict) return;
+      setConflicts((list) => list.filter((c) => c !== conflict));
+      if (choice === 'cancel') return;
+      const taken = new Set(conflict.existing);
+      const fresh = conflict.files.filter((f) => !taken.has(f.name));
+      if (fresh.length > 0) conflict.enqueue(fresh);
+      if (choice !== 'skip') conflict.enqueue(conflict.files.filter((f) => taken.has(f.name)), choice);
+    },
+    [conflict]
   );
 
   // ---- open -------------------------------------------------------------
@@ -656,6 +696,8 @@ export function useFileManager(options: UseFileManagerOptions): FileManagerContr
     uploads: {
       items: uploadItems,
       add: addUploads,
+      conflict,
+      resolveConflict,
       cancel: (id) => queue.cancel(id),
       retry: (id) => queue.retry(id),
       remove: (id) => queue.remove(id),

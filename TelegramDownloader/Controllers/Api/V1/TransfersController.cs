@@ -158,47 +158,14 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return BadRequestResult("A channel id is required");
             if (request.FileIds == null || request.FileIds.Count == 0)
                 return BadRequestResult("At least one file id is required");
+            if (!ExistingFileActions.TryParse(request.ExistingFiles, ExistingFileAction.Overwrite, allowAuto: false, out var existing))
+                return BadRequestResult($"existingFiles must be {ExistingFileActions.AllowedForDownloads}");
 
             try
             {
-                var dbName = string.IsNullOrEmpty(request.SharedCollectionId)
-                    ? request.ChannelId
-                    : DbService.SHARED_DB_NAME;
-
-                var contents = new List<FsEntry>();
-                var skipped = new List<string>();
-
-                foreach (var id in request.FileIds)
-                {
-                    var entry = string.IsNullOrEmpty(request.SharedCollectionId)
-                        ? await _db.getFileById(request.ChannelId, id)
-                        : await _db.getFileById(dbName, id, request.SharedCollectionId);
-
-                    if (entry == null) skipped.Add(id);
-                    else contents.Add(entry.ToFsEntry());
-                }
-
-                if (contents.Count == 0)
-                    return BadRequestResult("None of the supplied ids could be resolved", ApiErrorCodes.FileNotFound);
-
-                // Absolute folders under the local root: the chosen one, or the
-                // channel folder of each entry ("keep the folders of the channel")
-                var batches = new List<(string Folder, List<FsEntry> Entries)>();
-                if (!string.IsNullOrWhiteSpace(request.TargetPath))
-                {
-                    if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, request.TargetPath, out var folder, out _, out var pathError))
-                        return BadRequestResult(pathError ?? "Invalid target path");
-                    batches.Add((folder, contents));
-                }
-                else
-                {
-                    foreach (var group in contents.GroupBy(c => ChannelFolderOf(c.FilterPath)))
-                    {
-                        if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, group.Key, out var folder, out _, out _))
-                            folder = FileService.LOCALDIR;
-                        batches.Add((folder, group.ToList()));
-                    }
-                }
+                var (dbName, batches, skipped, invalid) = await ResolveDownloadAsync(request);
+                if (invalid != null) return invalid;
+                var planner = await _files.CreateDownloadTargetPlanner(existing);
                 var autoExtract = request.ExtractArchives ? AutoExtractTag.New(request.DeleteArchivesAfterExtract, request.ArchivePassword) : null;
 
                 // The download pipeline is long running; hand it off so the
@@ -216,7 +183,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                                 entries,
                                 folder,
                                 request.SharedCollectionId,
-                                string.IsNullOrEmpty(request.SharedCollectionId) ? null : request.ChannelId);
+                                string.IsNullOrEmpty(request.SharedCollectionId) ? null : request.ChannelId,
+                                planner);
                         }
                     }
                     catch (Exception ex)
@@ -226,7 +194,7 @@ namespace TelegramDownloader.Controllers.Api.V1
                 });
 
                 return Accepted(ApiResult<TransferAcceptedDto>.Ok(
-                    new TransferAcceptedDto { Accepted = contents.Count, Skipped = skipped },
+                    new TransferAcceptedDto { Accepted = batches.Sum(b => b.Entries.Count), Skipped = skipped },
                     "Download queued"));
             }
             catch (Exception ex)
@@ -234,6 +202,90 @@ namespace TelegramDownloader.Controllers.Api.V1
                 _logger.LogError(ex, "Error queuing a download from channel {ChannelId}", request.ChannelId);
                 return ErrorResult("Could not queue the download", ex);
             }
+        }
+
+        /// <summary>What a download would find in its destination.</summary>
+        /// <remarks>
+        /// Same body as <c>POST /transfers/downloads</c>. Tells how many of the
+        /// files (folders expanded) are already in the destination and whether
+        /// their size is the one of the channel file, to choose
+        /// <c>existingFiles</c>. Nothing is queued and no Telegram session is needed.
+        /// </remarks>
+        [HttpPost("downloads/preview")]
+        [ProducesResponseType(typeof(ApiResult<DownloadPreviewResult>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> PreviewDownload([FromBody] StartDownloadRequest request, CancellationToken cancellationToken)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.ChannelId))
+                return BadRequestResult("A channel id is required");
+            if (request.FileIds == null || request.FileIds.Count == 0)
+                return BadRequestResult("At least one file id is required");
+
+            try
+            {
+                var (dbName, batches, _, invalid) = await ResolveDownloadAsync(request);
+                if (invalid != null) return invalid;
+                var planner = await _files.CreateDownloadTargetPlanner(ExistingFileAction.Overwrite);
+                var result = new DownloadPreviewResult();
+                foreach (var (folder, entries) in batches)
+                    await _files.PreviewDownload(dbName, entries, folder, request.SharedCollectionId, planner, result, cancellationToken);
+                return OkResult(result);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(499);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error previewing a download from channel {ChannelId}", request.ChannelId);
+                return ErrorResult("Could not preview the download", ex);
+            }
+        }
+
+        /// <summary>
+        /// The entries of a download request grouped by the absolute folder each
+        /// goes to: the chosen one, or the channel folder of each entry ("keep
+        /// the folders of the channel"). <c>Invalid</c> is the answer to give when
+        /// the request cannot be served.
+        /// </summary>
+        private async Task<(string DbName, List<(string Folder, List<FsEntry> Entries)> Batches, List<string> Skipped, IActionResult? Invalid)> ResolveDownloadAsync(StartDownloadRequest request)
+        {
+            var dbName = string.IsNullOrEmpty(request.SharedCollectionId)
+                ? request.ChannelId
+                : DbService.SHARED_DB_NAME;
+            var contents = new List<FsEntry>();
+            var skipped = new List<string>();
+            var batches = new List<(string Folder, List<FsEntry> Entries)>();
+
+            foreach (var id in request.FileIds)
+            {
+                var entry = string.IsNullOrEmpty(request.SharedCollectionId)
+                    ? await _db.getFileById(request.ChannelId, id)
+                    : await _db.getFileById(dbName, id, request.SharedCollectionId);
+
+                if (entry == null) skipped.Add(id);
+                else contents.Add(entry.ToFsEntry());
+            }
+
+            if (contents.Count == 0)
+                return (dbName, batches, skipped, BadRequestResult("None of the supplied ids could be resolved", ApiErrorCodes.FileNotFound));
+
+            if (!string.IsNullOrWhiteSpace(request.TargetPath))
+            {
+                if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, request.TargetPath, out var folder, out _, out var pathError))
+                    return (dbName, batches, skipped, BadRequestResult(pathError ?? "Invalid target path"));
+                batches.Add((folder, contents));
+            }
+            else
+            {
+                foreach (var group in contents.GroupBy(c => ChannelFolderOf(c.FilterPath)))
+                {
+                    if (!LocalPathGuard.TryResolve(FileService.LOCALDIR, group.Key, out var folder, out _, out _))
+                        folder = FileService.LOCALDIR;
+                    batches.Add((folder, group.ToList()));
+                }
+            }
+            return (dbName, batches, skipped, null);
         }
 
         /// <summary>Uploads server files into a channel.</summary>
@@ -253,6 +305,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return BadRequestResult("A channel id is required");
             if (request.LocalPaths == null || request.LocalPaths.Count == 0)
                 return BadRequestResult("At least one local path is required");
+            if (!ExistingFileActions.TryParse(request.ExistingFiles, ExistingFileAction.Auto, allowAuto: true, out var existing))
+                return BadRequestResult($"existingFiles must be {ExistingFileActions.AllowedForUploads}");
 
             try
             {
@@ -264,7 +318,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                 var targetPath = ChannelFolderResolver.NormalizeFolderPath(request.TargetPath);
                 // The id of the batch this request created; looking up the last
                 // upload task could return another request's task under concurrency.
-                var taskId = await _files.AddUploadFileFromServer(request.ChannelId, targetPath, contents);
+                var taskId = await _files.AddUploadFileFromServer(request.ChannelId, targetPath, contents,
+                    new InfoDownloadTaksModel { ExistingFiles = existing });
 
                 return Accepted(ApiResult<TransferAcceptedDto>.Ok(
                     new TransferAcceptedDto
@@ -286,7 +341,7 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <remarks>
         /// Takes the same body as the upload and applies the very same decisions
         /// (shared planner) without sending anything: files that are new, files
-        /// that replace an older indexed copy, files skipped (empty, or a newer
+        /// that replace an indexed copy (or are kept next to it), files skipped (empty, or a newer
         /// copy already indexed), bytes to send and folders to create. With
         /// <c>findDuplicates</c> it also reports files to upload whose content
         /// (same stored XXHash and size) already exists elsewhere in the channel;
@@ -302,6 +357,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return BadRequestResult("A channel id is required");
             if (request.LocalPaths == null || request.LocalPaths.Count == 0)
                 return BadRequestResult("At least one local path is required");
+            if (!ExistingFileActions.TryParse(request.ExistingFiles, ExistingFileAction.Auto, allowAuto: true, out var existing))
+                return BadRequestResult($"existingFiles must be {ExistingFileActions.AllowedForUploads}");
 
             try
             {
@@ -311,7 +368,7 @@ namespace TelegramDownloader.Controllers.Api.V1
 
                 var targetPath = ChannelFolderResolver.NormalizeFolderPath(request.TargetPath);
                 int maxItems = Math.Clamp(request.MaxItems ?? UploadPreviewPlanner.DefaultMaxItems, 0, 5000);
-                var preview = await _files.PreviewUploadFromServer(request.ChannelId, targetPath, contents, request.FindDuplicates, maxItems, cancellationToken);
+                var preview = await _files.PreviewUploadFromServer(request.ChannelId, targetPath, contents, request.FindDuplicates, maxItems, cancellationToken, existing);
                 preview.MissingLocalPaths = missing;
                 return OkResult(preview);
             }
@@ -714,6 +771,14 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// loaded in memory keeps them: it can be retried, and canceling it
         /// deletes them.
         /// </summary>
+        private void DeleteWorkingFile(PersistedTaskModel task)
+        {
+            // Still in the lists: it can be running, or be retried from there
+            if (_tis.IsLive(task.InternalId) || _tis.FindDownload(task.InternalId) != null)
+                return;
+            DownloadWorkingFile.Delete(task.WorkingPath);
+        }
+
         private Task<int> DeleteAbandonedPartsAsync(PersistedTaskModel task)
         {
             if (task.CurrentFile == null || _tis.FindTask(task.InternalId) != null)
@@ -722,7 +787,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         }
 
         /// <summary>
-        /// Deletes one persisted transfer. Parts already sent to the channel for
+        /// Deletes one persisted transfer, and the unfinished copy of a download
+        /// that was going to replace a file. Parts already sent to the channel for
         /// a file the upload had not finished are deleted with it.
         /// </summary>
         [HttpDelete("persisted/{internalId}")]
@@ -734,7 +800,10 @@ namespace TelegramDownloader.Controllers.Api.V1
                 var task = await _db.GetTaskByInternalId(internalId);
                 await _db.DeleteTask(internalId);
                 if (task != null)
+                {
                     await DeleteAbandonedPartsAsync(task);
+                    DeleteWorkingFile(task);
+                }
                 return OkEmpty("Persisted task deleted");
             }
             catch (Exception ex)
@@ -757,7 +826,10 @@ namespace TelegramDownloader.Controllers.Api.V1
                 var tasks = await _db.GetAllPendingTasks();
                 await _db.ClearAllTasks();
                 foreach (var task in tasks)
+                {
                     await DeleteAbandonedPartsAsync(task);
+                    DeleteWorkingFile(task);
+                }
                 return OkEmpty("Persisted tasks cleared");
             }
             catch (Exception ex)

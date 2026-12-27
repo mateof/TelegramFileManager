@@ -265,6 +265,17 @@ The server streams the body to Telegram. It appears in the task list, is
 persisted and streams progress on the hub, exactly like a web upload. Returns
 `202 Accepted`.
 
+The optional form field `existingFiles` says what to do when the folder already has
+a file with that name: `overwrite` (default), `skip`, `skip-same-size` or `rename`
+(see [transfers](transfers.md#download-channel-files-to-the-server)). Before the
+capability `transfers.existingFiles`, such a file was silently not uploaded. To ask
+the user first:
+
+```
+POST /api/v1/channels/{channelId}/files/existing-names
+{ "path": "/music/", "names": ["a.mp3", "b.mp3"] }      →  data: ["a.mp3"]
+```
+
 ### B. Upload a file already on the server
 
 If the bytes are already under the server's local root (for example the client

@@ -213,7 +213,9 @@ namespace TelegramDownloader.Services.Transfers
             {
                 _internalId = task.InternalId,
                 creationDate = task.CreationDate,
-                channelId = task.ChannelId
+                channelId = task.ChannelId,
+                ExistingFiles = task.ExistingFiles,
+                ResumedFromRecord = true
             };
             idt.RestoreUploadInProgress(await ValidateUploadedPartsAsync(task));
             if (plan.MissingItems.Count > 0)

@@ -4,8 +4,8 @@ import { TooltipProvider } from '@tfm/ui';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClipboardStore } from '../core/clipboard';
 import { createMemoryProvider } from '../providers/memoryProvider';
-import type { FileAction, FileEntry } from '../types';
-import { FileManager, type FileManagerViewProps } from './FileManager';
+import type { FileAction, FileEntry, FileSystemProvider } from '../types';
+import { FileManager, type FileManagerProps } from './FileManager';
 
 // jsdom has no layout: give elements a size so the virtualizer renders rows
 const sizes = { offsetHeight: 600, offsetWidth: 800, clientWidth: 800, clientHeight: 600 };
@@ -23,10 +23,11 @@ afterAll(() => {
   }
 });
 
-function renderFm(actions: FileAction[] = [], view: Partial<FileManagerViewProps> = {}) {
+function renderFm(actions: FileAction[] = [], view: Partial<FileManagerProps> = {}, prepare?: (provider: FileSystemProvider) => void) {
   const provider = createMemoryProvider({
     files: [{ path: '/docs/a.pdf', size: 2048 }, { path: '/song.mp3', size: 4096 }]
   });
+  prepare?.(provider);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -41,6 +42,41 @@ function renderFm(actions: FileAction[] = [], view: Partial<FileManagerViewProps
 }
 
 describe('<FileManager>', () => {
+  it.each([
+    ['Keep both', [['new.txt', undefined], ['song.mp3', 'rename']]],
+    ['Overwrite', [['new.txt', undefined], ['song.mp3', 'overwrite']]],
+    ['Skip the existing ones', [['new.txt', undefined]]],
+    ['Cancel', []]
+  ])('asks before uploading names already in the folder: %s', async (button, expected) => {
+    const provider = renderFm([], {}, (p) => {
+      p.existingNames = async (_path, names) => names.filter((n) => n === 'song.mp3');
+    });
+    const upload = vi.spyOn(provider, 'upload');
+    await screen.findByText('song.mp3');
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+    fireEvent.change(input, { target: { files: [new File(['a'], 'song.mp3'), new File(['b'], 'new.txt')] } });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('1 of 2 files are already in the folder.')).toBeTruthy();
+    expect(upload).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: button }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(upload.mock.calls.map(([, file, options]) => [file.name, options?.existing])).toEqual(expected));
+  });
+
+  it('uploads nothing when it cannot tell what is in the folder', async () => {
+    const onError = vi.fn();
+    const provider = renderFm([], { onError }, (p) => {
+      p.existingNames = () => Promise.reject(new Error('offline'));
+    });
+    const upload = vi.spyOn(provider, 'upload');
+    await screen.findByText('song.mp3');
+    fireEvent.change(document.querySelector<HTMLInputElement>('input[type=file]')!, { target: { files: [new File(['a'], 'song.mp3')] } });
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'offline' }), 'upload'));
+    expect(upload).not.toHaveBeenCalled();
+  });
+
   it('shows the app description of an entry (subtitle, facts, badge)', async () => {
     renderFm([], {
       describeEntry: (entry, entries) =>

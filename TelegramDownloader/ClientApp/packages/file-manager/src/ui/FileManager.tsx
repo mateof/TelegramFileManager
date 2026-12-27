@@ -9,7 +9,7 @@ import { DetailsPanel } from './DetailsPanel';
 import { FolderTree } from './FolderTree';
 import { ItemsView } from './ItemsView';
 import { ClipboardBanner, SelectionBar } from './SelectionBar';
-import { defaultStrings, type FileManagerStrings } from './strings';
+import { defaultStrings, type FileManagerStrings, fmt } from './strings';
 import { Toolbar } from './Toolbar';
 import { UploadPanel } from './UploadPanel';
 
@@ -87,6 +87,46 @@ function NewFolderDialog({ open, onOpenChange }: { open: boolean; onOpenChange(o
         >
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={strings.newFolderName} aria-label={strings.newFolderName} />
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Asks what to do with the files to upload whose name is already in the folder. */
+function UploadConflictDialog() {
+  const { fm, strings } = useFileManagerUi();
+  const { conflict, resolveConflict } = fm.uploads;
+  const onlyExisting = !!conflict && conflict.files.every((f) => conflict.existing.includes(f.name));
+  return (
+    <Dialog open={!!conflict} onOpenChange={(open) => !open && resolveConflict('cancel')}>
+      <DialogContent
+        size="md"
+        title={strings.uploadConflictTitle}
+        description={conflict ? fmt(strings.uploadConflictText, { count: conflict.existing.length, total: conflict.files.length }) : undefined}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => resolveConflict('cancel')}>
+              {strings.cancel}
+            </Button>
+            {!onlyExisting && (
+              <Button variant="secondary" onClick={() => resolveConflict('skip')}>
+                {strings.uploadSkipExisting}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => resolveConflict('overwrite')}>
+              {strings.uploadOverwrite}
+            </Button>
+            <Button onClick={() => resolveConflict('rename')}>{strings.uploadKeepBoth}</Button>
+          </>
+        }
+      >
+        <ul className="max-h-48 overflow-y-auto rounded-lg border border-border bg-surface-2/40 py-1 text-xs">
+          {conflict?.existing.map((name) => (
+            <li key={name} className="truncate px-2.5 py-1" title={name}>
+              {name}
+            </li>
+          ))}
+        </ul>
       </DialogContent>
     </Dialog>
   );
@@ -210,6 +250,7 @@ export function FileManagerView({
           <UploadPanel className="pointer-events-auto" />
         </div>
         <NewFolderDialog open={newFolderOpen} onOpenChange={setNewFolderOpen} />
+        <UploadConflictDialog />
         {isMobile && (
           <Sheet open={mobileDetails} onOpenChange={(open) => !open && closeDetails()}>
             <SheetContent side="bottom" title={strings.details} hideHeader>

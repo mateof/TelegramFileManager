@@ -153,12 +153,47 @@ POST /api/v1/transfers/downloads
   "channelId": "1290586824",
   "fileIds": ["694a…", "6949…"],       // file ids and/or folder ids (folders pulled recursively)
   "targetPath": "downloads/edm",         // relative to the local root; null keeps channel structure
-  "sharedCollectionId": null             // set when downloading from an imported share
+  "sharedCollectionId": null,            // set when downloading from an imported share
+  "existingFiles": "overwrite"           // optional: what to do with the files already there
 }
 ```
 
 Returns `202` with `{ accepted, skipped }`. Each file then appears as its own
 download on the hub.
+
+`existingFiles` (capability `transfers.existingFiles`) applies to each file whose
+name is already in the destination; folders are merged. Any other value answers `400`.
+
+| Value | Effect |
+| --- | --- |
+| `overwrite` | Replace it (default). |
+| `skip` | Leave it and do not download. |
+| `skip-same-size` | Leave it when it has the size of the channel file, else replace it. Useful to complete a folder. |
+| `rename` | Keep both: the new one is saved as `name (2).ext`. |
+
+- The replaced file stays as it was until the new one is complete: meanwhile the
+  download is written next to it as `name.ext.xxxxxxxx.tfmpart`. If it fails, the
+  old file is still there and the download can be retried; if it is cancelled, the
+  working file is deleted.
+- What a failed or interrupted download left does not count as an existing file,
+  whatever its size: it is downloaded again.
+- A name another download is writing or waiting to write counts as existing.
+
+### Preview a download
+
+```
+POST /api/v1/transfers/downloads/preview      # same body as the download
+```
+
+Tells what the destination already holds, to choose `existingFiles`. Queues
+nothing and needs no Telegram session.
+
+```jsonc
+{ "files": 40, "bytes": 734003200, "newFiles": 28,
+  "sameSize": 9, "differentSize": 3, "partial": 0, "downloading": 0,
+  "items": [ { "path": "music/a.mp3", "size": 5242880, "existingSize": 5242880, "state": "same-size" } ],  // the existing ones, at most 200
+  "itemsTruncated": false }
+```
 
 ### Upload server files to a channel
 
@@ -167,9 +202,17 @@ POST /api/v1/transfers/uploads
 {
   "channelId": "1290586824",
   "localPaths": ["music/album1", "music/single.mp3"],   // relative to the local root; folders recursive
-  "targetPath": "/music/"                                 // channel folder; defaults to root
+  "targetPath": "/music/",                                // channel folder; defaults to root
+  "existingFiles": "auto"                                 // optional: what to do with the files already there
 }
 ```
+
+`existingFiles` (capability `transfers.existingFiles`): `auto` (default) replaces
+the files of the channel that are older than the local one and skips the rest;
+`overwrite`, `skip`, `skip-same-size` and `rename` work as in the
+[downloads](#download-channel-files-to-the-server). A replaced file is deleted from
+the channel once the new one has been sent. Empty files are never sent, and a
+folder with the name of a file is never replaced.
 
 The whole request becomes one **batch task** (visible under `tasks`), which
 spawns one upload per file. Returns `202` with the `taskId`.
@@ -182,6 +225,7 @@ POST /api/v1/transfers/uploads/preview
   "channelId": "1290586824",
   "localPaths": ["music/album1", "music/single.mp3"],
   "targetPath": "/music/",
+  "existingFiles": "auto",     // optional: as in the upload
   "findDuplicates": false,     // optional: also look for the same content elsewhere in the channel
   "maxItems": 500              // optional: cap of `items` (0..5000)
 }
@@ -194,9 +238,12 @@ preview cannot disagree with what the upload would do against the same index:
 | Action | Rule |
 | --- | --- |
 | `new` | Not indexed at that path: uploaded. |
-| `replace` | Indexed with an older or equal date: uploaded, then the old entry is deleted. |
+| `replace` | Already indexed (with `auto`, with an older or equal date): uploaded, then the old entry is deleted. |
+| `keep-both` | Already indexed, with `rename`: uploaded as `name (2).ext`, which is its `targetPath`. |
 | `skip-empty` | Empty file: never sent. |
-| `skip-newer` | Indexed with a newer date than the local file: kept, nothing sent. |
+| `skip-newer` | With `auto`: indexed with a newer date than the local file: kept, nothing sent. |
+| `skip-existing` | With `skip`: already indexed. Also a folder with that name. |
+| `skip-same-size` | With `skip-same-size`: already indexed with the same size. |
 | `create-folder` / `existing-folder` | Folder entry created or reused. |
 
 ```jsonc
@@ -207,8 +254,9 @@ preview cannot disagree with what the upload would do against the same index:
     "targetFolderExists": true,        // false: entries go under the channel root, as the upload does
     "newFiles": 12, "newBytes": 734003200,
     "replacedFiles": 1, "replacedBytes": 8388608,
+    "keepBothFiles": 0, "keepBothBytes": 0,
     "filesToUpload": 13, "bytesToUpload": 742391808,
-    "skippedFiles": 3, "skippedEmpty": 1, "skippedNewerInChannel": 2, "skippedBytes": 20971520,
+    "skippedFiles": 3, "skippedEmpty": 1, "skippedNewerInChannel": 2, "skippedExisting": 0, "skippedBytes": 20971520,
     "foldersToCreate": 2, "existingFolders": 1,
     "duplicateCheck": false, "hashedFiles": 0, "hashedBytes": 0,
     "duplicates": [],

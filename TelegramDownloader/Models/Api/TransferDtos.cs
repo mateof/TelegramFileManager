@@ -348,6 +348,15 @@ namespace TelegramDownloader.Models.Api
         public string? SharedCollectionId { get; set; }
 
         /// <summary>
+        /// What to do with the files already in the destination, one by one
+        /// (folders are merged): <c>overwrite</c> (default), <c>skip</c>,
+        /// <c>skip-same-size</c> (replace only the ones with another size) or
+        /// <c>rename</c> (keep both, the new one as <c>name (2).ext</c>). A file
+        /// that is replaced stays as it was until the new one is complete.
+        /// </summary>
+        public string? ExistingFiles { get; set; }
+
+        /// <summary>
         /// Extract the archives (zip, rar, 7z, tar...) when their download
         /// finishes, into a folder named after each one, next to it. The
         /// volumes of a multi-volume archive are extracted together once all
@@ -373,6 +382,14 @@ namespace TelegramDownloader.Models.Api
 
         /// <summary>Destination folder inside the channel, e.g. <c>/backup/</c>. Defaults to the root.</summary>
         public string? TargetPath { get; set; }
+
+        /// <summary>
+        /// What to do with the files already in the channel folder: <c>auto</c>
+        /// (default: replace them when the local file is newer, else skip),
+        /// <c>overwrite</c>, <c>skip</c>, <c>skip-same-size</c> or <c>rename</c>
+        /// (keep both, the new one as <c>name (2).ext</c>).
+        /// </summary>
+        public string? ExistingFiles { get; set; }
     }
 
     /// <summary>

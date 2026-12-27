@@ -49,6 +49,15 @@ namespace TelegramDownloader.Models
         public int progress { get; set; }
         public  TransactionInfoService tis { get; set; }
 
+        /// <summary>Uploads: what to do with the files already in the channel.</summary>
+        public ExistingFileAction ExistingFiles { get; set; } = ExistingFileAction.Auto;
+
+        /// <summary>
+        /// The task was rebuilt from its record after a restart: files it had
+        /// already sent are recognised by its creation date.
+        /// </summary>
+        public bool ResumedFromRecord { get; set; }
+
         /// <summary>Message of the failure that stopped the task, if any.</summary>
         public string LastError { get; set; }
 
@@ -476,6 +485,17 @@ namespace TelegramDownloader.Models
         public string LastError { get; set; }
 
         /// <summary>
+        /// Set when the download replaces an existing file: where it is written
+        /// until it is complete (<see cref="path"/> is the final place).
+        /// </summary>
+        [BsonIgnore]
+        public string WorkingPath { get; set; }
+
+        /// <summary>Every byte arrived but the file could not take the place of the old one: the run failed.</summary>
+        [BsonIgnore]
+        public bool ReplaceFailed { get; set; }
+
+        /// <summary>
         /// Split downloads write every part into the same file: number of bytes
         /// of that file that belong to the previous parts.
         /// </summary>
@@ -671,6 +691,7 @@ namespace TelegramDownloader.Models
                 state = StateTask.Working;
                 startDate = DateTime.Now;
                 LastError = null;
+                ReplaceFailed = false;
             }
             Rate.Reset();
             Connections = null;
@@ -709,7 +730,7 @@ namespace TelegramDownloader.Models
                         _pausedRun = false;
                         paused = true;
                     }
-                    else if (state != StateTask.Canceled && state != StateTask.Completed)
+                    else if (state != StateTask.Canceled && (state != StateTask.Completed || ReplaceFailed))
                     {
                         lock (_sync)
                         {

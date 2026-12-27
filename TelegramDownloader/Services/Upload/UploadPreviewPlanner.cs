@@ -14,6 +14,12 @@ namespace TelegramDownloader.Services.Upload
         public const string SkipEmpty = "skip-empty";
         /// <summary>The indexed copy is newer: skipped.</summary>
         public const string SkipNewer = "skip-newer";
+        /// <summary>Name in use: will be uploaded with a number, keeping both.</summary>
+        public const string KeepBoth = "keep-both";
+        /// <summary>Already in the channel: skipped, as asked.</summary>
+        public const string SkipExisting = "skip-existing";
+        /// <summary>Already in the channel with the same size: skipped, as asked.</summary>
+        public const string SkipSameSize = "skip-same-size";
         /// <summary>Folder not indexed yet: will be created.</summary>
         public const string CreateFolder = "create-folder";
         /// <summary>Folder already indexed: reused.</summary>
@@ -26,6 +32,9 @@ namespace TelegramDownloader.Services.Upload
             UploadFileAction.Replace => Replace,
             UploadFileAction.SkipEmpty => SkipEmpty,
             UploadFileAction.SkipNewerInChannel => SkipNewer,
+            UploadFileAction.KeepBoth => KeepBoth,
+            UploadFileAction.SkipExisting => SkipExisting,
+            UploadFileAction.SkipSameSize => SkipSameSize,
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
     }
@@ -43,7 +52,7 @@ namespace TelegramDownloader.Services.Upload
         public long Size { get; set; }
         /// <summary>One of <see cref="UploadPreviewActions"/>.</summary>
         public string Action { get; set; } = string.Empty;
-        /// <summary>Modification date of the indexed copy, for <c>replace</c> and <c>skip-newer</c>.</summary>
+        /// <summary>Modification date of the copy indexed under the same name, when there is one.</summary>
         public DateTime? ExistingDateModified { get; set; }
     }
 
@@ -95,13 +104,19 @@ namespace TelegramDownloader.Services.Upload
         public int ReplacedFiles { get; set; }
         /// <summary>Bytes of the replacing files.</summary>
         public long ReplacedBytes { get; set; }
-        /// <summary>Files that will be uploaded (<c>NewFiles + ReplacedFiles</c>).</summary>
-        public int FilesToUpload => NewFiles + ReplacedFiles;
+        /// <summary>Files uploaded with a number because their name is in use.</summary>
+        public int KeepBothFiles { get; set; }
+        /// <summary>Bytes of those files.</summary>
+        public long KeepBothBytes { get; set; }
+        /// <summary>Files that will be uploaded (<c>NewFiles + ReplacedFiles + KeepBothFiles</c>).</summary>
+        public int FilesToUpload => NewFiles + ReplacedFiles + KeepBothFiles;
         /// <summary>Bytes that will be sent to Telegram.</summary>
-        public long BytesToUpload => NewBytes + ReplacedBytes;
+        public long BytesToUpload => NewBytes + ReplacedBytes + KeepBothBytes;
 
-        /// <summary>Files skipped (empty, or a newer copy is indexed).</summary>
-        public int SkippedFiles => SkippedEmpty + SkippedNewerInChannel;
+        /// <summary>Files skipped (empty, a newer copy is indexed, or already there and asked to skip).</summary>
+        public int SkippedFiles => SkippedEmpty + SkippedNewerInChannel + SkippedExisting;
+        /// <summary>Files skipped because they are already in the channel (<c>skip</c> and <c>skip-same-size</c>).</summary>
+        public int SkippedExisting { get; set; }
         /// <summary>Empty files skipped.</summary>
         public int SkippedEmpty { get; set; }
         /// <summary>Files skipped because the indexed copy is newer.</summary>
@@ -147,7 +162,7 @@ namespace TelegramDownloader.Services.Upload
     /// <summary>
     /// Walks an upload exactly like <c>FileService.UploadFileFromServer</c>
     /// does (same traversal, same destination snapshot per folder, same
-    /// <see cref="FolderUploadPlanning.DecideFile"/> rule and path keys) but
+    /// <see cref="FolderUploadPlanning.PlanFile"/> rule and path keys) but
     /// only records the decisions, so preview and upload cannot disagree.
     /// </summary>
     public static class UploadPreviewPlanner
@@ -162,18 +177,20 @@ namespace TelegramDownloader.Services.Upload
         /// <param name="maxItems">Cap of <see cref="UploadPreviewResult.Items"/>; counters always cover everything.</param>
         /// <param name="filesToUpload">Optional sink receiving every file that would be sent (uncapped).</param>
         /// <param name="cancellationToken">Stops the walk.</param>
+        /// <param name="rule">What to do with the files already in the channel.</param>
         public static async Task<UploadPreviewResult> PlanAsync(
             string currentPath,
             IReadOnlyList<FsEntry> files,
             UploadPlanSource source,
             int maxItems = DefaultMaxItems,
             List<UploadPreviewItem>? filesToUpload = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            UploadExistingRule rule = default)
         {
             ArgumentNullException.ThrowIfNull(currentPath);
             var result = new UploadPreviewResult { TargetPath = currentPath };
             var cache = new UploadDestinationCache();
-            await PlanFolder(currentPath, files, source, cache, result, Math.Max(0, maxItems), filesToUpload, cancellationToken);
+            await PlanFolder(currentPath, files, source, cache, result, Math.Max(0, maxItems), filesToUpload, rule, cancellationToken);
             return result;
         }
 
@@ -185,6 +202,7 @@ namespace TelegramDownloader.Services.Upload
             UploadPreviewResult result,
             int maxItems,
             List<UploadPreviewItem>? filesToUpload,
+            UploadExistingRule rule,
             CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
@@ -199,7 +217,8 @@ namespace TelegramDownloader.Services.Upload
 
                 if (file.IsFile)
                 {
-                    var action = FolderUploadPlanning.DecideFile(file.Size, file.DateModified, existing);
+                    var plan = FolderUploadPlanning.PlanFile(currentPath, file.Name, file.Size, file.DateModified, cache.Get, rule);
+                    var action = plan.Action;
                     // The upload sends the file as it is on disk now.
                     long length = source.LocalFileLength?.Invoke(localPath) ?? file.Size;
                     switch (action)
@@ -211,6 +230,15 @@ namespace TelegramDownloader.Services.Upload
                         case UploadFileAction.Replace:
                             result.ReplacedFiles++;
                             result.ReplacedBytes += length;
+                            break;
+                        case UploadFileAction.KeepBoth:
+                            result.KeepBothFiles++;
+                            result.KeepBothBytes += length;
+                            break;
+                        case UploadFileAction.SkipExisting:
+                        case UploadFileAction.SkipSameSize:
+                            result.SkippedExisting++;
+                            result.SkippedBytes += file.Size;
                             break;
                         case UploadFileAction.SkipEmpty:
                             result.SkippedEmpty++;
@@ -224,7 +252,7 @@ namespace TelegramDownloader.Services.Upload
                     var item = new UploadPreviewItem
                     {
                         LocalPath = localPath,
-                        TargetPath = targetPath,
+                        TargetPath = plan.TargetPath,
                         IsFile = true,
                         Size = FolderUploadPlanning.IsSkip(action) ? file.Size : length,
                         Action = UploadPreviewActions.Of(action),
@@ -235,7 +263,7 @@ namespace TelegramDownloader.Services.Upload
                     {
                         filesToUpload?.Add(item);
                         // The upload indexes what it sends under this key.
-                        cache.Set(targetPath, Placeholder(targetPath, true));
+                        cache.Set(plan.TargetPath, Placeholder(plan.TargetPath, true, file.Size));
                     }
                 }
                 else
@@ -251,10 +279,10 @@ namespace TelegramDownloader.Services.Upload
                         Action = create ? UploadPreviewActions.CreateFolder : UploadPreviewActions.ExistingFolder
                     });
                     if (create)
-                        cache.Set(targetPath, Placeholder(targetPath, false));
+                        cache.Set(targetPath, Placeholder(targetPath, false, 0));
 
                     var children = source.ListLocalFolder(localPath);
-                    await PlanFolder(FolderUploadPlanning.ChildFolderPath(currentPath, file.Name), children, source, cache, result, maxItems, filesToUpload, ct);
+                    await PlanFolder(FolderUploadPlanning.ChildFolderPath(currentPath, file.Name), children, source, cache, result, maxItems, filesToUpload, rule, ct);
                 }
             }
         }
@@ -267,7 +295,7 @@ namespace TelegramDownloader.Services.Upload
                 result.ItemsTruncated = true;
         }
 
-        private static BsonFileManagerModel Placeholder(string path, bool isFile)
-            => new() { FilePath = path, IsFile = isFile, DateModified = DateTime.MaxValue };
+        private static BsonFileManagerModel Placeholder(string path, bool isFile, long size)
+            => new() { FilePath = path, IsFile = isFile, Size = size, DateModified = DateTime.MaxValue };
     }
 }
