@@ -8,6 +8,7 @@ using TelegramDownloader.Data;
 using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Transfers;
 using TelegramDownloader.Services.Api;
 using TelegramDownloader.Models.FileSystem;
 
@@ -358,7 +359,9 @@ namespace TelegramDownloader.Controllers.WebDav
                 };
 
                 // Pass our own task model so we can await THIS upload (no LastOrDefault race).
-                var task = new InfoDownloadTaksModel();
+                // A PUT always leaves the content it carries: never skipped because
+                // of what the channel already has.
+                var task = new InfoDownloadTaksModel { ExistingFiles = ExistingFileAction.Overwrite };
                 await _files.AddUploadFileFromServer(channel, folder,
                     new List<FsEntry> { content }, task);
 

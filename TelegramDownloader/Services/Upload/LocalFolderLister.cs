@@ -53,6 +53,8 @@ namespace TelegramDownloader.Services.Upload
             foreach (var file in directory.GetFiles("*"))
             {
                 if ((file.Attributes & FileAttributes.Hidden) != 0) continue;
+                // What a running download is writing
+                if (Transfers.DownloadWorkingFile.IsWorkingFile(file.Name)) continue;
                 result.Add(new FsEntry
                 {
                     Name = file.Name,

@@ -1,5 +1,8 @@
 import { api } from './api';
 
+/** `existingFiles` in the transfers: what to do with the files already in the destination. */
+export const EXISTING_FILES_FEATURE = 'transfers.existingFiles';
+
 let features: Promise<Set<string>> | null = null;
 
 /** Optional features of the server (`GET /api/mobile/capabilities`; an old server answers 404: none). Cached for the session. */

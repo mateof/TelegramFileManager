@@ -156,12 +156,50 @@ export interface StartDownloadRequest {
   targetPath?: string | null;
   /** Set when downloading from a shared collection instead of an owned channel. */
   sharedCollectionId?: string | null;
+  /** What to do with the files already in the destination (default `overwrite`). */
+  existingFiles?: ExistingFilesAction | null;
   /** Extract the archives when their download finishes (capability `transfers.autoExtract`). */
   extractArchives?: boolean;
   /** With `extractArchives`: delete each archive (every volume) after a complete extraction. */
   deleteArchivesAfterExtract?: boolean;
   /** With `extractArchives`: password of protected archives (kept in memory by the server). */
   archivePassword?: string | null;
+}
+
+/**
+ * What a download does with the files already in the destination (capability `transfers.existingFiles`).
+ * `skip-same-size` replaces only the ones with another size; `rename` keeps both, the new one as `name (2).ext`.
+ */
+export type ExistingFilesAction = 'overwrite' | 'skip' | 'skip-same-size' | 'rename';
+
+/** The same for uploads to a channel, plus `auto`: replace them when the local file is newer, else skip. */
+export type UploadExistingFilesAction = 'auto' | ExistingFilesAction;
+
+/** One file of a download whose name is already in the destination. */
+export interface DownloadPreviewItem {
+  /** Destination, relative to the server local root. */
+  path: string;
+  /** Size of the channel file. */
+  size: number;
+  /** Size of the file in the destination. */
+  existingSize: number;
+  /** `partial`: left by a download that did not finish. */
+  state: 'same-size' | 'different-size' | 'partial' | 'downloading' | (string & {});
+}
+
+/** Result of `POST /api/v1/transfers/downloads/preview`: what the destination already holds. */
+export interface DownloadPreviewResult {
+  /** Files of the request (folders expanded). */
+  files: number;
+  bytes: number;
+  newFiles: number;
+  sameSize: number;
+  differentSize: number;
+  partial: number;
+  downloading: number;
+  /** The ones already there, capped. */
+  items: DownloadPreviewItem[];
+  itemsTruncated: boolean;
 }
 
 /** Body of `POST /api/v1/transfers/uploads`. */
@@ -172,6 +210,8 @@ export interface StartUploadRequest {
   localPaths: string[];
   /** Destination folder inside the channel, e.g. `/backup/`. Defaults to the root. */
   targetPath?: string | null;
+  /** What to do with the files already in the channel folder (default `auto`). */
+  existingFiles?: UploadExistingFilesAction | null;
 }
 
 /** Body of `POST /api/v1/transfers/uploads/preview`: the upload body plus the preview options. */
@@ -253,6 +293,12 @@ export const UploadPreviewActions = {
   SkipEmpty: 'skip-empty',
   /** The indexed copy is newer: skipped. */
   SkipNewer: 'skip-newer',
+  /** Name in use: will be uploaded with a number, keeping both. */
+  KeepBoth: 'keep-both',
+  /** Already in the channel: skipped, as asked. */
+  SkipExisting: 'skip-existing',
+  /** Already in the channel with the same size: skipped, as asked. */
+  SkipSameSize: 'skip-same-size',
   /** Folder not indexed yet: will be created. */
   CreateFolder: 'create-folder',
   /** Folder already indexed: reused. */
@@ -273,7 +319,7 @@ export interface UploadPreviewItem {
   size: number;
   /** One of {@link UploadPreviewActions}. */
   action: UploadPreviewActions | (string & {});
-  /** ISO date. Modification date of the indexed copy, for `replace` and `skip-newer`. */
+  /** ISO date. Modification date of the copy indexed under the same name, when there is one. */
   existingDateModified: string | null;
 }
 
@@ -315,7 +361,11 @@ export interface UploadPreviewResult {
   replacedFiles: number;
   /** Bytes of the replacing files. */
   replacedBytes: number;
-  /** Computed: files that will be uploaded (`newFiles + replacedFiles`). */
+  /** Files uploaded with a number because their name is in use. */
+  keepBothFiles: number;
+  /** Bytes of those files. */
+  keepBothBytes: number;
+  /** Computed: files that will be uploaded (`newFiles + replacedFiles + keepBothFiles`). */
   filesToUpload: number;
   /** Computed: bytes that will be sent to Telegram. */
   bytesToUpload: number;
@@ -325,6 +375,8 @@ export interface UploadPreviewResult {
   skippedEmpty: number;
   /** Files skipped because the indexed copy is newer. */
   skippedNewerInChannel: number;
+  /** Files skipped because they are already in the channel (`skip` and `skip-same-size`). */
+  skippedExisting: number;
   /** Bytes of the skipped files. */
   skippedBytes: number;
   /** Folders that will be created in the index. */

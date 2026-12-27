@@ -31,7 +31,7 @@ namespace TelegramDownloader.Data
         {
         }
 
-        public override async Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null)
+        public override async Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null, DownloadTargetPlanner existing = null)
         {
             NotificationModel nm = new NotificationModel();
             try
@@ -59,7 +59,7 @@ namespace TelegramDownloader.Data
                         var filesInDir = collectionId == null ? await _db.getAllFilesInDirectoryPath(dbName, itemFile.FilterPath == "" ? "/" : itemFile.FilterPath + itemFile.Name + "/") : await _db.getAllFilesInDirectoryPath(dbName, itemFile.FilterPath == "" ? "/" : itemFile.FilterPath + itemFile.Name + "/", collectionId);
                         if (filesInDir.Count() > 0)
                         {
-                            await downloadFile(dbName, filesInDir.Select(x => x.ToFsEntry()).ToList(), System.IO.Path.Combine(currentTargetPath, itemFile.Name).Replace("\\", "/"), collectionId, channelId);
+                            await downloadFile(dbName, filesInDir.Select(x => x.ToFsEntry()).ToList(), System.IO.Path.Combine(currentTargetPath, itemFile.Name).Replace("\\", "/"), collectionId, channelId, existing);
                         }
 
                     }
@@ -68,15 +68,29 @@ namespace TelegramDownloader.Data
                         Directory.CreateDirectory(currentFilePath);
                         if (file == null)
                             throw new Exception($"{currentTargetPath} does not exist");
+                        string destPath = System.IO.Path.Combine(currentFilePath, itemFile.Name);
+                        string workingPath = null;
+                        if (existing != null)
+                        {
+                            DownloadTarget target = existing.Take(currentFilePath, itemFile.Name, file.Size);
+                            if (target.Skipped)
+                            {
+                                _logger.LogInformation("Download of {Path} skipped: it is already there", destPath);
+                                continue;
+                            }
+                            destPath = target.Path;
+                            if (target.KeepOldUntilDone)
+                                workingPath = DownloadWorkingFile.NewPath(destPath);
+                        }
                         if (file.isSplit)
                         {
                             // Runs on its own (one part after the other); failures are logged.
-                            downloadSplitFilesV2(itemFile, file, currentFilePath, channelId == null ? dbName : channelId)
+                            DownloadSplitFileAsync(channelId == null ? dbName : channelId, file, destPath, workingPath)
                                 .Observe(_logger, $"split download of {itemFile.Name}");
                         }
                         else
                         {
-                            await downloadFromTelegramV2(channelId == null ? dbName : channelId, (int)file.MessageId, System.IO.Path.Combine(currentFilePath, itemFile.Name), file);
+                            await downloadFromTelegramV2(channelId == null ? dbName : channelId, (int)file.MessageId, destPath, file, workingPath: workingPath);
                         }
                     }
 
@@ -95,18 +109,13 @@ namespace TelegramDownloader.Data
 
         }
 
-        public async Task downloadSplitFilesV2(FsEntry itemFile, BsonFileManagerModel file, string currentFilePath, string dbName)
-        {
-            await DownloadSplitFileAsync(dbName, file, Path.Combine(currentFilePath, itemFile.Name));
-        }
-
         /// <summary>
         /// Downloads a split file (one Telegram message per part, appended into
         /// one destination) as a single persisted task, so a restart continues
         /// from the first part that was not finished instead of leaving a file
         /// with missing parts.
         /// </summary>
-        private async Task<StateTask> DownloadSplitFileAsync(string dbName, BsonFileManagerModel file, string destPath)
+        private async Task<StateTask> DownloadSplitFileAsync(string dbName, BsonFileManagerModel file, string destPath, string workingPath = null)
         {
             _logger.LogInformation("Starting split file download V2 - FileName: {FileName}, Parts: {Parts}", file.Name, file.ListMessageId.Count);
             var task = new PersistedTaskModel
@@ -121,6 +130,7 @@ namespace TelegramDownloader.Data
                 IsSplit = true,
                 Name = file.Name,
                 DestinationPath = destPath,
+                WorkingPath = workingPath,
                 TotalSize = file.Size,
                 CreationDate = DateTime.Now,
                 StartDate = DateTime.Now,
@@ -152,6 +162,8 @@ namespace TelegramDownloader.Data
                 : AutoExtractScope.Current?.GroupId == task.AutoExtract.GroupId ? AutoExtractScope.Current : task.AutoExtract.ToTag();
             AutoExtractSignals.RaiseExpected(task.DestinationPath, autoExtract);
             StateTask outcome = StateTask.Error;
+            // Where the parts are appended: not the destination while it holds the file to replace
+            string written = task.WrittenPath;
             try
             {
                 if (restart)
@@ -159,8 +171,8 @@ namespace TelegramDownloader.Data
                     startPart = 0;
                     completedBytes = 0;
                     transmittedInPart = 0;
-                    if (File.Exists(task.DestinationPath))
-                        File.Delete(task.DestinationPath);
+                    if (File.Exists(written))
+                        File.Delete(written);
                 }
                 string dir = Path.GetDirectoryName(task.DestinationPath);
                 if (!string.IsNullOrEmpty(dir))
@@ -178,22 +190,41 @@ namespace TelegramDownloader.Data
                     part.OnProgressPersist = (transmitted, progress, state) =>
                         _persistence.UpdateProgress(task.InternalId, baseBytes + transmitted, Percent(baseBytes + transmitted, task.TotalSize), state)
                             .Observe(_logger, $"save progress of {task.Name}");
-                    part.callbacks.callback = () => DownloadFileNowV2(task.ChannelId, messageId, task.DestinationPath, part);
+                    part.callbacks.callback = () => DownloadFileNowV2(task.ChannelId, messageId, written, part);
 
                     StateTask result = await QueueAndWaitAsync(part, atFirst: true);
                     outcome = result;
                     if (result != StateTask.Completed)
                     {
                         if (result == StateTask.Canceled)
+                        {
                             await _persistence.Remove(task.InternalId);
+                            DownloadWorkingFile.Delete(task.WorkingPath);
+                        }
                         else
                             await _persistence.MarkError(task.InternalId, $"Part {i + 1} of {ids.Count}: {part.LastError ?? "download failed"}");
                         return result;
                     }
 
-                    completedBytes = new System.IO.FileInfo(task.DestinationPath).Length;
+                    completedBytes = new System.IO.FileInfo(written).Length;
                     completed.Add(i);
                     await _persistence.UpdateSplitProgress(task.InternalId, i + 1, completed, completedBytes);
+                }
+                if (!string.IsNullOrEmpty(task.WorkingPath))
+                {
+                    try
+                    {
+                        await DownloadWorkingFile.ReplaceAsync(task.WorkingPath, task.DestinationPath);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        // The record stays, with every part done: resuming it only replaces the file.
+                        _logger.LogError(ex, "Could not replace {Path}", task.DestinationPath);
+                        await _persistence.MarkError(task.InternalId, ReplaceError(task.DestinationPath, ex));
+                        new NotificationModel().sendEvent(new Notification(ReplaceError(task.DestinationPath, ex), "Download Error", NotificationTypes.Error));
+                        outcome = StateTask.Error;
+                        return outcome;
+                    }
                 }
                 await _persistence.MarkCompleted(task.InternalId);
                 outcome = StateTask.Completed;
@@ -263,6 +294,27 @@ namespace TelegramDownloader.Data
             };
         }
 
+        private static string ReplaceError(string destPath, Exception ex)
+            => $"The new copy of {Path.GetFileName(destPath)} is downloaded but could not replace the old one: {ex.Message}";
+
+        /// <summary>Deletes the working file of a canceled download: the old file was never touched.</summary>
+        private static void AttachWorkingFile(DownloadModel model)
+        {
+            if (string.IsNullOrEmpty(model.WorkingPath))
+                return;
+            model.RunFinished += (s, e) =>
+            {
+                if (model.state == StateTask.Canceled)
+                    DownloadWorkingFile.Delete(model.WorkingPath);
+            };
+            // Canceled while it was queued or paused: no run ends
+            model.EventStatechanged += (s, e) =>
+            {
+                if (model.state == StateTask.Canceled && !model.IsRunning)
+                    DownloadWorkingFile.Delete(model.WorkingPath);
+            };
+        }
+
         /// <summary>
         /// Queues <paramref name="model"/> and waits until it reaches a final
         /// state. "Completed" is only reported once the run has ended, i.e. the
@@ -286,11 +338,13 @@ namespace TelegramDownloader.Data
             return tcs.Task;
         }
 
-        public async Task downloadFromTelegramV2(string dbName, int messageId, string destPath, BsonFileManagerModel file = null, bool shouldWait = false, string path = null, Int32 part = 0)
+        public async Task downloadFromTelegramV2(string dbName, int messageId, string destPath, BsonFileManagerModel file = null, bool shouldWait = false, string path = null, Int32 part = 0, string workingPath = null)
         {
             _logger.LogDebug("Queueing download V2 - DbName: {DbName}, MessageId: {MessageId}, Part: {Part}", dbName, messageId, part);
             string name = file == null ? null : (part == 0 ? "" : $"({part.ToString()}) - ") + file.Name;
             DownloadModel model = NewDownloadModel(dbName, name, file?.Size ?? 0, path ?? destPath);
+            model.WorkingPath = workingPath;
+            AttachWorkingFile(model);
             // Split parts (part > 0) are tracked by their split task, not one by one
             if (part == 0) AutoExtractDownloads.Attach(model, destPath, AutoExtractScope.Current);
 
@@ -327,7 +381,9 @@ namespace TelegramDownloader.Data
             model._transmittedString = HelperService.SizeSuffix(task.TransmittedBytes);
             model.progress = Percent(task.TransmittedBytes, task.TotalSize);
             model.state = StateTask.Pending;
+            model.WorkingPath = task.WorkingPath;
             AttachPersistence(model);
+            AttachWorkingFile(model);
             AutoExtractDownloads.Attach(model, task.DestinationPath, task.AutoExtract?.ToTag());
             model.callbacks.callback = () => DownloadFileNowV2(task.ChannelId, messageId, task.DestinationPath, model);
             _tis.addToPendingDownloadList(model, atFirst: atFirst);
@@ -342,6 +398,8 @@ namespace TelegramDownloader.Data
         /// are kept. Anything past the safe offset is cut off first, so stale or
         /// unconfirmed data is never left in the middle of the file (the old code
         /// appended to whatever was there, corrupting retried and paused files).
+        /// When the model has a <see cref="DownloadModel.WorkingPath"/> the bytes go
+        /// there, and the file takes the place of <paramref name="destPath"/> at the end.
         /// </summary>
         public async Task DownloadFileNowV2(string dbName, int messageId, string destPath, DownloadModel model)
         {
@@ -369,8 +427,9 @@ namespace TelegramDownloader.Data
                 size = document.size;
             }
 
+            string written = string.IsNullOrEmpty(model.WorkingPath) ? destPath : model.WorkingPath;
             long partStart = model.PartStartOffset;
-            long onDisk = File.Exists(destPath) ? new System.IO.FileInfo(destPath).Length : 0;
+            long onDisk = File.Exists(written) ? new System.IO.FileInfo(written).Length : 0;
             if (onDisk < partStart)
                 throw new InvalidOperationException("The partial file is shorter than the parts already downloaded; restart the download");
 
@@ -378,21 +437,59 @@ namespace TelegramDownloader.Data
                 ? TransferResumePlanner.ComputeDownloadOffset(onDisk - partStart, model._transmitted, size, ResumeSafetyMargin())
                 : 0;
 
-            using (FileStream fs = new FileStream(destPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite))
+            using (FileStream fs = new FileStream(written, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite))
             {
                 if (size > 0 && offset >= size)
                 {
                     // Already complete on disk: the run ends as completed.
                     fs.SetLength(partStart + size);
                     _logger.LogInformation("Download {Name} was already complete on disk", model.name);
-                    return;
                 }
-                fs.SetLength(partStart + offset);
-                fs.Position = partStart + offset;
-                model._transmitted = offset;
-                if (offset > 0)
-                    _logger.LogInformation("Continuing download {Name} from byte {Offset} of {Size}", model.name, offset, size);
-                await _ts.DownloadFileAndReturnWithOffset(cm, ms: fs, model: model, offset: offset);
+                else
+                {
+                    fs.SetLength(partStart + offset);
+                    fs.Position = partStart + offset;
+                    model._transmitted = offset;
+                    if (offset > 0)
+                        _logger.LogInformation("Continuing download {Name} from byte {Offset} of {Size}", model.name, offset, size);
+                    try
+                    {
+                        await _ts.DownloadFileAndReturnWithOffset(cm, ms: fs, model: model, offset: offset);
+                    }
+                    catch
+                    {
+                        // Several connections reserve the whole size at the start: left
+                        // like that, a canceled download would look like a finished file.
+                        CutToConfirmed(fs, partStart + model._transmitted);
+                        throw;
+                    }
+                }
+            }
+            if (!string.IsNullOrEmpty(model.WorkingPath))
+            {
+                try
+                {
+                    await DownloadWorkingFile.ReplaceAsync(model.WorkingPath, destPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    model.ReplaceFailed = true;
+                    _logger.LogError(ex, "Could not replace {Path}", destPath);
+                    throw new InvalidOperationException(ReplaceError(destPath, ex));
+                }
+            }
+        }
+
+        private void CutToConfirmed(FileStream fs, long confirmed)
+        {
+            try
+            {
+                if (fs.Length > confirmed)
+                    fs.SetLength(confirmed);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not cut the unfinished download {Path}", fs.Name);
             }
         }
 

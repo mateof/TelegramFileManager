@@ -183,7 +183,7 @@ namespace TelegramDownloader.Services.Transfers
             if (messageId == 0)
                 return ResumePlan.Fail("The task has no Telegram message recorded");
 
-            long onDisk = fs.FileExists(task.DestinationPath) ? fs.FileLength(task.DestinationPath) : 0;
+            long onDisk = fs.FileExists(task.WrittenPath) ? fs.FileLength(task.WrittenPath) : 0;
             return new ResumePlan
             {
                 Kind = ResumeActionKind.ResumeDownload,
@@ -198,7 +198,7 @@ namespace TelegramDownloader.Services.Transfers
             int completedCount = completed.Count;
             // Parts are downloaded in order, so the completed ones must be 0..n-1.
             bool contiguous = completed.OrderBy(i => i).SequenceEqual(Enumerable.Range(0, completedCount));
-            long onDisk = fs.FileExists(task.DestinationPath) ? fs.FileLength(task.DestinationPath) : 0;
+            long onDisk = fs.FileExists(task.WrittenPath) ? fs.FileLength(task.WrittenPath) : 0;
 
             // Records written by older versions describe one part (not the whole
             // file) and only part 1 carries a usable byte count.

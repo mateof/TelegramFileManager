@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using TelegramDownloader.Models;
+using TelegramDownloader.Services.Transfers;
 
 namespace TelegramDownloader.Services.Upload
 {
@@ -13,8 +14,25 @@ namespace TelegramDownloader.Services.Upload
         /// <summary>Empty file: never sent (Telegram cannot store it).</summary>
         SkipEmpty,
         /// <summary>The indexed copy is newer than the local file: kept, nothing sent.</summary>
-        SkipNewerInChannel
+        SkipNewerInChannel,
+        /// <summary>The name is in use: uploaded with a number, both are kept.</summary>
+        KeepBoth,
+        /// <summary>Already in the channel and the upload was asked not to touch it (or this task sent it before a restart).</summary>
+        SkipExisting,
+        /// <summary>Already in the channel with the same size, and the upload was asked to skip those.</summary>
+        SkipSameSize
     }
+
+    /// <summary>
+    /// What an upload does with the files already in the channel.
+    /// <paramref name="ResumedSince"/> is set when the task continues after a
+    /// restart: its creation date, to recognise the files it had already sent
+    /// (otherwise "overwrite" and "keep both" would send them again).
+    /// </summary>
+    public readonly record struct UploadExistingRule(ExistingFileAction Action, DateTime? ResumedSince = null);
+
+    /// <summary>Decision for one local file: what to do, at which index path, and the entry found there.</summary>
+    public readonly record struct UploadFilePlan(UploadFileAction Action, string Name, string TargetPath, BsonFileManagerModel? Existing);
 
     /// <summary>Number and total size of the files a folder upload will send.</summary>
     public readonly record struct UploadTotals(int Count, long Size);
@@ -53,6 +71,7 @@ namespace TelegramDownloader.Services.Upload
             => !attributes.HasFlag(FileAttributes.Hidden)
                && !attributes.HasFlag(FileAttributes.Directory)
                && !fullName.Contains("@eaDir")
+               && !DownloadWorkingFile.IsWorkingFile(fullName)
                && length > 0;
 
         /// <summary>
@@ -75,14 +94,62 @@ namespace TelegramDownloader.Services.Upload
                 return UploadFileAction.SkipEmpty;
             if (existing == null)
                 return UploadFileAction.New;
-            return existing.DateModified > localModified
+            // The index dates come back in UTC and the file system ones are local.
+            return existing.DateModified.ToUniversalTime() > localModified.ToUniversalTime()
                 ? UploadFileAction.SkipNewerInChannel
                 : UploadFileAction.Replace;
         }
 
+        /// <summary>
+        /// Decides about one local file going to <paramref name="currentPath"/>
+        /// with the option the user chose. Shared by the upload and the preview.
+        /// </summary>
+        /// <param name="lookup">Indexed entry at a path, or null.</param>
+        public static UploadFilePlan PlanFile(string currentPath, string name, long localSize, DateTime localModified,
+            Func<string, BsonFileManagerModel?> lookup, UploadExistingRule rule)
+        {
+            string path = EntryPath(currentPath, name);
+            var existing = lookup(path);
+            UploadFilePlan At(UploadFileAction action) => new(action, name, path, existing);
+
+            if (localSize == 0 || existing == null || rule.Action == ExistingFileAction.Auto)
+                return At(DecideFile(localSize, localModified, existing));
+            if (SentByTask(existing, localSize, rule))
+                return At(UploadFileAction.SkipExisting);
+            if (rule.Action == ExistingFileAction.Rename)
+            {
+                for (int i = 2; ; i++)
+                {
+                    string numbered = ExistingFileActions.NumberedName(name, i);
+                    string numberedPath = EntryPath(currentPath, numbered);
+                    var taken = lookup(numberedPath);
+                    if (taken == null)
+                        return new(UploadFileAction.KeepBoth, numbered, numberedPath, null);
+                    if (SentByTask(taken, localSize, rule))
+                        return new(UploadFileAction.SkipExisting, numbered, numberedPath, taken);
+                }
+            }
+            // A folder with that name: replacing it would delete all it holds.
+            if (!existing.IsFile)
+                return At(UploadFileAction.SkipExisting);
+            return rule.Action switch
+            {
+                ExistingFileAction.Skip => At(UploadFileAction.SkipExisting),
+                ExistingFileAction.SkipSameSize when existing.Size == localSize => At(UploadFileAction.SkipSameSize),
+                _ => At(UploadFileAction.Replace)
+            };
+        }
+
+        private static bool SentByTask(BsonFileManagerModel existing, long localSize, UploadExistingRule rule)
+            => rule.ResumedSince is DateTime since
+               && existing.IsFile
+               && existing.Size == localSize
+               && existing.DateModified.ToUniversalTime() >= since.ToUniversalTime();
+
         /// <summary>True for the actions that send nothing.</summary>
         public static bool IsSkip(UploadFileAction action)
-            => action is UploadFileAction.SkipEmpty or UploadFileAction.SkipNewerInChannel;
+            => action is UploadFileAction.SkipEmpty or UploadFileAction.SkipNewerInChannel
+                or UploadFileAction.SkipExisting or UploadFileAction.SkipSameSize;
 
         /// <summary>A folder entry is created only when the path is not indexed yet.</summary>
         public static bool FolderNeedsCreate(BsonFileManagerModel? existing) => existing == null;

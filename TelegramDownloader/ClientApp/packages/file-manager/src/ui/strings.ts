@@ -77,6 +77,12 @@ export interface FileManagerStrings {
   retry: string;
   loadingMore: string;
   uploads: string;
+  uploadConflictTitle: string;
+  /** `{count}`, `{total}` */
+  uploadConflictText: string;
+  uploadOverwrite: string;
+  uploadKeepBoth: string;
+  uploadSkipExisting: string;
   uploadQueued: string;
   uploadUploading: string;
   uploadDone: string;
@@ -171,6 +177,11 @@ export const defaultStrings: FileManagerStrings = {
   retry: 'Retry',
   loadingMore: 'Loading more...',
   uploads: 'Uploads',
+  uploadConflictTitle: 'Some files already exist',
+  uploadConflictText: '{count} of {total} files are already in the folder.',
+  uploadOverwrite: 'Overwrite',
+  uploadKeepBoth: 'Keep both',
+  uploadSkipExisting: 'Skip the existing ones',
   uploadQueued: 'Waiting',
   uploadUploading: 'Uploading',
   uploadDone: 'Uploaded',

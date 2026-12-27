@@ -83,6 +83,9 @@ export function createFilesApi(http: HttpClient) {
     /** POST /api/v1/channels/{channelId}/files/upload (multipart, 202): uploads a browser file to the channel. */
     upload: (channelId: ChannelId, file: Blob, options: UploadFileOptions = {}, signal?: AbortSignal) =>
       http.post<void>(`${base(channelId)}/upload`, uploadForm(file, options), { signal }),
+    /** POST /api/v1/channels/{channelId}/files/existing-names: which of `names` are already in the folder (capability `transfers.existingFiles`). */
+    existingNames: (channelId: ChannelId, body: { path?: string | null; names: string[] }, signal?: AbortSignal) =>
+      http.post<string[]>(`${base(channelId)}/existing-names`, body, { signal }),
     /** GET /api/v1/channels/{channelId}/files/export: the whole index as a JSON file download. */
     exportUrl: (channelId: ChannelId) => http.url(`${base(channelId)}/export`),
     /** POST /api/v1/channels/{channelId}/files/import (multipart `file`, 202): imports an exported index; progress as `ImportProgress`. */

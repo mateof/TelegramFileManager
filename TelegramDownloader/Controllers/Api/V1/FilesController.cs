@@ -4,6 +4,7 @@ using TelegramDownloader.Data.db;
 using TelegramDownloader.Models;
 using TelegramDownloader.Models.Api;
 using TelegramDownloader.Services;
+using TelegramDownloader.Services.Transfers;
 using TelegramDownloader.Services.Api;
 using TelegramDownloader.Services.Deletes;
 using TelegramDownloader.Models.FileSystem;
@@ -422,14 +423,22 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <param name="channelId">Destination channel.</param>
         /// <param name="file">File part of the multipart body.</param>
         /// <param name="path">Destination folder inside the channel. Defaults to the root.</param>
+        /// <param name="existingFiles">
+        /// What to do when the folder already has a file with that name:
+        /// <c>overwrite</c> (default), <c>skip</c>, <c>skip-same-size</c> or
+        /// <c>rename</c>. See <c>POST existing-names</c> to know it beforehand.
+        /// </param>
         [HttpPost("upload")]
         [RequestSizeLimit(long.MaxValue)]
         [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
         [ProducesResponseType(typeof(ApiResult<object>), StatusCodes.Status202Accepted)]
-        public async Task<IActionResult> Upload(string channelId, IFormFile file, [FromForm] string? path)
+        public async Task<IActionResult> Upload(string channelId, IFormFile file, [FromForm] string? path, [FromForm] string? existingFiles = null)
         {
             if (file == null || file.Length == 0)
                 return BadRequestResult("A non-empty file part is required");
+            // No "auto": the server does not know the date of the file on the device
+            if (!ExistingFileActions.TryParse(existingFiles, ExistingFileAction.Overwrite, allowAuto: false, out var existing))
+                return BadRequestResult($"existingFiles must be {ExistingFileActions.AllowedForDownloads}");
 
             try
             {
@@ -451,17 +460,41 @@ namespace TelegramDownloader.Controllers.Api.V1
                     Name = safeName,
                     IsFile = true,
                     Size = file.Length,
+                    DateModified = DateTime.Now,
                     FilterPath = "/" + stagingRelative + "/",
                     Type = Path.GetExtension(safeName)
                 };
 
-                await _files.AddUploadFileFromServer(channelId, folder, new List<FsEntry> { content });
+                await _files.AddUploadFileFromServer(channelId, folder, new List<FsEntry> { content },
+                    new InfoDownloadTaksModel { ExistingFiles = existing });
                 return Accepted(ApiResult.Done($"Upload of {safeName} started"));
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error uploading {FileName} to channel {ChannelId}", file?.FileName, channelId);
                 return ErrorResult("Could not upload the file", ex);
+            }
+        }
+
+        /// <summary>Which of some file names are already in a channel folder.</summary>
+        /// <remarks>Asked before an upload, to choose its <c>existingFiles</c>.</remarks>
+        [HttpPost("existing-names")]
+        [ProducesResponseType(typeof(ApiResult<List<string>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ExistingNames(string channelId, [FromBody] ExistingNamesRequest request)
+        {
+            if (request?.Names == null || request.Names.Count == 0)
+                return OkResult(new List<string>());
+            try
+            {
+                var folder = ChannelFolderResolver.NormalizeFolderPath(request.Path);
+                var asked = request.Names.ToHashSet(StringComparer.Ordinal);
+                var children = await _db.getDirectChildrenByFilePathPrefix(channelId, folder);
+                return OkResult(children.Select(c => c.Name).Where(asked.Contains).Distinct().ToList());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error looking for existing names in channel {ChannelId}", channelId);
+                return ErrorResult("Could not read the folder", ex);
             }
         }
 

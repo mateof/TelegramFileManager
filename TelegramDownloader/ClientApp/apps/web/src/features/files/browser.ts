@@ -43,11 +43,12 @@ export function xhrUpload(url: string, form: FormData, file: File, options: Uplo
   });
 }
 
-/** Multipart body with the `file` part and the optional `path` field. */
-export function uploadBody(file: File, path?: string): FormData {
+/** Multipart body with the `file` part and the optional `path` and `existingFiles` fields. */
+export function uploadBody(file: File, path?: string, existing?: string): FormData {
   const form = new FormData();
   form.append('file', file, file.name);
   if (path) form.append('path', path);
+  if (existing) form.append('existingFiles', existing);
   return form;
 }
 

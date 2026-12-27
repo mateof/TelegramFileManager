@@ -7,6 +7,7 @@ import { startDelete } from '@/features/files/deletes/deleteTracker';
 import { apiFilter, apiSort, dtoOf, toApiFolder, toEntry } from '@/features/files/entries';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
+import { EXISTING_FILES_FEATURE, hasServerFeature } from '@/lib/serverFeatures';
 
 export interface ChannelProviderOptions {
   channelId: string;
@@ -141,7 +142,12 @@ export function createChannelProvider({ channelId, rootName, collectionId, readO
 
     async upload(targetPath, file, options) {
       // The server stages the bytes and queues the Telegram upload (visible in Transfers)
-      await xhrUpload(api.http.url(`/api/v1/channels/${encodeURIComponent(channelId)}/files/upload`), uploadBody(file, toApiFolder(targetPath)), file, options);
+      await xhrUpload(api.http.url(`/api/v1/channels/${encodeURIComponent(channelId)}/files/upload`), uploadBody(file, toApiFolder(targetPath), options?.existing), file, options);
+    },
+
+    async existingNames(targetPath, names, signal) {
+      if (!(await hasServerFeature(EXISTING_FILES_FEATURE))) return [];
+      return api.files.existingNames(channelId, { path: toApiFolder(targetPath), names }, signal);
     },
 
     async download(entries) {

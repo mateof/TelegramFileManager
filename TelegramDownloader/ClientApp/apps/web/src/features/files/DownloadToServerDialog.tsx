@@ -1,11 +1,16 @@
+import type { DownloadPreviewResult, ExistingFilesAction } from '@tfm/api-client';
+import { useQuery } from '@tanstack/react-query';
 import { Button, Dialog, DialogContent, RadioGroup, toast } from '@tfm/ui';
 import { HardDriveDownload } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
+import { EXISTING_FILES_FEATURE } from '@/lib/serverFeatures';
+import { useServerFeature } from '@/lib/useServerFeature';
 import { AutoExtractFields } from './archives/AutoExtractFields';
 import { autoExtractBody, NO_AUTO_EXTRACT } from './archives/autoExtractOptions';
+import { DownloadExistingField } from './ExistingFilesField';
 import { FolderBrowser } from './FolderBrowser';
 import { createLocalFolder, listLocalFolders, localRel } from './local';
 
@@ -18,6 +23,19 @@ export interface DownloadToServerRequest {
   label: string;
 }
 
+/** "3 of 40 files are already there...", or undefined when none is. */
+function existingSummary(preview: DownloadPreviewResult): string | undefined {
+  const { files, sameSize, differentSize, partial, downloading } = preview;
+  const parts = [
+    sameSize > 0 && t('{count} with the same size', { count: sameSize }),
+    differentSize > 0 && t('{count} with another size', { count: differentSize }),
+    partial > 0 && t('{count} half downloaded', { count: partial }),
+    downloading > 0 && t('{count} downloading now', { count: downloading })
+  ].filter(Boolean);
+  if (parts.length === 0) return undefined;
+  return `${t('{count} of {total} files are already in the folder.', { count: sameSize + differentSize + partial + downloading, total: files })} ${parts.join(', ')}.`;
+}
+
 /** Pick a local folder and queue `POST /api/v1/transfers/downloads`. */
 export function DownloadToServerDialog({ request, onClose }: { request: DownloadToServerRequest | null; onClose(): void }) {
   const navigate = useNavigate();
@@ -25,16 +43,29 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
   const [path, setPath] = useState('/');
   const [busy, setBusy] = useState(false);
   const [autoExtract, setAutoExtract] = useState(NO_AUTO_EXTRACT);
+  const [existing, setExisting] = useState<ExistingFilesAction>('overwrite');
+  const canChoose = useServerFeature(EXISTING_FILES_FEATURE);
+  const target = {
+    channelId: request?.channelId ?? '',
+    fileIds: request?.fileIds ?? [],
+    targetPath: mode === 'structure' ? null : localRel(path),
+    sharedCollectionId: request?.collectionId ?? null
+  };
+  const preview = useQuery({
+    queryKey: ['transfers', 'download-preview', target],
+    queryFn: ({ signal }) => api.transfers.previewDownload(target, signal),
+    enabled: canChoose && !!request,
+    staleTime: 0,
+    gcTime: 0
+  });
 
   const submit = async () => {
     if (!request) return;
     setBusy(true);
     try {
       const res = await api.transfers.startDownload({
-        channelId: request.channelId,
-        fileIds: request.fileIds,
-        targetPath: mode === 'structure' ? null : localRel(path),
-        sharedCollectionId: request.collectionId ?? null,
+        ...target,
+        ...(canChoose ? { existingFiles: existing } : {}),
         ...autoExtractBody(autoExtract)
       });
       toast.success(t('{count} downloads queued', { count: res.accepted }), {
@@ -42,6 +73,7 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
         action: { label: t('Transfers'), onClick: () => navigate('/transfers') }
       });
       setAutoExtract(NO_AUTO_EXTRACT);
+      setExisting('overwrite');
       onClose();
     } catch (error) {
       toast.error(t('Could not start the download'), { description: errorMessage(error) });
@@ -91,6 +123,21 @@ export function DownloadToServerDialog({ request, onClose }: { request: Download
             <p className="text-xs text-fg-muted">
               {t('Destination')}: <span className="font-medium text-fg">/{localRel(path)}</span>
             </p>
+          )}
+          {canChoose && (
+            <DownloadExistingField
+              value={existing}
+              onChange={setExisting}
+              hint={
+                <span aria-live="polite">
+                  {preview.data
+                    ? existingSummary(preview.data) ?? t('None of the files is in the folder.')
+                    : preview.error
+                      ? errorMessage(preview.error)
+                      : t('Checking the files...')}
+                </span>
+              }
+            />
           )}
           <AutoExtractFields value={autoExtract} onChange={setAutoExtract} />
         </div>

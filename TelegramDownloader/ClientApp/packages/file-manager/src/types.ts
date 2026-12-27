@@ -116,6 +116,8 @@ export interface UploadProgress {
 }
 
 export interface UploadOptions {
+  /** Set when the folder already has a file with that name: what the user chose. */
+  existing?: 'overwrite' | 'rename';
   onProgress?: (progress: UploadProgress) => void;
   signal?: AbortSignal;
 }
@@ -150,6 +152,11 @@ export interface FileSystemProvider {
   delete?(entries: FileEntry[]): Promise<void>;
   /** Uploads ONE file (the upload queue calls it per file, with progress and cancel). */
   upload?(targetPath: string, file: File, options?: UploadOptions): Promise<void>;
+  /**
+   * Which of `names` are already in the folder. With it, the user is asked what
+   * to do with them before an upload; without it, `upload` decides.
+   */
+  existingNames?(targetPath: string, names: string[], signal?: AbortSignal): Promise<string[]>;
   /** Downloads entries (browser download or server-side job). */
   download?(entries: FileEntry[]): Promise<void>;
 

@@ -1,4 +1,4 @@
-import type { UploadPreviewResult } from '@tfm/api-client';
+import type { UploadExistingFilesAction, UploadPreviewResult } from '@tfm/api-client';
 import { useQuery } from '@tanstack/react-query';
 import type { FileEntry } from '@tfm/file-manager';
 import { Badge, Button, Checkbox, Dialog, DialogContent, Field, Skeleton, toast } from '@tfm/ui';
@@ -6,10 +6,13 @@ import { AlertTriangle, CloudUpload, Copy, FolderTree } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toApiFolder, toEntry } from '@/features/files/entries';
+import { UploadExistingField } from '@/features/files/ExistingFilesField';
 import { FolderBrowser } from '@/features/files/FolderBrowser';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/format';
+import { EXISTING_FILES_FEATURE } from '@/lib/serverFeatures';
+import { useServerFeature } from '@/lib/useServerFeature';
 import { ChannelCombobox } from '@/shell/ChannelCombobox';
 import { useChannels } from '@/shell/useChannels';
 
@@ -26,6 +29,9 @@ const ACTION_TONE: Record<string, 'success' | 'warning' | 'neutral' | 'info'> = 
   replace: 'warning',
   'skip-empty': 'neutral',
   'skip-newer': 'neutral',
+  'keep-both': 'info',
+  'skip-existing': 'neutral',
+  'skip-same-size': 'neutral',
   'create-folder': 'info',
   'existing-folder': 'neutral'
 };
@@ -40,6 +46,12 @@ function actionLabel(action: string): string {
       return t('Empty, skipped');
     case 'skip-newer':
       return t('Newer in the channel, skipped');
+    case 'keep-both':
+      return t('Keep both');
+    case 'skip-existing':
+      return t('Already in the channel, skipped');
+    case 'skip-same-size':
+      return t('Same size, skipped');
     case 'create-folder':
       return t('New folder');
     case 'existing-folder':
@@ -66,7 +78,16 @@ function PreviewSummary({ preview }: { preview: UploadPreviewResult }) {
         <Num label={t('To upload')} value={preview.filesToUpload} hint={formatBytes(preview.bytesToUpload)} tone="text-accent-300" />
         <Num label={t('New')} value={preview.newFiles} hint={formatBytes(preview.newBytes)} />
         <Num label={t('Replaced')} value={preview.replacedFiles} hint={formatBytes(preview.replacedBytes)} />
-        <Num label={t('Skipped')} value={preview.skippedFiles} hint={t('{empty} empty, {newer} newer in the channel', { empty: preview.skippedEmpty, newer: preview.skippedNewerInChannel })} />
+        {preview.keepBothFiles > 0 && <Num label={t('Renamed')} value={preview.keepBothFiles} hint={formatBytes(preview.keepBothBytes)} />}
+        <Num
+          label={t('Skipped')}
+          value={preview.skippedFiles}
+          hint={
+            preview.skippedExisting > 0
+              ? t('{empty} empty, {existing} already in the channel', { empty: preview.skippedEmpty, existing: preview.skippedExisting })
+              : t('{empty} empty, {newer} newer in the channel', { empty: preview.skippedEmpty, newer: preview.skippedNewerInChannel })
+          }
+        />
         <Num label={t('Folders to create')} value={preview.foldersToCreate} hint={t('{count} existing', { count: preview.existingFolders })} />
         {preview.duplicateCheck && <Num label={t('Duplicates')} value={preview.duplicates.length} hint={t('{count} files hashed', { count: preview.hashedFiles })} />}
       </div>
@@ -121,13 +142,16 @@ export function UploadToTelegramDialog({ entries, onClose }: { entries: FileEntr
   const [channelId, setChannelId] = useState('');
   const [target, setTarget] = useState('/');
   const [findDuplicates, setFindDuplicates] = useState(false);
+  const [existing, setExisting] = useState<UploadExistingFilesAction>('auto');
+  const canChoose = useServerFeature(EXISTING_FILES_FEATURE);
+  const choice = canChoose ? { existingFiles: existing } : {};
   const [busy, setBusy] = useState(false);
   const localPaths = entries?.map((e) => e.id) ?? [];
 
   const preview = useQuery({
-    queryKey: ['local', 'upload-preview', channelId, target, findDuplicates, localPaths],
+    queryKey: ['local', 'upload-preview', channelId, target, findDuplicates, existing, localPaths],
     queryFn: ({ signal }) =>
-      api.transfers.previewUpload({ channelId, localPaths, targetPath: toApiFolder(target), findDuplicates, maxItems: 300 }, signal),
+      api.transfers.previewUpload({ channelId, localPaths, targetPath: toApiFolder(target), findDuplicates, maxItems: 300, ...choice }, signal),
     enabled: !!entries && !!channelId && localPaths.length > 0,
     staleTime: 0,
     gcTime: 0
@@ -136,7 +160,8 @@ export function UploadToTelegramDialog({ entries, onClose }: { entries: FileEntr
   const submit = async () => {
     setBusy(true);
     try {
-      await api.transfers.startUpload({ channelId, localPaths, targetPath: toApiFolder(target) });
+      await api.transfers.startUpload({ channelId, localPaths, targetPath: toApiFolder(target), ...choice });
+      setExisting('auto');
       toast.success(t('Upload to Telegram queued'), { action: { label: t('Transfers'), onClick: () => navigate('/transfers') } });
       onClose();
     } catch (error) {
@@ -203,6 +228,7 @@ export function UploadToTelegramDialog({ entries, onClose }: { entries: FileEntr
                 }}
                 className="h-52"
               />
+              {canChoose && <UploadExistingField value={existing} onChange={setExisting} />}
               <Checkbox
                 label={t('Also look for files already in the channel at another path (reads and hashes the files: slower)')}
                 checked={findDuplicates}

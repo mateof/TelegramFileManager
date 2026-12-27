@@ -41,6 +41,12 @@ const local: Record<string, string> = {
   'Empty': 'Vaciar',
   'Empty the playback cache': 'Vaciar la caché de reproducción',
   'What the server keeps for a while: the playback cache, the transcoded audio, the STRM exports and the uploads in progress.': 'Lo que el servidor guarda temporalmente: la caché de reproducción, el audio convertido, las exportaciones STRM y las subidas en curso.',
+  // Files already in the destination
+  'Replace them only if the local file is newer': 'Reemplazarlos solo si el local es más reciente',
+  'Already in the channel, skipped': 'Ya está en el canal, se omite',
+  'Same size, skipped': 'Mismo tamaño, se omite',
+  'Renamed': 'Renombrados',
+  '{empty} empty, {existing} already in the channel': '{empty} vacíos, {existing} ya en el canal',
 };
 
 export default local;

@@ -649,7 +649,7 @@ namespace TelegramDownloader.Data
 
         }
 
-        public virtual async Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null)
+        public virtual async Task downloadFile(string dbName, List<FsEntry> files, string targetPath, string? collectionId = null, string? channelId = null, DownloadTargetPlanner existing = null)
         {
             NotificationModel nm = new NotificationModel();
             try
@@ -749,6 +749,56 @@ namespace TelegramDownloader.Data
             ms.Position = 0;
             return ms;
         }
+
+        /// <inheritdoc/>
+        public async Task<DownloadTargetPlanner> CreateDownloadTargetPlanner(ExistingFileAction action)
+        {
+            // Files written in place by downloads that stopped half way: they may
+            // even have the final size (it is reserved at the start). The ones with
+            // a working file leave a whole file in the destination.
+            var partial = _tis.downloadModels
+                .Where(d => d.state == StateTask.Error && string.IsNullOrEmpty(d.WorkingPath) && !string.IsNullOrEmpty(d.path))
+                .Where(d => IsLeftover(d.path, d.endnDate))
+                .Select(d => d.path)
+                .ToList();
+            if (_persistence != null && _persistence.IsEnabled)
+                partial.AddRange((await _persistence.LoadPendingTasks())
+                    .Where(t => t.Type == TaskType.Download && string.IsNullOrEmpty(t.WorkingPath) && !string.IsNullOrEmpty(t.DestinationPath))
+                    .Where(t => IsLeftover(t.DestinationPath, t.LastUpdated))
+                    .Select(t => t.DestinationPath));
+            return new DownloadTargetPlanner(action, partial, _tis.IsDestinationBusy);
+        }
+
+        /// <summary>
+        /// Whether the file is still what a download that stopped at
+        /// <paramref name="stopped"/> left: written later, something else
+        /// completed it. The date of the record lags a little behind the disk.
+        /// </summary>
+        private static bool IsLeftover(string path, DateTime stopped)
+            => File.Exists(path) && File.GetLastWriteTimeUtc(path) <= stopped.ToUniversalTime().AddMinutes(2);
+
+        /// <inheritdoc/>
+        public async Task PreviewDownload(string dbName, List<FsEntry> files, string targetPath, string? collectionId, DownloadTargetPlanner planner, DownloadPreviewResult result, CancellationToken cancellationToken = default)
+        {
+            foreach (var item in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string path = System.IO.Path.Combine(targetPath, item.Name);
+                if (item.IsFile)
+                {
+                    var state = planner.StateOf(path, item.Size);
+                    long existingSize = state == DownloadTargetState.Free || !File.Exists(path) ? 0 : new System.IO.FileInfo(path).Length;
+                    result.Add(System.IO.Path.GetRelativePath(LOCALDIR, path).Replace('\\', '/'), item.Size, state, existingSize);
+                    continue;
+                }
+                var children = await _db.getAllFilesInDirectoryPath(dbName, ChannelFolderContents(item), collectionId ?? "directory");
+                await PreviewDownload(dbName, children.Select(x => x.ToFsEntry()).ToList(), path, collectionId, planner, result, cancellationToken);
+            }
+        }
+
+        /// <summary><c>FilterPath</c> of what a channel folder holds, as the downloads look it up.</summary>
+        protected static string ChannelFolderContents(FsEntry folder)
+            => folder.FilterPath == "" ? "/" : folder.FilterPath + folder.Name + "/";
 
         public static void functionCalll(string dbName, int messageId, string destPath)
         {
@@ -1159,7 +1209,7 @@ namespace TelegramDownloader.Data
             return (total, totalSize);
         }
 
-        public async Task<UploadPreviewResult> PreviewUploadFromServer(string dbName, string currentPath, List<FsEntry> files, bool findDuplicates = false, int maxItems = UploadPreviewPlanner.DefaultMaxItems, CancellationToken cancellationToken = default)
+        public async Task<UploadPreviewResult> PreviewUploadFromServer(string dbName, string currentPath, List<FsEntry> files, bool findDuplicates = false, int maxItems = UploadPreviewPlanner.DefaultMaxItems, CancellationToken cancellationToken = default, ExistingFileAction existing = ExistingFileAction.Auto)
         {
             ArgumentNullException.ThrowIfNull(currentPath);
             files ??= new List<FsEntry>();
@@ -1169,7 +1219,7 @@ namespace TelegramDownloader.Data
             var source = CreateUploadPlanSource(dbName);
             var toUpload = new List<UploadPreviewItem>();
             // Off the caller's thread: the walk touches the disk.
-            var result = await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, source, maxItems, toUpload, cancellationToken), cancellationToken);
+            var result = await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, source, maxItems, toUpload, cancellationToken, new UploadExistingRule(existing)), cancellationToken);
 
             // The upload looks the destination up the same way; when it is missing
             // the entries are attached to the root folder.
@@ -1447,7 +1497,7 @@ namespace TelegramDownloader.Data
             try
             {
                 var toUpload = new List<UploadPreviewItem>();
-                await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, CreateUploadPlanSource(dbName), maxItems: 0, toUpload));
+                await Task.Run(() => UploadPreviewPlanner.PlanAsync(currentPath, files, CreateUploadPlanSource(dbName), maxItems: 0, toUpload, rule: ExistingRule(idt)));
                 idt.SetPlannedUploads(toUpload.Select(i => new PlannedUpload(i.LocalPath, i.TargetPath, System.IO.Path.GetFileName(i.TargetPath), i.Size)));
                 _logger.LogInformation("Folder upload {TaskId}: {Count} files to send", idt._internalId, toUpload.Count);
             }
@@ -1456,6 +1506,9 @@ namespace TelegramDownloader.Data
                 _logger.LogWarning(ex, "Could not list the files of folder upload {TaskId}", idt._internalId);
             }
         }
+
+        private static UploadExistingRule ExistingRule(InfoDownloadTaksModel idt)
+            => idt == null ? default : new UploadExistingRule(idt.ExistingFiles, idt.ResumedFromRecord ? idt.creationDate : null);
 
         private UploadPlanSource CreateUploadPlanSource(string dbName) => new UploadPlanSource
         {
@@ -1511,6 +1564,8 @@ namespace TelegramDownloader.Data
 
 
                     BsonFileManagerModel model = new BsonFileManagerModel();
+                    // The name it gets in the channel: another one when both copies are kept.
+                    string targetName = file.IsFile ? fileInfo.Name : file.Name;
                     if (file.IsFile)
                     {
                         // From here the file is being sent or skipped: no longer waiting.
@@ -1521,23 +1576,31 @@ namespace TelegramDownloader.Data
                             continue;
                         }
                         idt.currentUpload++;
-                        string entryPath = System.IO.Path.Combine(currentPath, file.Name);
-                        // Skip decision from the folder snapshot: empty files and files
-                        // already indexed with a newer date are not sent. This is the
+                        // Skip decision from the folder snapshot: empty files and the ones
+                        // the task leaves as they are in the channel are not sent. This is the
                         // path that used to cost one MongoDB round trip per file.
-                        if (FolderUploadPlanning.ShouldSkipFile(file.Size, file.DateModified, cache.Get(entryPath)))
-                        {
-                            if (idt != null) idt.AddOne(file.Size);
-                            continue;
-                        };
+                        UploadFilePlan plan = FolderUploadPlanning.PlanFile(currentPath, file.Name, file.Size, file.DateModified, cache.Get, ExistingRule(idt));
                         // About to upload: re-read the entry so the decision and the
                         // replacement of an older copy use the current index state.
-                        BsonFileManagerModel savedFile = await _db.getFileByPath(dbName, entryPath);
-                        if (savedFile == null)
-                            cache.Remove(entryPath);
-                        else
-                            cache.Set(entryPath, savedFile);
-                        if (FolderUploadPlanning.ShouldSkipFile(file.Size, file.DateModified, savedFile))
+                        // The path can change with it (another number when keeping both),
+                        // and then the new one is looked up too.
+                        while (!FolderUploadPlanning.IsSkip(plan.Action))
+                        {
+                            string checkedPath = plan.TargetPath;
+                            BsonFileManagerModel current = await _db.getFileByPath(dbName, checkedPath);
+                            if (current == null)
+                                cache.Remove(checkedPath);
+                            else
+                                cache.Set(checkedPath, current);
+                            plan = FolderUploadPlanning.PlanFile(currentPath, file.Name, file.Size, file.DateModified, cache.Get, ExistingRule(idt));
+                            if (plan.TargetPath == checkedPath)
+                                break;
+                        }
+                        string entryPath = plan.TargetPath;
+                        BsonFileManagerModel savedFile = plan.Existing;
+                        if (plan.Action == UploadFileAction.KeepBoth)
+                            targetName = plan.Name;
+                        if (FolderUploadPlanning.IsSkip(plan.Action))
                         {
                             if (idt != null) idt.AddOne(file.Size);
                             continue;
@@ -1597,7 +1660,7 @@ namespace TelegramDownloader.Data
                                             using (var chunkStream = new Services.Streams.FileChunkStream(currentFilePath, chunkStart, chunkLength))
                                             using (var uploadStream = WrapForHash(chunkStream, hasher, chunkStart))
                                             {
-                                                string chunkFileName = $"({chunkIndex + 1} of {totalChunks}) - " + file.Name;
+                                                string chunkFileName = $"({chunkIndex + 1} of {totalChunks}) - " + targetName;
                                                 m = await _ts.uploadFile(dbName, uploadStream, chunkFileName, um: um, caption: getCaption(filePath));
                                             }
                                             sent = true;
@@ -1679,7 +1742,7 @@ namespace TelegramDownloader.Data
                                         {
                                             wt = new WaitingTime();
                                             using (FileStream fs = new FileStream(s, FileMode.Open, FileAccess.Read, FileShare.Read))
-                                                m = await _ts.uploadFile(dbName, fs, $"({i} of {filesSplit.Count}) - " + file.Name, um: um, caption: getCaption(filePath));
+                                                m = await _ts.uploadFile(dbName, fs, $"({i} of {filesSplit.Count}) - " + targetName, um: um, caption: getCaption(filePath));
                                             sent = true;
                                             attempts = 0;
                                             await wt.Sleep();
@@ -1756,10 +1819,10 @@ namespace TelegramDownloader.Data
                                         using (Stream ms = WrapForHash(fileStream, hasher, 0))
                                             if (ImageExtensions.Any(x => file.Name.ToUpper().EndsWith(x)) && file.Size >= (1024 * 1024 * GeneralConfigStatic.config.MaxImageUploadSizeInMb))
                                             {
-                                                m = await _ts.uploadFile(dbName, ms, file.Name, "application/octet-stream", um, caption: getCaption(filePath));
+                                                m = await _ts.uploadFile(dbName, ms, targetName, "application/octet-stream", um, caption: getCaption(filePath));
                                             }
                                             else
-                                                m = await _ts.uploadFile(dbName, ms, file.Name, um: um, caption: getCaption(filePath));
+                                                m = await _ts.uploadFile(dbName, ms, targetName, um: um, caption: getCaption(filePath));
                                     }
                                     catch (Exception ex)
                                     {
@@ -1767,7 +1830,7 @@ namespace TelegramDownloader.Data
                                         {
                                             using (FileStream fileStream = new FileStream(System.IO.Path.Combine(currentFilePath), FileMode.Open))
                                             using (Stream ms = WrapForHash(fileStream, hasher, 0))
-                                                m = await _ts.uploadFile(dbName, ms, file.Name, "application/octet-stream", um, caption: getCaption(filePath));
+                                                m = await _ts.uploadFile(dbName, ms, targetName, "application/octet-stream", um, caption: getCaption(filePath));
                                         }
                                         else
                                         {
@@ -1839,7 +1902,7 @@ namespace TelegramDownloader.Data
                         if (currentPath != null && parent != null)
                             cache.SetParent(currentPath, parent);
                     }
-                    model.Name = file.IsFile ? fileInfo.Name : file.Name;
+                    model.Name = targetName;
                     model.IsFile = file.IsFile;
                     model.HasChild = false;
                     model.DateCreated = DateTime.Now;
@@ -1849,10 +1912,10 @@ namespace TelegramDownloader.Data
                         : string.Concat(parent.FilterPath, parent.Name, "/");
                     model.FilterId = string.Concat(parent.FilterId, parent.Id.ToString(), "/");
                     model.ParentId = parent.Id;
-                    model.FilePath = System.IO.Path.Combine(currentPath, file.IsFile ? fileInfo.Name : file.Name);
+                    model.FilePath = System.IO.Path.Combine(currentPath, targetName);
                     model.Type = file.IsFile ? (fileInfo.Name.Split(".").LastOrDefault() != null ? "." + fileInfo.Name.Split(".").LastOrDefault() : GetMimeType(fileInfo.Name)) : "folder";
                     // if file or folder does not exist, it will be created
-                    string modelKey = System.IO.Path.Combine(currentPath, file.Name);
+                    string modelKey = System.IO.Path.Combine(currentPath, targetName);
                     if (cache.Get(modelKey) == null)
                     {
                         try

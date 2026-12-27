@@ -69,7 +69,7 @@ export { groupActions, resolveActions, selectionMatches, type ResolvedAction } f
 export { createMemoryProvider, type MemoryFile, type MemoryProviderOptions } from './providers/memoryProvider';
 
 // React hooks
-export { fileManagerQueryKey, useFileManager, type FileManagerController, type FileOperation, type UseFileManagerOptions } from './hooks/useFileManager';
+export { fileManagerQueryKey, useFileManager, type FileManagerController, type FileOperation, type UploadConflict, type UseFileManagerOptions } from './hooks/useFileManager';
 export { useDebouncedValue } from './hooks/useDebouncedValue';
 
 // Default UI

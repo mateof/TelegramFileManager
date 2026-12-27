@@ -1,6 +1,7 @@
 import type { HttpClient, PagedQuery, Paged } from '../http';
 import type {
   DownloadMessagesRequest,
+  DownloadPreviewResult,
   PersistedTaskDto,
   SpeedHistoryDto,
   StartDownloadRequest,
@@ -43,6 +44,9 @@ export function createTransfersApi(http: HttpClient) {
     /** POST /api/v1/transfers/downloads (202): downloads indexed files/folders to the local storage. */
     startDownload: (body: StartDownloadRequest, signal?: AbortSignal) =>
       http.post<TransferAcceptedDto>(`${BASE}/downloads`, body, { signal }),
+    /** POST /api/v1/transfers/downloads/preview: what the destination already holds (capability `transfers.existingFiles`). */
+    previewDownload: (body: StartDownloadRequest, signal?: AbortSignal) =>
+      http.post<DownloadPreviewResult>(`${BASE}/downloads/preview`, body, { signal }),
     /** POST /api/v1/transfers/uploads (202): pushes local files/folders to a channel. */
     startUpload: (body: StartUploadRequest, signal?: AbortSignal) =>
       http.post<TransferAcceptedDto>(`${BASE}/uploads`, body, { signal }),

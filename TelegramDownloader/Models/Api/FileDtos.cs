@@ -352,4 +352,14 @@ namespace TelegramDownloader.Models.Api
         /// <summary>Paths relative to the local root.</summary>
         public List<string> Paths { get; set; } = new();
     }
+
+    /// <summary>Body of <c>POST /api/v1/channels/{id}/files/existing-names</c>.</summary>
+    public class ExistingNamesRequest
+    {
+        /// <summary>Channel folder. Defaults to the root.</summary>
+        public string? Path { get; set; }
+
+        /// <summary>File names to look for in it.</summary>
+        public List<string> Names { get; set; } = new();
+    }
 }
