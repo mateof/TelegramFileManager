@@ -8,6 +8,8 @@ interface UiState {
   sidebarCollapsed: boolean;
   /** Mobile drawer open. */
   mobileNavOpen: boolean;
+  /** Mobile drawer with the channel list (right side) open. */
+  mobileChannelsOpen: boolean;
   commandOpen: boolean;
   channelTab: ChannelTab;
   /** Sidebar shows favourites only (star toggle). */
@@ -16,18 +18,16 @@ interface UiState {
   singleClickFolders: boolean;
   /** Mobile drawer: ids of the navigation sections folded away. */
   drawerCollapsedSections: string[];
-  /** Mobile drawer: the channel list takes the whole drawer (navigation hidden). */
-  drawerChannelsExpanded: boolean;
   /** Desktop sidebar: height (px) the user dragged the navigation to; null = its natural height. */
   sidebarNavHeight: number | null;
   toggleSidebar: () => void;
   setMobileNavOpen: (open: boolean) => void;
+  setMobileChannelsOpen: (open: boolean) => void;
   setCommandOpen: (open: boolean) => void;
   setChannelTab: (tab: ChannelTab) => void;
   setFavouritesOnly: (on: boolean) => void;
   setSingleClickFolders: (on: boolean) => void;
   toggleDrawerSection: (id: string) => void;
-  setDrawerChannelsExpanded: (on: boolean) => void;
   setSidebarNavHeight: (height: number | null) => void;
 }
 
@@ -36,15 +36,16 @@ export const useUi = create<UiState>()(
     (set) => ({
       sidebarCollapsed: false,
       mobileNavOpen: false,
+      mobileChannelsOpen: false,
       commandOpen: false,
       channelTab: 'all',
       favouritesOnly: false,
       singleClickFolders: true,
       drawerCollapsedSections: [],
-      drawerChannelsExpanded: false,
       sidebarNavHeight: null,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
+      setMobileChannelsOpen: (mobileChannelsOpen) => set({ mobileChannelsOpen }),
       setCommandOpen: (commandOpen) => set({ commandOpen }),
       setChannelTab: (channelTab) => set({ channelTab }),
       setFavouritesOnly: (favouritesOnly) => set({ favouritesOnly }),
@@ -55,19 +56,17 @@ export const useUi = create<UiState>()(
             ? s.drawerCollapsedSections.filter((x) => x !== id)
             : [...s.drawerCollapsedSections, id]
         })),
-      setDrawerChannelsExpanded: (drawerChannelsExpanded) => set({ drawerChannelsExpanded }),
       setSidebarNavHeight: (sidebarNavHeight) =>
         set({ sidebarNavHeight: sidebarNavHeight === null ? null : Math.max(0, Math.round(sidebarNavHeight)) })
     }),
     {
       name: 'tfm.web.ui',
-      partialize: ({ sidebarCollapsed, channelTab, favouritesOnly, singleClickFolders, drawerCollapsedSections, drawerChannelsExpanded, sidebarNavHeight }) => ({
+      partialize: ({ sidebarCollapsed, channelTab, favouritesOnly, singleClickFolders, drawerCollapsedSections, sidebarNavHeight }) => ({
         sidebarCollapsed,
         channelTab,
         favouritesOnly,
         singleClickFolders,
         drawerCollapsedSections,
-        drawerChannelsExpanded,
         sidebarNavHeight
       })
     }

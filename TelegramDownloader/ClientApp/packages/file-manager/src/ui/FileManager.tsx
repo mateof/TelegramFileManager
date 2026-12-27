@@ -35,7 +35,7 @@ export interface FileManagerViewProps {
   header?: ReactNode;
   /** Extra toolbar content (right side). */
   toolbarExtra?: ReactNode;
-  /** Extra content of the details panel for the selection. */
+  /** Extra content of the details panel for the entries it shows. */
   renderDetails?(entries: FileEntry[]): ReactNode;
   /**
    * Extra details of an entry shown in the listing (subtitle, facts, badge).
@@ -131,7 +131,21 @@ export function FileManagerView({
     setNewFolderOpen(true);
   }
 
-  const openDetails = () => (isMobile ? setMobileDetails(true) : setShowDetails(true));
+  // Details asked from the menu of an entry, selected or not; the selection takes over as soon as it changes
+  const [detailsOf, setDetailsOf] = useState<{ entries: FileEntry[]; ids: ReadonlySet<string>; path: string } | null>(null);
+  if (detailsOf && (detailsOf.ids !== fm.selection.ids || detailsOf.path !== fm.path)) setDetailsOf(null);
+  const current = new Map(detailsOf ? fm.entries.map((e) => [e.id, e]) : []);
+  const detailed = detailsOf ? detailsOf.entries.map((e) => current.get(e.id) ?? e) : fm.selection.entries;
+  const openDetails = (entries: FileEntry[]) => {
+    setDetailsOf({ entries, ids: fm.selection.ids, path: fm.path });
+    if (isMobile) setMobileDetails(true);
+    else setShowDetails(true);
+  };
+  const closeDetails = () => {
+    setDetailsOf(null);
+    if (isMobile) setMobileDetails(false);
+    else setShowDetails(false);
+  };
   const requestUpload = (targetPath?: string) => {
     setUploadTarget(targetPath);
     fileInput?.click();
@@ -167,8 +181,8 @@ export function FileManagerView({
   };
 
   const details = (
-    <DetailsPanel onClose={isMobile ? () => setMobileDetails(false) : () => setShowDetails(false)} className="h-full">
-      {renderDetails?.(fm.selection.entries)}
+    <DetailsPanel entries={detailed} onClose={closeDetails} className="h-full">
+      {renderDetails?.(detailed)}
     </DetailsPanel>
   );
 
@@ -181,7 +195,7 @@ export function FileManagerView({
           showTree={showTree}
           onToggleTree={tree ? () => setShowTree((v) => !v) : undefined}
           showDetails={showDetails}
-          onToggleDetails={() => setShowDetails((v) => !v)}
+          onToggleDetails={() => (showDetails ? closeDetails() : setShowDetails(true))}
           extra={toolbarExtra}
         />
         {!isMobile && <SelectionBar />}
@@ -197,7 +211,7 @@ export function FileManagerView({
         </div>
         <NewFolderDialog open={newFolderOpen} onOpenChange={setNewFolderOpen} />
         {isMobile && (
-          <Sheet open={mobileDetails} onOpenChange={setMobileDetails}>
+          <Sheet open={mobileDetails} onOpenChange={(open) => !open && closeDetails()}>
             <SheetContent side="bottom" title={strings.details} hideHeader>
               {details}
             </SheetContent>

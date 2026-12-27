@@ -105,6 +105,8 @@ export interface FileManagerController {
     /** Touch selection mode (after a long press): taps toggle instead of opening. */
     selectionMode: boolean;
     setSelectionMode(on: boolean): void;
+    /** `selectAll` is loading the rest of the pages, to select them too. */
+    selectingAll: boolean;
   };
 
   clipboard: {
@@ -222,6 +224,7 @@ export function useFileManager(options: UseFileManagerOptions): FileManagerContr
     queryKey: [
       ...fileManagerQueryKey(provider.id),
       path,
+      provider.listingKey ?? null,
       searchMode ? debouncedSearch : null,
       serverSort ? sort : null,
       caps.serverFilter ? listFilter : null,
@@ -262,14 +265,40 @@ export function useFileManager(options: UseFileManagerOptions): FileManagerContr
   }, [refetch]);
 
   // ---- selection (reset on every folder / search change) --------------------
-  const viewKey = `${provider.id}|${path}|${searchMode ? debouncedSearch : ''}`;
+  const viewKey = `${provider.id}|${provider.listingKey ?? ''}|${path}|${searchMode ? debouncedSearch : ''}`;
   const [selectionState, setSelectionState] = useState<{ key: string; sel: SelectionState }>({ key: viewKey, sel: emptySelection });
   const sel = selectionState.key === viewKey ? selectionState.sel : emptySelection;
   const [selectionMode, setSelectionMode] = useState(false);
+  // "Select all" is the whole folder, not only the pages loaded so far: the rest
+  // is loaded first. Any other selection meanwhile, or leaving the folder, cancels it.
+  const [selectAllRun, setSelectAllRun] = useState<{ key: string; loaded: boolean } | null>(null);
+  const selectAllToken = useRef(0);
+  const viewKeyRef = useLatest(viewKey);
+  if (selectAllRun && (selectAllRun.loaded || selectAllRun.key !== viewKey)) {
+    setSelectAllRun(null);
+    if (selectAllRun.key === viewKey) setSelectionState((s) => ({ key: viewKey, sel: selectionReducer(s.key === viewKey ? s.sel : emptySelection, { type: 'selectAll' }, order) }));
+  }
+  const { hasNextPage, fetchNextPage } = query;
   const dispatch = useCallback(
-    (action: SelectionAction) =>
-      setSelectionState((s) => ({ key: viewKey, sel: selectionReducer(s.key === viewKey ? s.sel : emptySelection, action, order) })),
-    [viewKey, order]
+    (action: SelectionAction) => {
+      setSelectionState((s) => ({ key: viewKey, sel: selectionReducer(s.key === viewKey ? s.sel : emptySelection, action, order) }));
+      if (action.type === 'focus') return;
+      const token = ++selectAllToken.current;
+      if (action.type !== 'selectAll' || !hasNextPage) {
+        setSelectAllRun(null);
+        return;
+      }
+      setSelectAllRun({ key: viewKey, loaded: false });
+      const loadRest = async () => {
+        const active = () => selectAllToken.current === token && viewKeyRef.current === viewKey;
+        // Joins a page already on its way instead of asking for it twice
+        let result = await fetchNextPage({ cancelRefetch: false });
+        while (active() && result.hasNextPage && !result.isError) result = await result.fetchNextPage({ cancelRefetch: false });
+        if (active()) setSelectAllRun({ key: viewKey, loaded: true });
+      };
+      void loadRest();
+    },
+    [viewKey, viewKeyRef, order, hasNextPage, fetchNextPage]
   );
   const selectedEntries = useMemo(() => entries.filter((e) => sel.selected.has(e.id)), [entries, sel.selected]);
   const selectedIdsKey = selectedEntries.map((e) => e.id).join('|');
@@ -597,7 +626,8 @@ export function useFileManager(options: UseFileManagerOptions): FileManagerContr
       isSelected: (id) => sel.selected.has(id),
       dispatch,
       selectionMode: effectiveSelectionMode,
-      setSelectionMode
+      setSelectionMode,
+      selectingAll: !!selectAllRun
     },
 
     clipboard: {

@@ -120,7 +120,7 @@ function NavResizer({ navRef, containerRef }: { navRef: RefObject<HTMLElement | 
 export interface SidebarProps {
   /** Icon rail (desktop collapsed). */
   collapsed?: boolean;
-  /** Rendered inside the mobile drawer. */
+  /** Rendered inside the mobile drawer: only the pages, the channels are in their own drawer. */
   inDrawer?: boolean;
   onNavigate?: () => void;
 }
@@ -129,12 +129,8 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
   const toggleSidebar = useUi((s) => s.toggleSidebar);
   const foldedSections = useUi((s) => s.drawerCollapsedSections);
   const toggleSection = useUi((s) => s.toggleDrawerSection);
-  const drawerChannelsExpanded = useUi((s) => s.drawerChannelsExpanded);
-  const setDrawerChannelsExpanded = useUi((s) => s.setDrawerChannelsExpanded);
   const me = useMe();
   const sections = navSections(me);
-  // In the drawer the channel list can take the whole height (the pages stay one tap away)
-  const channelsOnly = inDrawer && drawerChannelsExpanded;
   // Desktop: the user can drag the divider to give the channel list more room
   const resizable = !inDrawer && !collapsed;
   const navHeight = useUi((s) => s.sidebarNavHeight);
@@ -164,55 +160,45 @@ export function Sidebar({ collapsed = false, inDrawer = false, onNavigate }: Sid
         )}
       </div>
 
-      {!channelsOnly && (
-        <>
-          <nav
-            ref={navRef}
-            aria-label={t('Main navigation')}
-            style={resizable && navHeight !== null ? { height: navHeight } : undefined}
-            className={cn('flex min-h-0 shrink flex-col overflow-y-auto px-2 pb-2', inDrawer ? 'gap-1' : 'gap-3')}>
-            {sections.map((section) => {
-              // Sections fold in the drawer only (remembered), so the channels come up on a phone
-              const folded = inDrawer && foldedSections.includes(section.id);
-              return (
-                <div key={section.id} className="flex flex-col gap-0.5">
-                  {inDrawer ? (
-                    <button
-                      type="button"
-                      aria-expanded={!folded}
-                      onClick={() => toggleSection(section.id)}
-                      className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-left">{section.label}</span>
-                      {folded && <span className="font-normal normal-case tracking-normal">{section.items.length}</span>}
-                      <ChevronDown aria-hidden className={cn('size-3.5 shrink-0 transition-transform', folded && '-rotate-90')} />
-                    </button>
-                  ) : (
-                    !collapsed && (
-                      <span className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{section.label}</span>
-                    )
-                  )}
-                  {!folded && section.items.map((item) => <NavEntry key={item.id} item={item} collapsed={collapsed} onNavigate={onNavigate} />)}
-                </div>
-              );
-            })}
-          </nav>
+      <nav
+        ref={navRef}
+        aria-label={t('Main navigation')}
+        style={resizable && navHeight !== null ? { height: navHeight } : undefined}
+        className={cn('flex min-h-0 shrink flex-col overflow-y-auto px-2 pb-2', inDrawer ? 'gap-1' : 'gap-3')}>
+        {sections.map((section) => {
+          // Sections fold in the drawer only (remembered)
+          const folded = inDrawer && foldedSections.includes(section.id);
+          return (
+            <div key={section.id} className="flex flex-col gap-0.5">
+              {inDrawer ? (
+                <button
+                  type="button"
+                  aria-expanded={!folded}
+                  onClick={() => toggleSection(section.id)}
+                  className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle outline-none transition-colors hover:bg-surface-2 hover:text-fg focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="min-w-0 flex-1 truncate text-left">{section.label}</span>
+                  {folded && <span className="font-normal normal-case tracking-normal">{section.items.length}</span>}
+                  <ChevronDown aria-hidden className={cn('size-3.5 shrink-0 transition-transform', folded && '-rotate-90')} />
+                </button>
+              ) : (
+                !collapsed && (
+                  <span className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{section.label}</span>
+                )
+              )}
+              {!folded && section.items.map((item) => <NavEntry key={item.id} item={item} collapsed={collapsed} onNavigate={onNavigate} />)}
+            </div>
+          );
+        })}
+      </nav>
 
-          {resizable ? (
-            <NavResizer navRef={navRef} containerRef={containerRef} />
-          ) : (
-            <div className="mx-3 h-px shrink-0 bg-border" />
-          )}
-        </>
+      {resizable ? (
+        <NavResizer navRef={navRef} containerRef={containerRef} />
+      ) : (
+        !inDrawer && <div className="mx-3 h-px shrink-0 bg-border" />
       )}
-      {hasChannels(me) && (
-        <ChannelList
-          collapsed={collapsed}
-          onNavigate={onNavigate}
-          expanded={channelsOnly}
-          onExpandedChange={inDrawer ? setDrawerChannelsExpanded : undefined}
-        />
-      )}
+      {/* On phones the channels have their own drawer */}
+      {!inDrawer && hasChannels(me) && <ChannelList collapsed={collapsed} onNavigate={onNavigate} />}
     </div>
   );
 }

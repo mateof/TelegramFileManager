@@ -58,6 +58,9 @@ export interface FileManagerStrings {
   type: string;
   location: string;
   contents: string;
+  /** `{files}`, `{folders}`: everything inside a folder. */
+  folderContents: string;
+  calculating: string;
   folder: string;
   file: string;
   /** `{count}` */
@@ -152,6 +155,8 @@ export const defaultStrings: FileManagerStrings = {
   type: 'Type',
   location: 'Location',
   contents: 'Contents',
+  folderContents: '{files} files, {folders} folders',
+  calculating: 'Calculating...',
   folder: 'Folder',
   file: 'File',
   items: '{count} items',

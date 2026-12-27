@@ -47,7 +47,7 @@ function renderSidebar(inDrawer: boolean, user?: { library: boolean; channels: n
 
 beforeEach(() => {
   localStorage.removeItem('tfm.web.ui');
-  useUi.setState({ drawerCollapsedSections: [], drawerChannelsExpanded: false, sidebarNavHeight: null });
+  useUi.setState({ drawerCollapsedSections: [], sidebarNavHeight: null });
 });
 
 describe('<Sidebar> in the mobile drawer', () => {
@@ -65,27 +65,20 @@ describe('<Sidebar> in the mobile drawer', () => {
     expect(localStorage.getItem('tfm.web.ui')).toContain('"drawerCollapsedSections":["media"]');
   });
 
-  it('expands the channel list to the whole drawer and back', () => {
+  it('has only the pages: the channels are in their own drawer', () => {
     renderSidebar(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Expand the channel list' }));
-    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
-    expect(screen.getByLabelText('Filter channels')).toBeInTheDocument();
-    expect(useUi.getState().drawerChannelsExpanded).toBe(true);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show the menu' }));
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
-    expect(useUi.getState().drawerChannelsExpanded).toBe(false);
+    expect(screen.queryByLabelText('Filter channels')).toBeNull();
   });
 });
 
 describe('<Sidebar> on desktop', () => {
-  it('keeps plain section titles and no expand button, even with drawer state saved', () => {
-    useUi.setState({ drawerCollapsedSections: ['media'], drawerChannelsExpanded: true });
+  it('keeps plain section titles and does not fold them, even with drawer state saved', () => {
+    useUi.setState({ drawerCollapsedSections: ['media'] });
     renderSidebar(false);
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Playlists' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Media/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Expand the channel list' })).toBeNull();
   });
 });
 

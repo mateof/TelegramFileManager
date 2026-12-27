@@ -24,7 +24,8 @@ export interface FileManagerUi {
   rememberClick(entry: FileEntry, opened: boolean): void;
   /** The click remembered less than `ms` ago, if any. */
   recentClick(ms: number): { entry: FileEntry; opened: boolean } | null;
-  openDetails(entry?: FileEntry): void;
+  /** Shows the details of these entries (they need not be selected). */
+  openDetails(entries: FileEntry[]): void;
   requestNewFolder(): void;
   requestUpload(targetPath?: string): void;
   /** Entries being dragged inside this page (internal drag & drop). */

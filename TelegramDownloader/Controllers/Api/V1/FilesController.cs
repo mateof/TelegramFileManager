@@ -63,7 +63,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// values are <c>name</c> (default), <c>date</c>, <c>size</c> and
         /// <c>type</c>. <c>filter</c> narrows the result to one category:
         /// <c>audio</c>, <c>video</c>, <c>photo</c>, <c>document</c>,
-        /// <c>archive</c>. Pass <c>collectionId</c> to browse a shared collection.
+        /// <c>archive</c>. Pass <c>collectionId</c> to browse a shared collection,
+        /// and <c>topicId</c> to see only one topic of a group with topics.
         /// </remarks>
         /// <param name="channelId">Channel id (also the name of its index database).</param>
         /// <param name="query">Navigation, filtering, sorting and paging.</param>
@@ -83,6 +84,8 @@ namespace TelegramDownloader.Controllers.Api.V1
                     return BadRequestResult("The requested id refers to a file, not a folder");
 
                 var children = await _resolver.ListChildren(dbName, folder, collectionId);
+                if (query.TopicId is int topicId)
+                    children = await _resolver.OnlyTopic(dbName, children, topicId, collectionId);
                 var dto = BuildContents(channelId, folder, children, query, out var pageInfo);
                 return OkPaged(dto, pageInfo);
             }
@@ -109,9 +112,12 @@ namespace TelegramDownloader.Controllers.Api.V1
                 var scope = ChannelFolderResolver.NormalizeFolderPath(query.Path);
                 var searchRoot = scope == "/" ? "" : scope.TrimEnd('/');
                 var collectionId = NormalizeCollection(query.CollectionId);
-                var matches = await _db.Search(DbFor(channelId, collectionId), searchRoot, q, CollectionFor(collectionId));
+                var matches = await _db.Search(DbFor(channelId, collectionId), searchRoot, q, CollectionFor(collectionId))
+                    ?? new List<BsonFileManagerModel>();
+                if (query.TopicId is int topicId)
+                    matches = await _resolver.OnlyTopic(DbFor(channelId, collectionId), matches, topicId, collectionId);
 
-                var items = (matches ?? new List<BsonFileManagerModel>())
+                var items = matches
                     .Select(m => ApiFileDto.FromBson(m, channelId, BaseUrl, collectionId))
                     .ToList();
 
@@ -153,9 +159,14 @@ namespace TelegramDownloader.Controllers.Api.V1
         }
 
         /// <summary>Aggregate size and file-type breakdown of a folder subtree.</summary>
+        /// <param name="channelId">Channel id.</param>
+        /// <param name="path">Folder path. Defaults to the root.</param>
+        /// <param name="folderId">Folder id (wins over <paramref name="path"/>).</param>
+        /// <param name="collectionId">Read the folder from this shared collection.</param>
+        /// <param name="topicId">In a group with topics, count only this topic.</param>
         [HttpGet("stats")]
         [ProducesResponseType(typeof(ApiResult<ApiFolderStatsDto>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> Stats(string channelId, [FromQuery] string? path, [FromQuery] string? folderId, [FromQuery] string? collectionId = null)
+        public async Task<IActionResult> Stats(string channelId, [FromQuery] string? path, [FromQuery] string? folderId, [FromQuery] string? collectionId = null, [FromQuery] int? topicId = null)
         {
             try
             {
@@ -166,13 +177,16 @@ namespace TelegramDownloader.Controllers.Api.V1
                     return NotFoundResult("Folder not found");
 
                 var childPath = ChannelFolderResolver.ChildFolderPath(folder);
-                var all = await _db.getAllChildFilesInDirectory(dbName, childPath, CollectionFor(collectionId));
-                var files = (all ?? new List<BsonFileManagerModel>()).Where(f => f.IsFile).ToList();
+                var all = await _db.getAllChildFilesInDirectory(dbName, childPath, CollectionFor(collectionId))
+                    ?? new List<BsonFileManagerModel>();
+                if (topicId is int topic)
+                    all = await _resolver.OnlyTopic(dbName, all, topic, collectionId);
+                var files = all.Where(f => f.IsFile).ToList();
 
                 var stats = new ApiFolderStatsDto
                 {
                     FileCount = files.Count,
-                    FolderCount = (all?.Count ?? 0) - files.Count,
+                    FolderCount = all.Count - files.Count,
                     AudioCount = files.Count(f => ApiFileDto.CategoryOf(f.Type) == "Audio"),
                     VideoCount = files.Count(f => ApiFileDto.CategoryOf(f.Type) == "Video"),
                     PhotoCount = files.Count(f => ApiFileDto.CategoryOf(f.Type) == "Photo"),

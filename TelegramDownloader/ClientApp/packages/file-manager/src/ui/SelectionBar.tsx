@@ -1,4 +1,4 @@
-import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton } from '@tfm/ui';
+import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton, Spinner } from '@tfm/ui';
 import { ClipboardPaste, MoreHorizontal, SquareCheckBig, X } from 'lucide-react';
 import { formatBytes } from './format';
 import { ActionMenuItems, useResolvedActions } from './ActionMenu';
@@ -14,7 +14,9 @@ export function SelectionBar() {
   const selected = fm.selection.entries;
   const actions = useResolvedActions('selection', selected);
   if (selected.length === 0) return null;
-  const inline = actions.slice(0, isMobile ? 4 : 5);
+  const inline = actions.slice(0, isMobile ? 3 : 5);
+  const allSelected = selected.length === fm.entries.length && !fm.hasNextPage;
+  const selectAll = () => fm.selection.dispatch({ type: 'selectAll' });
   const shownIds = inline.map((a) => a.action.id);
   const bytes = selected.reduce((sum, e) => sum + (e.kind === 'file' ? e.size ?? 0 : 0), 0);
 
@@ -43,8 +45,12 @@ export function SelectionBar() {
         <span className="truncate text-sm font-semibold text-fg">{fmt(strings.selected, { count: selected.length })}</span>
         {bytes > 0 && <span className="text-[11px] text-fg-subtle">{formatBytes(bytes)}</span>}
       </div>
-      {!isMobile && (
-        <Button variant="ghost" size="xs" icon={<SquareCheckBig />} onClick={() => fm.selection.dispatch({ type: 'selectAll' })}>
+      {isMobile ? (
+        <IconButton label={strings.selectAll} size="md" disabled={allSelected || fm.selection.selectingAll} onClick={selectAll}>
+          {fm.selection.selectingAll ? <Spinner size="sm" /> : <SquareCheckBig />}
+        </IconButton>
+      ) : (
+        <Button variant="ghost" size="xs" icon={<SquareCheckBig />} disabled={allSelected} loading={fm.selection.selectingAll} onClick={selectAll}>
           {strings.selectAll}
         </Button>
       )}

@@ -695,6 +695,14 @@ namespace TelegramDownloader.Data.db
                 .FirstOrDefaultAsync();
         }
 
+        public async Task<List<string>> getTopicFolderPaths(string dbName, int topicId, string collectionName = "directory")
+        {
+            var collection = getDatabase(dbName).GetCollection<BsonFileManagerModel>(collectionName ?? "directory");
+            var f = Builders<BsonFileManagerModel>.Filter;
+            using var cursor = await collection.DistinctAsync(x => x.FilterPath, f.Eq(x => x.IsFile, true) & f.Eq(x => x.TopicId, topicId));
+            return (await cursor.ToListAsync()).Where(p => p != null).ToList();
+        }
+
         public async Task setFileTopics(string dbName, IReadOnlyDictionary<int, int> topicsByMessage, string collectionName = "directory")
         {
             var collection = getDatabase(dbName).GetCollection<BsonFileManagerModel>(collectionName ?? "directory");

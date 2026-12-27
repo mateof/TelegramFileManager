@@ -1,12 +1,12 @@
 import { ClipboardPaste, Copy, Download, FolderOpen, FolderPlus, Info, PencilLine, RefreshCw, Scissors, SquareCheckBig, Trash2, Upload } from 'lucide-react';
 import type { FileManagerController } from '../hooks/useFileManager';
-import type { FileAction } from '../types';
+import type { FileAction, FileEntry } from '../types';
 import type { FileManagerStrings } from './strings';
 
 export interface BuiltinActionHooks {
   requestNewFolder(): void;
   requestUpload(): void;
-  openDetails(): void;
+  openDetails(entries: FileEntry[]): void;
 }
 
 /** The standard actions (open, cut/copy/paste, rename, delete...) as registry entries. */
@@ -98,7 +98,7 @@ export function createBuiltinActions(fm: FileManagerController, s: FileManagerSt
       group: 'x-edit',
       order: 5,
       placement: ['context'],
-      run: () => hooks.openDetails()
+      run: (entries) => hooks.openDetails(entries)
     },
     {
       id: 'fm:delete',

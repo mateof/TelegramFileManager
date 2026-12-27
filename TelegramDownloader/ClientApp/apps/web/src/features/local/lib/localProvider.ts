@@ -52,6 +52,11 @@ export function createLocalProvider(rootName: string): FileSystemProvider {
       return { items, page: res.page.page, pageSize: res.page.pageSize, totalItems: res.page.totalItems, hasNext: res.page.hasNext };
     },
 
+    async stat(entry, signal) {
+      if (entry.kind === 'file') return entry;
+      return { ...entry, size: (await api.local.size({ path: entry.id }, signal)).sizeBytes };
+    },
+
     async createFolder(parentPath, name) {
       const dto = await api.local.createFolder({ path: localRel(parentPath), name });
       return dto ? toEntry(dto) : undefined;

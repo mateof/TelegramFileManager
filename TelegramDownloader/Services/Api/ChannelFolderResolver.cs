@@ -94,6 +94,29 @@ namespace TelegramDownloader.Services.Api
         }
 
         /// <summary>
+        /// Keeps what belongs to a topic of a group with topics: its files, and
+        /// the folders that hold any of them at any depth.
+        /// </summary>
+        public async Task<List<BsonFileManagerModel>> OnlyTopic(string channelId, List<BsonFileManagerModel> entries, int topicId, string? collectionId = null) =>
+            OnlyTopic(entries, topicId, await _db.getTopicFolderPaths(channelId, topicId, collectionId ?? "directory"));
+
+        /// <param name="entries">Entries to filter.</param>
+        /// <param name="topicId">Topic to keep.</param>
+        /// <param name="topicFolders">Folder paths that directly hold files of the topic.</param>
+        public static List<BsonFileManagerModel> OnlyTopic(List<BsonFileManagerModel> entries, int topicId, IEnumerable<string> topicFolders)
+        {
+            // Every folder of the topic and its ancestors: /a/b/ also shows /a/
+            var shown = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var folder in topicFolders)
+            {
+                var path = NormalizeFolderPath(folder);
+                while (shown.Add(path) && path != "/")
+                    path = path[..(path.TrimEnd('/').LastIndexOf('/') + 1)];
+            }
+            return entries.Where(e => e.IsFile ? e.TopicId == topicId : shown.Contains(ChildFolderPath(e))).ToList();
+        }
+
+        /// <summary>
         /// Builds the breadcrumb from the channel root down to
         /// <paramref name="folder"/>, inclusive.
         /// </summary>

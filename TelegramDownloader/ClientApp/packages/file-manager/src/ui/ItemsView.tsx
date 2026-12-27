@@ -94,7 +94,7 @@ function StateMessage() {
       />
     );
   }
-  const filtered = fm.isSearching || !!fm.filter.mediaKinds?.length || !!fm.filter.kind;
+  const filtered = fm.isSearching || !!fm.filter.mediaKinds?.length || !!fm.filter.kind || !!fm.provider.listingKey;
   return filtered ? (
     <EmptyState icon={<SearchX />} title={strings.noMatches} description={strings.noMatchesHint} />
   ) : (

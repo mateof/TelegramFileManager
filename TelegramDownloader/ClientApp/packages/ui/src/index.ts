@@ -2,6 +2,7 @@
 // One module per component, so the app only bundles what it imports.
 
 export { cn } from './lib/cn';
+export { useSwipe, useSwipeDismiss, type SwipeDirection } from './lib/swipe';
 export { configureUiStrings, uiStrings, type UiStrings } from './lib/strings';
 
 // Theme engine

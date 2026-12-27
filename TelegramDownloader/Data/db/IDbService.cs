@@ -47,6 +47,9 @@ namespace TelegramDownloader.Data.db
         Task<List<BsonFileManagerModel>> getFilesByParentId(string dbName, string parentId, string collectionName = "directory");
         Task<BsonFileManagerModel?> getFolderByNameAndParentPath(string dbName, string folderName, string parentFilterPath, string collectionName = "directory");
         Task<List<int>> getAllIdsFromChannel(string dbName, string collectionName = "directory");
+        /// <summary>Folder paths (<c>FilterPath</c>) that hold files of a topic of a group with topics, without duplicates.</summary>
+        Task<List<string>> getTopicFolderPaths(string dbName, int topicId, string collectionName = "directory");
+
         /// <summary>Sets the topic of the indexed files of these messages (message id → topic id), where it differs.</summary>
         Task setFileTopics(string dbName, IReadOnlyDictionary<int, int> topicsByMessage, string collectionName = "directory");
         IMongoDatabase getDatabase(string dbName);

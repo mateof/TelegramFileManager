@@ -32,6 +32,7 @@ import {
   Bell,
   BellOff,
   Download,
+  FolderTree,
   Languages,
   LayoutGrid,
   LogOut,
@@ -47,7 +48,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useProfilePicker } from '@/auth/profileChoice';
-import { useMe } from '@/auth/useMe';
+import { hasChannels, useMe } from '@/auth/useMe';
 import { useSignOut } from '@/auth/useSignOut';
 import { useTelegramSignOut } from '@/auth/useTelegramSignOut';
 import { useTelegramStatus } from '@/auth/useTelegramStatus';
@@ -215,11 +216,12 @@ function NotificationsBell() {
   );
 }
 
+/** Hidden on phones, short of room: the account menu has the themes. */
 function ThemeToggle() {
   const toggleLight = useAppearance((s) => s.toggleLight);
   const { isLight } = useResolvedTheme();
   return (
-    <IconButton label={isLight ? t('Dark theme') : t('Light theme')} onClick={toggleLight}>
+    <IconButton label={isLight ? t('Dark theme') : t('Light theme')} onClick={toggleLight} className="max-sm:hidden">
       {isLight ? <Moon /> : <Sun />}
     </IconButton>
   );
@@ -323,6 +325,8 @@ function UserMenu() {
 
 export function TopBar() {
   const setMobileNavOpen = useUi((s) => s.setMobileNavOpen);
+  const setMobileChannelsOpen = useUi((s) => s.setMobileChannelsOpen);
+  const channels = hasChannels(useMe());
   return (
     <header className="glass sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border px-3 pt-[env(safe-area-inset-top)] sm:px-4">
       <IconButton label={t('Open menu')} className="lg:hidden" onClick={() => setMobileNavOpen(true)}>
@@ -336,6 +340,11 @@ export function TopBar() {
         <NotificationsBell />
         <ThemeToggle />
         <UserMenu />
+        {channels && (
+          <IconButton label={t('Open the channel list')} className="lg:hidden" onClick={() => setMobileChannelsOpen(true)}>
+            <FolderTree />
+          </IconButton>
+        )}
       </div>
     </header>
   );

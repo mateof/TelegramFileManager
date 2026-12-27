@@ -265,6 +265,13 @@ namespace TelegramDownloader.Models.Api
         /// its Telegram messages live. Ignored by the local endpoints.
         /// </summary>
         public string? CollectionId { get; set; }
+
+        /// <summary>
+        /// In a group with topics, only the files of this topic (1: "General")
+        /// and the folders that hold any of them. Files whose topic is not known
+        /// (uploaded by the app) are left out. Ignored by the local endpoints.
+        /// </summary>
+        public int? TopicId { get; set; }
     }
 
     /// <summary>Body of <c>POST /api/v1/channels/{channelId}/files/folders</c>.</summary>
