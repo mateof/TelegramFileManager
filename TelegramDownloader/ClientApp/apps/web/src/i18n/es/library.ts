@@ -127,8 +127,6 @@ const library: Record<string, string> = {
   'To review': 'Por revisar',
   'Unmatched': 'Sin identificar',
   'Ignored': 'Ignorados',
-  'Search file names...': 'Buscar nombres de fichero...',
-  'Search file names': 'Buscar nombres de fichero',
   'Could not load the files': 'No se pudieron cargar los ficheros',
   'Nothing to review': 'Nada que revisar',
   'No unmatched files': 'No hay ficheros sin identificar',
@@ -296,6 +294,22 @@ const library: Record<string, string> = {
   'Documentaries': 'Documentales',
   'New documentaries': 'Documentales nuevos',
   'Lists': 'Listas',
+  // Finding where a file went, repeated files
+  'with repeated files': 'con ficheros repetidos',
+  'Repeated files': 'Ficheros repetidos',
+  'Only titles with several files for the same movie or episode': 'Solo títulos con varios ficheros de la misma película o episodio',
+  'In the library as': 'En la biblioteca es',
+  'In the library as (to review)': 'En la biblioteca es (por revisar)',
+  'That movie has {count} files': 'Esa película tiene {count} ficheros',
+  'This file is ignored: it is not in the library.': 'Este fichero está ignorado: no está en la biblioteca.',
+  'The library does not have this file: it has not been scanned, or its channel is not in the library.': 'La biblioteca no tiene este fichero: no se ha analizado o su canal no está en la biblioteca.',
+  'The library could not identify this file.': 'La biblioteca no ha podido identificar este fichero.',
+  'Already identified': 'Identificados',
+  'Search files or folders...': 'Buscar ficheros o carpetas...',
+  'Search files or folders': 'Buscar ficheros o carpetas',
+  'Files the scan was sure of. To find one that went to another title, search its name or its folder: each file says the title it is in.': 'Ficheros que el análisis dio por seguros. Para encontrar uno que fue a parar a otro título, busca su nombre o su carpeta: cada fichero dice en qué título está.',
+  'No identified files': 'No hay ficheros identificados',
+  'Its title in the library': 'Su título en la biblioteca',
 };
 
 export default library;

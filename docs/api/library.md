@@ -273,6 +273,7 @@ GET /api/v1/library/items
 | `minRating` | – | Minimum rating, 0–10. |
 | `maxRuntime` | – | Maximum runtime in minutes (per episode for series). |
 | `watch` | – | `unwatched` (nothing played), `inProgress` (started, not finished) or `watched`. |
+| `duplicates` | `false` | Only titles with two files or more for the same movie or the same episode (feature `library.duplicates`; also in `/random` and the smart lists). |
 | `sortBy` | `title` | `title`, `year`, `added`, `rating`, `lastPlayed`. |
 | `sortDescending` | `false` | |
 | `page`, `pageSize` | 1, 50 | |
@@ -433,6 +434,12 @@ GET /api/v1/library/files/{channelId}/{fileId}
 `status`: `matched`, `review`, `unmatched`, `ignored`. Each file comes with its
 `parsed` guess (`title`, `year`, `season`, `episode`, `isSeries`, `source`) and
 the `item` it currently points at, which is what a client needs to offer a fix.
+
+`status=matched` is where to look for a file that went to the wrong title with
+confidence: the review queue does not have it. `search` looks in the file name, in
+the title read from it and in the folder, so a folder path lists what each of its
+files was taken for. `files/{channelId}/{fileId}` says it of one file (`404` when the
+library does not have it).
 
 Filters: `kind` is `series` or `movie`: the kind the file was identified as, else
 the one its name suggests (an episode number makes it a series); anything else is a

@@ -569,6 +569,8 @@ export interface LibraryItemsFilters {
   /** Minutes (per episode for series). */
   maxRuntime?: number;
   watch?: LibraryWatchFilter;
+  /** Only titles with two files or more for the same movie or episode. Server feature `library.duplicates`. */
+  duplicates?: boolean;
 }
 
 /** Query of `GET /api/v1/library/items`. `sortBy`: `title` (default), `year`, `added`, `rating`, `lastPlayed`. */
@@ -595,6 +597,7 @@ export interface LibraryRandomQuery extends Omit<LibraryItemsFilters, 'watch'> {
 export interface LibraryFilesQuery extends PagedQuery {
   status?: LibraryFileStatus;
   channelId?: number;
+  /** In the file name and the title read from it; with `library.duplicates`, also in the folder. */
   search?: string;
   /** Identified kind, else the one the name suggests. Server feature `library.fileFilters`. */
   kind?: LibraryKind;
@@ -642,6 +645,8 @@ export interface LibraryListFilter {
   minRating?: number | null;
   maxRuntime?: number | null;
   watch?: LibraryWatchFilter | null;
+  /** Only titles with two files or more for the same movie or episode. Server feature `library.duplicates`. */
+  duplicates?: boolean;
   sortBy?: LibraryItemsSortBy | null;
   sortDescending?: boolean;
   limit?: number | null;

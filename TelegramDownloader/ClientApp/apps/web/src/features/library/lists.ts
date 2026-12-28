@@ -57,6 +57,7 @@ export function listFilterOf(f: BrowseFilters): LibraryListFilter {
     minRating: f.minRating,
     maxRuntime: f.maxRuntime,
     watch: f.watch,
+    ...(f.duplicates ? { duplicates: true } : {}),
     sortBy: f.sortBy,
     sortDescending: f.desc
   };
@@ -73,6 +74,7 @@ export function browseLinkOf(filter: LibraryListFilter | null | undefined, listI
   if (f.minRating != null) p.set('rating', String(f.minRating));
   if (f.maxRuntime != null) p.set('runtime', String(f.maxRuntime));
   if (f.watch) p.set('watch', f.watch);
+  if (f.duplicates) p.set('duplicates', '1');
   if (f.sortBy) p.set('sort', f.sortBy);
   p.set('dir', f.sortDescending ? 'desc' : 'asc');
   p.set('list', listId);
@@ -91,6 +93,7 @@ export function filterSummary(f: LibraryListFilter | null | undefined, kindLabel
   if (f.watch === 'unwatched') parts.push(t('not watched'));
   else if (f.watch === 'inProgress') parts.push(t('in progress'));
   else if (f.watch === 'watched') parts.push(t('watched'));
+  if (f.duplicates) parts.push(t('with repeated files'));
   if (f.search) parts.push(`“${f.search}”`);
   return parts.length ? parts.join(' · ') : t('Every title');
 }

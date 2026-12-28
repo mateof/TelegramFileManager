@@ -77,7 +77,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// items that have a file whose identification deserves a look.
         /// <c>minYear</c>/<c>maxYear</c>, <c>minRating</c> (0-10), <c>maxRuntime</c>
         /// (minutes; per episode for series) and <c>watch</c> (<c>unwatched</c>,
-        /// <c>inProgress</c>, <c>watched</c>) narrow the list.
+        /// <c>inProgress</c>, <c>watched</c>) narrow the list, and so does
+        /// <c>duplicates=true</c>: titles with two files or more for the same movie or episode.
         /// </remarks>
         [HttpGet("items")]
         [ProducesResponseType(typeof(ApiResult<List<ApiLibraryItemDto>>), StatusCodes.Status200OK)]
@@ -92,13 +93,14 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] int? maxYear = null,
             [FromQuery] double? minRating = null,
             [FromQuery] int? maxRuntime = null,
-            [FromQuery] string? watch = null)
+            [FromQuery] string? watch = null,
+            [FromQuery] bool duplicates = false)
         {
             if (Disabled() is IActionResult r) return r;
             var filter = new LibraryItemsFilter
             {
                 Kind = kind, Search = search, Genre = genre, Status = status, IncludeHidden = includeHidden,
-                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch, Duplicates = duplicates
             };
             var items = await _library.ListItemsAsync(filter, query.SortBy, query.SortDescending, BaseUrl);
             var (page, info) = Paginate(items, query);
@@ -124,13 +126,14 @@ namespace TelegramDownloader.Controllers.Api.V1
             [FromQuery] double? minRating = null,
             [FromQuery] int? maxRuntime = null,
             [FromQuery] string? watch = LibraryWatchFilter.Unwatched,
-            [FromQuery] string? exclude = null)
+            [FromQuery] string? exclude = null,
+            [FromQuery] bool duplicates = false)
         {
             if (Disabled() is IActionResult r) return r;
             var filter = new LibraryItemsFilter
             {
                 Kind = kind, Genre = genre, IncludeHidden = includeHidden,
-                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch
+                MinYear = minYear, MaxYear = maxYear, MinRating = minRating, MaxRuntime = maxRuntime, Watch = watch, Duplicates = duplicates
             };
             var item = await _library.RandomAsync(filter, BaseUrl, exclude);
             return item == null ? NotFoundResult("No title passes the filters") : OkResult(item);
@@ -227,7 +230,8 @@ namespace TelegramDownloader.Controllers.Api.V1
         /// <remarks>
         /// <c>status</c>: <c>matched</c>, <c>review</c>, <c>unmatched</c> or <c>ignored</c>.
         /// <c>kind</c>: <c>series</c> or <c>movie</c> (what the file was identified as, else what its
-        /// name suggests). <c>rule</c>: path of a folder rule of <c>channelId</c>; keeps the files that
+        /// name suggests). <c>search</c> looks in the file name, the title read from it and the folder.
+        /// <c>rule</c>: path of a folder rule of <c>channelId</c>; keeps the files that
         /// rule decides (a deeper rule takes its own files). The counts of every value are in
         /// <c>GET files/facets</c>.
         /// </remarks>
@@ -242,9 +246,9 @@ namespace TelegramDownloader.Controllers.Api.V1
                 return BadRequestResult($"Unknown kind '{kind}'", detail: "Valid kinds: series, movie");
             if (!string.IsNullOrWhiteSpace(rule) && !channelId.HasValue)
                 return BadRequestResult("rule needs the channelId of the rule");
-            var files = await _library.ListFilesAsync(status, channelId, search, BaseUrl, kind, rule);
+            var files = await _library.FindFilesAsync(status, channelId, search, kind, rule);
             var (page, info) = Paginate(files, query);
-            return OkPaged(page, info);
+            return OkPaged(await _library.DescribeFilesAsync(page.ToList(), BaseUrl), info);
         }
 
         /// <summary>The filters of <c>GET files</c> for a status (and search), with how many files each one keeps.</summary>

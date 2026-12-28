@@ -222,7 +222,8 @@ namespace TelegramDownloader.Services.Library
                     MaxYear = f.MaxYear,
                     MinRating = f.MinRating,
                     MaxRuntime = f.MaxRuntime,
-                    Watch = f.Watch
+                    Watch = f.Watch,
+                    Duplicates = f.Duplicates
                 }, f.SortBy, f.SortDescending, baseUrl);
                 return f.Limit is int limit and > 0 ? items.Take(limit).ToList() : items;
             }

@@ -55,6 +55,7 @@ namespace TelegramDownloader.Controllers.Mobile
             "library.nameCleanup",   // libraryCleanupPresets and libraryCleanupRules in the config, POST /api/v1/library/name-cleanup/test
             "library.offline",       // canDownload in /web-auth/status and the user permissions (attachments answer 403 without it); playedAt in PUT /api/v1/library/watch/{ch}/{file} for progress saved offline
             "library.sagas",         // GET /api/v1/library/collections: the sagas (TMDB collections) of the library
+            "library.duplicates",    // duplicates in GET /api/v1/library/items, /random and the smart lists; search of GET /library/files also looks in the folder
             "library.lists",         // GET/POST /api/v1/library/lists, GET/PATCH/DELETE /lists/{id}, PUT/DELETE /lists/{id}/items/{itemId}, PUT /lists/{id}/order, PUT /lists/order; inLists and inWatchlist in the item detail
             "users",                 // users with their own password and library progress: POST /api/v1/web-auth/devices (app sign-in), username in /web-auth/login, user in /web-auth/status, /api/v1/users
             "users.profiles",        // profiles of the administrator with an optional PIN: GET /api/v1/web-auth/profiles, POST /api/v1/web-auth/profile, hasProfiles and profileId in /web-auth/status

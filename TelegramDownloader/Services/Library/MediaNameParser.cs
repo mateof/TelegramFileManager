@@ -39,7 +39,9 @@ namespace TelegramDownloader.Services.Library
             @")(?![a-z0-9])", Opts);
 
         private static readonly Regex Brackets = new(@"[\[\{][^\]\}]*[\]\}]", Opts);
-        private static readonly Regex ReleaseGroup = new(@"-\s*[A-Za-z0-9]+\s*$", Opts);
+        // "Movie-YIFY": glued to the title, and written like a tag (see WithoutReleaseGroup)
+        private static readonly Regex ReleaseGroup = new(@"(?<=\S)-(?<g>[A-Za-z0-9]+)\s*$", Opts);
+        private static readonly Regex RomanNumber = new(@"^[IVX]+$", RegexOptions.CultureInvariant);
         private static readonly Regex DuplicateSuffix = new(@"\(\d+\)\s*$", Opts);
         private static readonly Regex Junk = new(@"^(?:video|vid|vídeo|movie|film|file|document|doc|telegram|img|mov|clip|untitled|\d+)[\s_\-\d]*$", Opts);
         private static readonly Regex Spaces = new(@"\s+", Opts);
@@ -186,8 +188,9 @@ namespace TelegramDownloader.Services.Library
             var title = text[..cut];
             title = Brackets.Replace(title, " ");
             title = title.Trim().Trim('(', '[', '{', '-', '–', ':', '.', ',', '_', ' ');
-            if (title.Contains(' ') || title.Contains('-'))
-                title = ReleaseGroup.Replace(title, string.Empty);
+            // The group closes the name: with a year or a quality after the title, what follows a dash is title
+            if (cut == text.Length)
+                title = WithoutReleaseGroup(title);
             title = Spaces.Replace(title, " ").Trim();
 
             if (title.Length == 0)
@@ -200,6 +203,21 @@ namespace TelegramDownloader.Services.Library
 
             p.Title = title;
             return p;
+        }
+
+        /// <summary>
+        /// Drops the release group at the end of a bare name ("Some Movie-YIFY"),
+        /// not a title with a dash: "Spider-Man", "X-Men", "WALL-E" or
+        /// "Rambo - Acorralado". A group looks like a tag: two capitals or more,
+        /// or letters and digits together.
+        /// </summary>
+        private static string WithoutReleaseGroup(string title)
+        {
+            var m = ReleaseGroup.Match(title);
+            if (!m.Success || !title.Any(char.IsLower)) return title;
+            var group = m.Groups["g"].Value;
+            bool tag = (group.Count(char.IsUpper) >= 2 && !RomanNumber.IsMatch(group)) || (group.Any(char.IsDigit) && group.Any(char.IsLetter));
+            return tag ? title[..m.Index] : title;
         }
 
         /// <summary>Lower case, no diacritics, no punctuation, no leading article. What the matcher compares.</summary>

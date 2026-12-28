@@ -12,6 +12,7 @@ import { mediaActions, openMedia } from '@/features/files/media';
 import { fileManagerStrings } from '@/features/files/strings';
 import { useRoutePath } from '@/features/files/useRoutePath';
 import { IdentifyDialog } from '@/features/library/components/IdentifyDialog';
+import { IdentifyFileDialog } from '@/features/library/components/IdentifyFileDialog';
 import { getLanguage, t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
 import { queryKeys } from '@/lib/queryKeys';
@@ -130,6 +131,7 @@ export default function ChannelPage() {
         target={dialog?.type === 'series' ? { type: 'folder', channelId, path: dialog.path, name: dialog.name } : null}
         onClose={() => setDialog(null)}
       />
+      <IdentifyFileDialog channelId={channelId} file={dialog?.type === 'library' ? dialog.file : null} onClose={() => setDialog(null)} />
       <ShareDialog channelId={channelId} request={dialog?.type === 'share' ? dialog : null} onClose={() => setDialog(null)} />
     </div>
   );
