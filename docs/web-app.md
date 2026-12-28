@@ -14,6 +14,9 @@ What it includes:
 - **Files that already exist**: when downloading to the server or uploading to Telegram, choose to
   overwrite, skip, skip only the ones with the same size or keep both; the dialog tells how many there are.
 - **Local files**: the server's storage, with upload to a Telegram channel.
+- **Which title a file is in**: in a channel, the menu of a video has "Its title in the library", which
+  says what it was identified as and changes it. The library also lists every identified file by name
+  or folder ("Needs review" → "Already identified") and the titles with repeated files.
 - **Media library**: movies and series identified from the channel indexes (TMDB / OMDb), with
   posters, "continue watching", the next episode of each series, seasons and episodes (and the
   aired ones you are missing), trailers in your language, cast and crew with a page per person

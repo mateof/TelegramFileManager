@@ -1,6 +1,6 @@
 import type { ApiLibraryItemDto } from '@tfm/api-client';
 import { cn, IconButton, Skeleton } from '@tfm/ui';
-import { Check, ChevronLeft, ChevronRight, Play, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Files, Play, Star } from 'lucide-react';
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { t } from '@/i18n';
@@ -36,7 +36,7 @@ export function RatingBadge({ rating, className }: { rating: number | null | und
 }
 
 /** Poster card of a movie or series. */
-export function PosterCard({ item, className, style }: { item: ApiLibraryItemDto; className?: string; style?: CSSProperties }) {
+export function PosterCard({ item, className, style, showFiles }: { item: ApiLibraryItemDto; className?: string; style?: CSSProperties; showFiles?: boolean }) {
   const watch = item.watch;
   const percent =
     item.kind === 'series' && watch?.episodesTotal
@@ -62,6 +62,11 @@ export function PosterCard({ item, className, style }: { item: ApiLibraryItemDto
         {item.kind === 'series' && item.seasonCount > 0 && (
           <span className="absolute left-2 top-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur-sm">
             {item.seasonCount === 1 ? t('1 season') : t('{count} seasons', { count: item.seasonCount })}
+          </span>
+        )}
+        {showFiles && item.fileCount > 1 && (
+          <span className="absolute left-2 bottom-4 inline-flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+            <Files className="size-3" /> {t('{count} files', { count: item.fileCount })}
           </span>
         )}
         <div className="absolute inset-x-2 bottom-2">

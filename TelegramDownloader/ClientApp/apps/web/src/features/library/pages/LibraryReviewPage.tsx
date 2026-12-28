@@ -19,7 +19,7 @@ import { episodeCode, isLibraryDisabled } from '../libraryModel';
 import { playLibraryFile } from '../playback';
 import { useInvalidateLibrary, useLibraryStats, useReviewFacets, useReviewFiles } from '../queries';
 
-type Tab = Extract<LibraryFileStatus, 'review' | 'unmatched' | 'ignored'>;
+type Tab = Extract<LibraryFileStatus, 'review' | 'unmatched' | 'ignored' | 'matched'>;
 
 export default function LibraryReviewPage() {
   const [tab, setTab] = useState<Tab>('review');
@@ -59,12 +59,14 @@ export default function LibraryReviewPage() {
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl<Tab>
           aria-label={t('Status')}
+          className="max-w-full overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&>*]:whitespace-nowrap"
           value={tab}
           onValueChange={setTab}
           options={[
             { value: 'review', label: `${t('To review')} ${counts['review'] ?? ''}`.trim() },
             { value: 'unmatched', label: `${t('Unmatched')} ${counts['unmatched'] ?? ''}`.trim() },
-            { value: 'ignored', label: `${t('Ignored')} ${counts['ignored'] ?? ''}`.trim() }
+            { value: 'ignored', label: `${t('Ignored')} ${counts['ignored'] ?? ''}`.trim() },
+            { value: 'matched', label: `${t('Already identified')} ${counts['matched'] ?? ''}`.trim() }
           ]}
         />
         <Input
@@ -73,8 +75,8 @@ export default function LibraryReviewPage() {
           onChange={(e) => text.setValue(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && text.commit()}
           enterKeyHint="search"
-          placeholder={t('Search file names...')}
-          aria-label={t('Search file names')}
+          placeholder={t('Search files or folders...')}
+          aria-label={t('Search files or folders')}
           leading={<Search className="size-4" />}
           trailing={
             text.value ? (
@@ -85,6 +87,11 @@ export default function LibraryReviewPage() {
           }
         />
       </div>
+      {tab === 'matched' && (
+        <p className="text-sm text-fg-muted">
+          {t('Files the scan was sure of. To find one that went to another title, search its name or its folder: each file says the title it is in.')}
+        </p>
+      )}
       {facets.data && <ReviewFilterBar facets={facets.data} filters={filters} onChange={setFilters} />}
 
       {files.isPending ? (
@@ -113,7 +120,7 @@ export default function LibraryReviewPage() {
       ) : list.length === 0 ? (
         <EmptyState
           icon={<SearchCheck />}
-          title={tab === 'review' ? t('Nothing to review') : tab === 'unmatched' ? t('No unmatched files') : t('No ignored files')}
+          title={tab === 'review' ? t('Nothing to review') : tab === 'unmatched' ? t('No unmatched files') : tab === 'ignored' ? t('No ignored files') : t('No identified files')}
           description={tab === 'review' ? t('Every identified file is confident enough.') : undefined}
         />
       ) : (

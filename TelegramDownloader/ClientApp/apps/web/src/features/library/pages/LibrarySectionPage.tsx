@@ -1,12 +1,13 @@
 import type { LibraryItemsSortBy, LibrarySection, LibraryWatchFilter } from '@tfm/api-client';
 import { Button, EmptyState, IconButton, Input, Select, Spinner } from '@tfm/ui';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Film, FilterX, Save, Search, SearchX, Sparkles, Telescope, TriangleAlert, Tv, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Clapperboard, Dices, Files, Film, FilterX, Save, Search, SearchX, Sparkles, Telescope, TriangleAlert, Tv, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tfm/ui';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
+import { useServerFeature } from '@/lib/useServerFeature';
 import { PageHeader } from '@/shell/PageHeader';
 import { PosterCard, PosterSkeleton } from '../components/Cards';
 import { LibraryDisabled, LibraryNav } from '../components/LibraryChrome';
@@ -70,6 +71,7 @@ function Browse({ kind }: { kind: LibrarySection | 'all' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
 
+  const canFindDuplicates = useServerFeature('library.duplicates');
   const narrow = itemsFilters(filters);
   const items = useItemsInfinite({
     kind: apiKind,
@@ -188,6 +190,17 @@ function Browse({ kind }: { kind: LibrarySection | 'all' }) {
             { value: 'watched', label: t('Watched') }
           ]}
         />
+        {canFindDuplicates && (
+          <Button
+            variant={filters.duplicates ? 'soft' : 'secondary'}
+            icon={<Files />}
+            aria-pressed={filters.duplicates}
+            title={t('Only titles with several files for the same movie or episode')}
+            onClick={() => update({ duplicates: filters.duplicates ? null : '1' })}
+          >
+            {t('Repeated files')}
+          </Button>
+        )}
         <Select<LibraryItemsSortBy>
           aria-label={t('Sort by')}
           className="w-40"
@@ -203,7 +216,7 @@ function Browse({ kind }: { kind: LibrarySection | 'all' }) {
           {filters.desc ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
         </IconButton>
         {active > 0 && (
-          <Button variant="ghost" size="sm" icon={<FilterX />} onClick={() => update({ decade: null, rating: null, runtime: null, watch: null })}>
+          <Button variant="ghost" size="sm" icon={<FilterX />} onClick={() => update({ decade: null, rating: null, runtime: null, watch: null, duplicates: null })}>
             {t('Clear filters')}
           </Button>
         )}
@@ -233,7 +246,7 @@ function Browse({ kind }: { kind: LibrarySection | 'all' }) {
       ) : (
         <Grid>
           {list.map((item, i) => (
-            <PosterCard key={item.id} item={item} className="animate-fade-in" style={{ animationDelay: `${Math.min(i % 60, 20) * 20}ms` }} />
+            <PosterCard key={item.id} item={item} showFiles={filters.duplicates} className="animate-fade-in" style={{ animationDelay: `${Math.min(i % 60, 20) * 20}ms` }} />
           ))}
         </Grid>
       )}

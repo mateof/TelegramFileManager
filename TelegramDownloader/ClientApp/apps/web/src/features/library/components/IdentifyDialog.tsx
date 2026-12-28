@@ -3,15 +3,18 @@ import { useMutation } from '@tanstack/react-query';
 import { Button, Dialog, DialogContent, Input, SegmentedControl, toast } from '@tfm/ui';
 import { EyeOff } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
-import { seriesFolderOf } from '../libraryModel';
+import { episodeCode, seriesFolderOf } from '../libraryModel';
 import { useFollowScan, useInvalidateLibrary } from '../queries';
 import { CandidateSearch } from './CandidateSearch';
+import { LibraryImage } from './LibraryImage';
 import { SeriesFolder } from './SeriesFolder';
 
 export type IdentifyTarget =
-  | { type: 'file'; file: ApiLibraryFileDto }
+  /** `showCurrent`: say first which title the file is in (where the dialog opens, nothing else does). */
+  | { type: 'file'; file: ApiLibraryFileDto; showCurrent?: boolean }
   | { type: 'item'; item: ApiLibraryItemDto }
   | { type: 'folder'; channelId: number | string; path: string; name: string };
 
@@ -58,7 +61,8 @@ function initial(target: IdentifyTarget) {
   const f = target.file;
   const isSeries = f.kind === 'series' || f.parsed?.isSeries;
   return {
-    q: f.item?.title ?? f.parsed?.title ?? f.fileName,
+    // A sure identification someone comes to change is wrong: start from the name of the file
+    q: (f.status === 'matched' ? f.parsed?.title || f.item?.title : f.item?.title ?? f.parsed?.title) || f.fileName,
     kind: (isSeries ? 'series' : 'movie') as LibraryKind,
     year: f.parsed?.year ? String(f.parsed.year) : '',
     season: String(f.season ?? f.parsed?.season ?? (isSeries ? 1 : '')),
@@ -71,6 +75,38 @@ function folderOf(target: IdentifyTarget) {
   if (target.type === 'folder') return { channelId: target.channelId, folderPath: target.path, path: target.path };
   if (target.type === 'file') return { channelId: target.file.channelId, folderPath: target.file.folderPath, path: seriesFolderOf(target.file.folderPath) };
   return null;
+}
+
+/** Which title of the library the file is in now. */
+function CurrentTitle({ file }: { file: ApiLibraryFileDto }) {
+  const item = file.status === 'ignored' ? null : file.item;
+  const code = episodeCode(file.season, file.episode);
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2/50 p-2.5 text-sm">
+      {item && <LibraryImage src={item.posterUrl} alt="" size="w92" className="aspect-[2/3] w-10 shrink-0 rounded-md" />}
+      <div className="min-w-0 flex-1">
+        {item ? (
+          <>
+            <p className="text-xs text-fg-muted">{file.status === 'review' ? t('In the library as (to review)') : t('In the library as')}</p>
+            <Link to={`/library/items/${encodeURIComponent(item.id)}`} className="font-medium text-accent-300 hover:underline">
+              {item.title}
+              {item.year ? ` (${item.year})` : ''}
+              {code && ` · ${code}`}
+            </Link>
+            {item.fileCount > 1 && item.kind === 'movie' && <p className="text-xs text-fg-subtle">{t('That movie has {count} files', { count: item.fileCount })}</p>}
+          </>
+        ) : (
+          <p className="text-fg-muted">
+            {file.status === 'ignored'
+              ? t('This file is ignored: it is not in the library.')
+              : file.status === 'absent'
+                ? t('The library does not have this file: it has not been scanned, or its channel is not in the library.')
+                : t('The library could not identify this file.')}
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function IdentifyBody({ target, onDone }: { target: IdentifyTarget; onDone: () => void }) {
@@ -132,6 +168,7 @@ function IdentifyBody({ target, onDone }: { target: IdentifyTarget; onDone: () =
 
   return (
     <div className="flex flex-col gap-4">
+      {target.type === 'file' && target.showCurrent && <CurrentTitle file={target.file} />}
       <CandidateSearch
         initialTitle={start.q}
         initialYear={start.year}

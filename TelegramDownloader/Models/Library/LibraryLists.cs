@@ -70,6 +70,8 @@ namespace TelegramDownloader.Models.Library
         public int? MaxRuntime { get; set; }
         /// <summary><c>unwatched</c>, <c>inprogress</c>, <c>watched</c> or null.</summary>
         public string? Watch { get; set; }
+        /// <summary>Only titles with more than one file for the same movie or episode.</summary>
+        public bool Duplicates { get; set; }
         /// <summary><c>title</c>, <c>year</c>, <c>added</c>, <c>rating</c> or <c>lastplayed</c>.</summary>
         public string? SortBy { get; set; }
         public bool SortDescending { get; set; }

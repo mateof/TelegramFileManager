@@ -1,9 +1,10 @@
-import type { FileAction, FileEntry } from '@tfm/file-manager';
+import { entryMediaKind, parentPath, type FileAction, type FileEntry } from '@tfm/file-manager';
 import { toast } from '@tfm/ui';
-import { Clapperboard, HardDriveDownload, MessageSquare, Send, Share2, Tv, Zap } from 'lucide-react';
+import { Clapperboard, HardDriveDownload, MessageSquare, Send, Share2, Tv, WandSparkles, Zap } from 'lucide-react';
 import { createElement } from 'react';
 import { dtoOf, toApiFolder } from '@/features/files/entries';
 import { mediaActions } from '@/features/files/media';
+import type { ChannelFileRef } from '@/features/library/components/IdentifyFileDialog';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
 
@@ -12,6 +13,7 @@ export type ChannelDialog =
   | { type: 'download'; entries: FileEntry[] }
   | { type: 'strm'; path: string; name: string }
   | { type: 'series'; path: string; name: string }
+  | { type: 'library'; file: ChannelFileRef }
   | { type: 'share'; folderId?: string; name: string };
 
 export interface ChannelActionsOptions {
@@ -92,6 +94,17 @@ export function channelActions({ channelId, channelName, collectionId, openDialo
       order: 1,
       placement: ['context'],
       run: (_e, ctx) => openDialog({ type: 'strm', path: ctx.currentPath, name: ctx.currentPath === '/' ? channelName : ctx.currentPath.split('/').pop() ?? '' })
+    },
+    {
+      id: 'tfm:library',
+      label: t('Its title in the library'),
+      icon: icon(WandSparkles),
+      selection: 'single',
+      group: 'b-media',
+      order: 7,
+      placement: ['context', 'details'],
+      when: ([e]) => e.kind === 'file' && entryMediaKind(e) === 'video',
+      run: ([e]) => openDialog({ type: 'library', file: { fileId: e.id, fileName: e.name, folderPath: toApiFolder(parentPath(e.path)) } })
     },
     {
       id: 'tfm:series',

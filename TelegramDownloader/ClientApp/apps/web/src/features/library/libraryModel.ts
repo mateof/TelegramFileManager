@@ -199,6 +199,8 @@ export interface BrowseFilters {
   /** Maximum runtime in minutes (per episode for series). */
   maxRuntime: number | null;
   watch: LibraryWatchFilter | null;
+  /** Only titles with repeated files. */
+  duplicates: boolean;
   sortBy: LibraryItemsSortBy;
   desc: boolean;
   search: string;
@@ -225,6 +227,7 @@ export function parseBrowseFilters(params: URLSearchParams, kind: LibrarySection
     minRating: RATING_STEPS.includes(rating) ? rating : null,
     maxRuntime: RUNTIME_STEPS.includes(runtime) ? runtime : null,
     watch: watch && WATCH_FILTERS.includes(watch) ? watch : null,
+    duplicates: params.get('duplicates') === '1',
     sortBy,
     // Titles read A→Z by default; dates, ratings and "last played" newest/best first
     desc: dir === 'asc' ? false : dir === 'desc' ? true : sortBy !== 'title',
@@ -233,19 +236,20 @@ export function parseBrowseFilters(params: URLSearchParams, kind: LibrarySection
 }
 
 /** The filters of the browse page as the items (and random) query takes them. */
-export function itemsFilters(filters: Pick<BrowseFilters, 'decade' | 'minRating' | 'maxRuntime' | 'watch'>): LibraryItemsFilters {
+export function itemsFilters(filters: Pick<BrowseFilters, 'decade' | 'minRating' | 'maxRuntime' | 'watch' | 'duplicates'>): LibraryItemsFilters {
   return {
     minYear: filters.decade ?? undefined,
     maxYear: filters.decade != null ? filters.decade + 9 : undefined,
     minRating: filters.minRating ?? undefined,
     maxRuntime: filters.maxRuntime ?? undefined,
-    watch: filters.watch ?? undefined
+    watch: filters.watch ?? undefined,
+    duplicates: filters.duplicates || undefined
   };
 }
 
-/** How many of the optional filters are on (decade, rating, runtime, watch state). */
+/** How many of the optional filters are on (decade, rating, runtime, watch state, duplicates). */
 export function activeFilterCount(filters: BrowseFilters): number {
-  return [filters.decade, filters.minRating, filters.maxRuntime, filters.watch].filter((v) => v != null).length;
+  return [filters.decade, filters.minRating, filters.maxRuntime, filters.watch, filters.duplicates || null].filter((v) => v != null).length;
 }
 
 const TRAILER_TYPES = ['Trailer', 'Teaser'];

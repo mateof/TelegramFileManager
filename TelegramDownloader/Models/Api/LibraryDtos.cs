@@ -705,6 +705,8 @@ namespace TelegramDownloader.Models.Api
         public int? MaxRuntime { get; set; }
         /// <summary><see cref="LibraryWatchFilter"/>.</summary>
         public string? Watch { get; set; }
+        /// <summary>Only titles with more than one file for the same movie or episode.</summary>
+        public bool Duplicates { get; set; }
     }
 
     public static class LibraryWatchFilter

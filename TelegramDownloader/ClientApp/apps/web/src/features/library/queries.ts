@@ -22,6 +22,7 @@ export const libraryKeys = {
   upNext: ['library', 'up-next'] as const,
   files: (status: string, search: string, filters: ReviewFilters = {}) => ['library', 'files', status, search, filters] as const,
   facets: (status: string, search: string, filters: ReviewFilters = {}) => ['library', 'facets', status, search, filters] as const,
+  file: (channelId: string, fileId: string) => ['library', 'file', channelId, fileId] as const,
   folder: (channelId: number | string, path: string) => ['library', 'folder', String(channelId), path] as const,
   candidates: (q: string, kind: string, year: string) => ['library', 'candidates', q, kind, year] as const
 };

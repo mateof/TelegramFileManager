@@ -98,6 +98,11 @@ namespace TelegramDownloader.Services.Library
             if (filter.MaxYear.HasValue) items = items.Where(i => i.Year <= filter.MaxYear).ToList();
             if (filter.MinRating.HasValue) items = items.Where(i => i.Rating >= filter.MinRating).ToList();
             if (filter.MaxRuntime.HasValue) items = items.Where(i => i.Runtime.HasValue && i.Runtime <= filter.MaxRuntime).ToList();
+            if (filter.Duplicates)
+            {
+                var repeated = await RepeatedAsync(items);
+                items = items.Where(i => repeated.Contains(i.Id)).ToList();
+            }
             if (filter.Status == LibraryFileStatus.Review)
             {
                 var reviewItems = (await _lib.GetFilesByStatus(LibraryFileStatus.Review)).Select(f => f.ItemId).ToHashSet();
@@ -113,6 +118,22 @@ namespace TelegramDownloader.Services.Library
                 LibraryWatchFilter.Watched => dtos.Where(d => d.Watch.Completed).ToList(),
                 _ => dtos
             };
+        }
+
+        /// <summary>
+        /// The items with two files or more for the same thing: the movie, or one
+        /// of the episodes of the series. Files of a series without an episode
+        /// number are not compared: nothing says they are the same one.
+        /// </summary>
+        private async Task<HashSet<string>> RepeatedAsync(IEnumerable<LibraryItem> items)
+        {
+            var several = items.Where(i => i.FileCount > 1).ToDictionary(i => i.Id);
+            var files = (await _lib.GetFilesByItems(several.Keys)).Where(f => f.ItemId != null && f.Status != LibraryFileStatus.Ignored);
+            return files.GroupBy(f => f.ItemId!)
+                .Where(g => several[g.Key].Kind == LibraryKind.Series
+                    ? g.Where(f => f.Episode.HasValue).GroupBy(f => (f.Season ?? 1, f.Episode)).Any(e => e.Count() > 1)
+                    : g.Count() > 1)
+                .Select(g => g.Key).ToHashSet();
         }
 
         /// <summary>A title picked at random among those that pass <paramref name="filter"/>; null when none does.</summary>
@@ -340,6 +361,11 @@ namespace TelegramDownloader.Services.Library
             }
             if (owned.Count == 0 && details == null) return null;
 
+            // A movie identified before its saga was known does not say it yet: found by its own id
+            var known = owned.Select(i => i.Id).ToHashSet();
+            var partIds = (details?.Parts ?? new List<LibraryCollectionPart>()).Select(p => p.Id);
+            owned.AddRange((await _lib.FindItemsByExternalIds("tmdb", partIds, LibraryKind.Movie))
+                .Where(i => !known.Contains(i.Id) && CanSee(i) && (WithHidden(includeHidden) || !IsHidden(i))));
             var watches = (await _lib.GetWatchByItems(Profile, owned.Select(i => i.Id))).GroupBy(w => w.ItemId!).ToDictionary(g => g.Key, g => g.ToList());
             ApiLibraryItemDto Dto(LibraryItem i) => ApiLibraryItemDto.From(i, baseUrl, Summarize(i, watches.GetValueOrDefault(i.Id) ?? new()));
             var byTmdb = owned.Where(i => i.TmdbId != null).GroupBy(i => i.TmdbId!).ToDictionary(g => g.Key, g => g.First());
@@ -513,6 +539,7 @@ namespace TelegramDownloader.Services.Library
             if (!string.IsNullOrWhiteSpace(status)) files = files.Where(f => f.Status == status).ToList();
             if (!string.IsNullOrWhiteSpace(search))
                 files = files.Where(f => f.FileName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || f.FolderPath.Contains(search, StringComparison.OrdinalIgnoreCase)
                     || f.Parsed.Title.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
             return files;
         }
@@ -521,11 +548,17 @@ namespace TelegramDownloader.Services.Library
         public async Task<ApiLibraryFileFacetsDto> FileFacetsAsync(string? status, string? search, string? kind = null, long? channelId = null, string? rule = null) =>
             LibraryFileFilter.Facets(await FilesForListAsync(status, null, search), Config, kind, channelId, rule);
 
-        public async Task<List<ApiLibraryFileDto>> ListFilesAsync(string? status, long? channelId, string? search, string baseUrl, string? kind = null, string? rule = null)
-        {
-            var files = LibraryFileFilter.Apply(await FilesForListAsync(status, channelId, search), Config, kind, channelId, rule)
+        public async Task<List<ApiLibraryFileDto>> ListFilesAsync(string? status, long? channelId, string? search, string baseUrl, string? kind = null, string? rule = null) =>
+            await DescribeFilesAsync(await FindFilesAsync(status, channelId, search, kind, rule), baseUrl);
+
+        /// <summary>The files that pass the filters, by name. <see cref="DescribeFilesAsync"/> completes the ones to show.</summary>
+        public async Task<List<LibraryFile>> FindFilesAsync(string? status, long? channelId, string? search, string? kind = null, string? rule = null) =>
+            LibraryFileFilter.Apply(await FilesForListAsync(status, channelId, search), Config, kind, channelId, rule)
                 .OrderBy(f => f.FileName).ToList();
 
+        /// <summary>The files with their title and watch state.</summary>
+        public async Task<List<ApiLibraryFileDto>> DescribeFilesAsync(List<LibraryFile> files, string baseUrl)
+        {
             var items = (await _lib.GetItems(files.Where(f => f.ItemId != null).Select(f => f.ItemId!))).ToDictionary(i => i.Id);
             var watches = (await _lib.GetWatchMany(Profile, files.Select(f => f.Key))).ToDictionary(w => LibraryFile.KeyOf(w.ChannelId, w.FileId));
             return files.Select(f => ApiLibraryFileDto.From(f, baseUrl, watches.GetValueOrDefault(f.Key),
