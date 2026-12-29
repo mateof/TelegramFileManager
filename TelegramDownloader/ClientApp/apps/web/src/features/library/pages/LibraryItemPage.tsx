@@ -17,7 +17,6 @@ import {
   Tooltip
 } from '@tfm/ui';
 import {
-  ArrowLeft,
   Check,
   CheckCheck,
   CircleDashed,
@@ -39,6 +38,7 @@ import { containingFolderRoute } from '@/features/search/fileMedia';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
 import { PosterCard, RatingBadge, Row, ROW_POSTER, WatchProgress } from '../components/Cards';
+import { BackToSection } from '../components/BackToSection';
 import { CastRow, CollectionCard, CrewLine, TrailerDialog } from '../components/Extras';
 import { trailersFor } from '../credits';
 import { IdentifyDialog, type IdentifyTarget } from '../components/IdentifyDialog';
@@ -188,10 +188,7 @@ function ItemHeader({ item, onIdentify }: { item: ApiLibraryItemDetailDto; onIde
       <div className="absolute inset-x-0 bottom-0 -z-10 hidden h-8 bg-gradient-to-t from-bg to-transparent light:block" />
 
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-10 pt-5 sm:px-6 lg:px-10">
-        <Link to={isSeries ? '/library/series' : '/library/movies'} className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black/30 px-3 py-1.5 text-sm text-white/80 backdrop-blur-md hover:text-white">
-          <ArrowLeft className="size-4" />
-          {isSeries ? t('Series') : t('Movies')}
-        </Link>
+        <BackToSection fallback={isSeries ? '/library/series' : '/library/movies'} />
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
           <LibraryImage src={item.posterUrl} alt={item.title} size="w500" eager className="hidden aspect-[2/3] w-44 shrink-0 rounded-2xl shadow-elevated ring-1 ring-white/10 sm:block lg:w-56" />
           <div className="flex min-w-0 animate-fade-in flex-col gap-3 text-white">
