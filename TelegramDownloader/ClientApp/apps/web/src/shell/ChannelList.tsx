@@ -1,7 +1,7 @@
 import type { ApiChannelDto, ApiChannelFolderDto } from '@tfm/api-client';
-import { Avatar, Button, cn, EmptyState, Input, Skeleton, Tooltip } from '@tfm/ui';
+import { Avatar, Button, cn, EmptyState, IconButton, Input, Skeleton, Tooltip } from '@tfm/ui';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronRight, FolderTree, Search, Star, X } from 'lucide-react';
+import { ChevronRight, FolderTree, RefreshCw, Search, Star, X } from 'lucide-react';
 import { memo, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router';
 import { t } from '@/i18n';
@@ -9,7 +9,7 @@ import { errorMessage } from '@/lib/api';
 import { useUi, type ChannelTab } from '@/stores/ui';
 import { useMe } from '@/auth/useMe';
 import { inChannelTab } from './channelFilter';
-import { useChannelFolders, useChannels, useToggleFavourite } from './useChannels';
+import { useChannelFolders, useChannels, useRefreshChannels, useToggleFavourite } from './useChannels';
 
 const ROW = 40;
 
@@ -142,7 +142,7 @@ function FolderGroup({ folder, query, onNavigate }: { folder: ApiChannelFolderDt
 function FoldersView({ query, onNavigate }: { query: string; onNavigate?: () => void }) {
   const folders = useChannelFolders(true);
   if (folders.isPending) return <ListSkeleton />;
-  if (folders.isError) return <p className="px-4 py-3 text-xs text-danger">{errorMessage(folders.error)}</p>;
+  if (folders.isLoadingError) return <p className="px-4 py-3 text-xs text-danger">{errorMessage(folders.error)}</p>;
   const ungrouped = folders.data.ungrouped.filter((c) => matches(c, query));
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">
@@ -188,6 +188,7 @@ export function ChannelList({ collapsed = false, onNavigate }: ChannelListProps)
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim().toLowerCase());
   const channels = useChannels();
+  const { refresh, refreshing } = useRefreshChannels();
   // A user gets the channels it was given, without the administrator's tabs and favourites
   const restricted = !useMe().isAdmin;
 
@@ -208,9 +209,19 @@ export function ChannelList({ collapsed = false, onNavigate }: ChannelListProps)
 
   return (
     <div className="flex min-h-56 flex-1 flex-col">
-      <div className="flex items-center gap-2 px-4 pb-1.5 pt-3">
+      <div className="flex items-center gap-2 px-4 py-1.5">
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">{t('Channels')}</span>
         {channels.data && <span className="text-[11px] text-fg-subtle">{channels.data.length}</span>}
+        <IconButton
+          label={t('Refresh the channel list')}
+          size="sm"
+          disabled={refreshing}
+          aria-busy={refreshing}
+          onClick={() => void refresh()}
+          className="-mr-2"
+        >
+          <RefreshCw className={cn(refreshing && 'animate-spin')} />
+        </IconButton>
       </div>
       <div className="flex items-center gap-1.5 px-3 pb-2">
         <Input
@@ -269,7 +280,7 @@ export function ChannelList({ collapsed = false, onNavigate }: ChannelListProps)
         <FoldersView query={query} onNavigate={onNavigate} />
       ) : channels.isPending ? (
         <ListSkeleton />
-      ) : channels.isError ? (
+      ) : channels.isLoadingError ? (
         <div className="px-4 py-3 text-xs text-danger">
           {errorMessage(channels.error)}
           <Button variant="link" size="xs" className="ml-2" onClick={() => void channels.refetch()}>

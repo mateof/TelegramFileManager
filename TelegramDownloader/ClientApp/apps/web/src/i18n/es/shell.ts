@@ -10,6 +10,8 @@ const shell: Record<string, string> = {
   'Add to favourites': 'Añadir a favoritos',
   'Not in a folder': 'Sin carpeta',
   'Filter channels': 'Filtrar canales',
+  'Refresh the channel list': 'Actualizar la lista de canales',
+  'Could not refresh the channel list': 'No se pudo actualizar la lista de canales',
   'Resize the channel list': 'Ajustar el tamaño de la lista de canales',
   'Drag to resize the channel list; double click to reset': 'Arrastra para ajustar la lista de canales; doble clic para restablecer',
   'Show all channels': 'Mostrar todos los canales',

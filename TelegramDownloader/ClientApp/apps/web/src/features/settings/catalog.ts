@@ -263,6 +263,13 @@ export function settingDefs(): SettingDef[] {
     { id: 'accent', section: 'appearance', label: t('Accent colour'), keywords: 'color' },
     { id: 'effects', section: 'appearance', label: t('Effects'), keywords: 'glass blur ambient motion animations' },
     { id: 'density', section: 'appearance', label: t('Density'), keywords: 'compact' },
+    {
+      id: 'channelRefreshMinutes',
+      section: 'appearance',
+      label: t('Refresh the channel list automatically'),
+      description: t('How often this browser asks Telegram for new channels while the page is visible. Stored in this browser only. The refresh button of the channel list updates it at once.'),
+      keywords: 'channels auto refresh interval join new'
+    },
     { id: 'language', section: 'appearance', label: t('Language'), keywords: 'idioma español english' },
 
     // about

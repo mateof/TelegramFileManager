@@ -1,15 +1,16 @@
-import { Avatar, Badge, Card, EmptyState, Input, SegmentedControl, Skeleton } from '@tfm/ui';
-import { Database, FolderTree, Search, Star } from 'lucide-react';
+import { Avatar, Badge, Button, Card, EmptyState, Input, SegmentedControl, Skeleton } from '@tfm/ui';
+import { Database, FolderTree, RefreshCw, Search, Star } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/shell/PageHeader';
-import { useChannels } from '@/shell/useChannels';
+import { useChannels, useRefreshChannels } from '@/shell/useChannels';
 
 /** `/channels`: pick a channel (indexed ones first). */
 export default function ChannelsIndexPage() {
   const { data, isLoading } = useChannels();
+  const { refresh, refreshing } = useRefreshChannels();
   const [scope, setScope] = useState<'indexed' | 'all'>('indexed');
   const [query, setQuery] = useState('');
   const q = query.trim().toLocaleLowerCase();
@@ -20,7 +21,16 @@ export default function ChannelsIndexPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      <PageHeader title={t('Channels')} description={t('Pick a channel to browse its files.')} icon={<FolderTree />} />
+      <PageHeader
+        title={t('Channels')}
+        description={t('Pick a channel to browse its files.')}
+        icon={<FolderTree />}
+        actions={
+          <Button variant="secondary" size="sm" icon={<RefreshCw />} loading={refreshing} onClick={() => void refresh()}>
+            {t('Refresh')}
+          </Button>
+        }
+      />
       <div className="flex flex-wrap items-center gap-3">
         <Input leading={<Search />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Filter channels...')} aria-label={t('Filter channels...')} className="w-full max-w-sm" />
         <SegmentedControl

@@ -12,6 +12,7 @@ import { CommandPaletteHost } from './CommandPaletteHost';
 import { BottomNav, ChannelsDrawer, MobileDrawer } from './MobileNav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
+import { useChannelAutoRefresh } from './useChannelAutoRefresh';
 
 function RouteFallback() {
   return (
@@ -45,6 +46,7 @@ export function AppLayout() {
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const navigation = useNavigation();
   const loading = navigation.state === 'loading';
+  useChannelAutoRefresh();
   const root = useRef<HTMLDivElement>(null);
   const drawers = !useMediaQuery('(min-width: 1024px)');
   const channels = hasChannels(useMe());
