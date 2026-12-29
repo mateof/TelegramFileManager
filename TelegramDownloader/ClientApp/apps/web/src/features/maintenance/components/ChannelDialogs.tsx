@@ -8,7 +8,7 @@ import { channelName, useChannelOptions } from '@/features/settings/components/c
 import { CopyField } from '@/features/settings/components/Copy';
 import { t } from '@/i18n';
 import { api, errorMessage } from '@/lib/api';
-import { queryKeys } from '@/lib/queryKeys';
+import { useRefreshChannels } from '@/shell/useChannels';
 import { parseInviteHash } from '../model';
 
 interface DialogProps {
@@ -18,9 +18,9 @@ interface DialogProps {
 
 function useInvalidateChannels() {
   const qc = useQueryClient();
+  const { refresh } = useRefreshChannels();
   return () => {
-    void qc.invalidateQueries({ queryKey: queryKeys.channels });
-    void qc.invalidateQueries({ queryKey: queryKeys.channelFolders });
+    void refresh({ restart: true });
     void qc.invalidateQueries({ queryKey: ['maintenance'] });
   };
 }

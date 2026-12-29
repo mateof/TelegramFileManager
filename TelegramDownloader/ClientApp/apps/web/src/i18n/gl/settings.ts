@@ -544,6 +544,10 @@ const settings: Record<string, string> = {
   '{count} per page': '{count} por páxina',
   '{count} rules': '{count} regras',
   '{shown} of {total} rules': '{shown} de {total} regras',
+  'Refresh the channel list automatically': 'Actualizar a lista de canles automaticamente',
+  'How often this browser asks Telegram for new channels while the page is visible. Stored in this browser only. The refresh button of the channel list updates it at once.': 'Cada canto lle pide este navegador a Telegram as canles novas mentres a páxina está visible. Gárdase só neste navegador. O botón de actualizar da lista de canles actualízaa ao momento.',
+  '1 hour': '1 hora',
+  '{count} hours': '{count} horas',
 };
 
 export default settings;

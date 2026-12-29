@@ -1,8 +1,9 @@
-import { ACCENTS, BACKGROUNDS, cn, SegmentedControl, Switch, useAppearance, type BackgroundSetting } from '@tfm/ui';
-import { Check, Languages, Monitor, Palette, Sparkles } from 'lucide-react';
+import { ACCENTS, BACKGROUNDS, cn, SegmentedControl, Select, Switch, useAppearance, type BackgroundSetting } from '@tfm/ui';
+import { Check, FolderTree, Languages, Monitor, Palette, Sparkles } from 'lucide-react';
 import { useId } from 'react';
 import { getLanguage, LANGUAGES, setLanguage, t, type Language } from '@/i18n';
 import { LanguageFlag } from '@/shell/LanguageFlag';
+import { CHANNEL_REFRESH_MINUTES, toChannelRefreshMinutes, useUi, type ChannelRefreshMinutes } from '@/stores/ui';
 import { SettingRow, SettingsGroup } from '../components/SettingRow';
 
 function accentLabel(id: string): string {
@@ -31,11 +32,20 @@ function backgroundLabel(id: BackgroundSetting): string {
   return labels[id];
 }
 
+function channelRefreshLabel(minutes: ChannelRefreshMinutes): string {
+  if (minutes === 0) return t('Never');
+  if (minutes < 60) return t('{count} minutes', { count: minutes });
+  return minutes === 60 ? t('1 hour') : t('{count} hours', { count: minutes / 60 });
+}
+
 /** Appearance of this browser (persisted locally by the @tfm/ui theme store). */
 export function AppearanceSection() {
   const a = useAppearance();
   const glassId = useId();
   const ambientId = useId();
+  const channelRefreshId = useId();
+  const channelRefreshMinutes = useUi((s) => s.channelRefreshMinutes);
+  const setChannelRefreshMinutes = useUi((s) => s.setChannelRefreshMinutes);
   const themes: { id: BackgroundSetting; swatch: string[] }[] = [
     { id: 'system', swatch: ['#0b1120', '#f8fafc'] },
     ...BACKGROUNDS.map((b) => ({ id: b.id as BackgroundSetting, swatch: [b.palette[950], b.palette[800], b.palette[600]] }))
@@ -127,6 +137,18 @@ export function AppearanceSection() {
               { value: 'compact', label: t('Compact') }
             ]}
             size="sm"
+          />
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup title={t('Channels')} icon={<FolderTree />}>
+        <SettingRow id="channelRefreshMinutes" controlId={channelRefreshId}>
+          <Select
+            id={channelRefreshId}
+            value={String(channelRefreshMinutes)}
+            onValueChange={(value) => setChannelRefreshMinutes(toChannelRefreshMinutes(Number(value)))}
+            options={CHANNEL_REFRESH_MINUTES.map((minutes) => ({ value: String(minutes), label: channelRefreshLabel(minutes) }))}
+            className="w-36"
           />
         </SettingRow>
       </SettingsGroup>
