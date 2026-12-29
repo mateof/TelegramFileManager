@@ -2,7 +2,7 @@ import type { ApiLibraryItemDto } from '@tfm/api-client';
 import { cn, IconButton, Skeleton } from '@tfm/ui';
 import { Check, ChevronLeft, ChevronRight, Files, Play, Star } from 'lucide-react';
 import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { t } from '@/i18n';
 import { formatClock, minutesLeft, type ContinueEntry } from '../libraryModel';
 import { playLibraryFile } from '../playback';
@@ -37,6 +37,7 @@ export function RatingBadge({ rating, className }: { rating: number | null | und
 
 /** Poster card of a movie or series. */
 export function PosterCard({ item, className, style, showFiles }: { item: ApiLibraryItemDto; className?: string; style?: CSSProperties; showFiles?: boolean }) {
+  const { pathname, search } = useLocation();
   const watch = item.watch;
   const percent =
     item.kind === 'series' && watch?.episodesTotal
@@ -47,6 +48,7 @@ export function PosterCard({ item, className, style, showFiles }: { item: ApiLib
   return (
     <Link
       to={`/library/items/${encodeURIComponent(item.id)}`}
+      state={{ from: pathname + search }}
       className={cn('group flex flex-col gap-2 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}
       style={style}
       title={item.title}

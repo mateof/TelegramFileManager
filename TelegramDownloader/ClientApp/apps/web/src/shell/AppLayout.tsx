@@ -13,6 +13,7 @@ import { BottomNav, ChannelsDrawer, MobileDrawer } from './MobileNav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { useChannelAutoRefresh } from './useChannelAutoRefresh';
+import { useScrollMemory } from './useScrollMemory';
 
 function RouteFallback() {
   return (
@@ -48,6 +49,7 @@ export function AppLayout() {
   const loading = navigation.state === 'loading';
   useChannelAutoRefresh();
   const root = useRef<HTMLDivElement>(null);
+  const main = useScrollMemory<HTMLElement>();
   const drawers = !useMediaQuery('(min-width: 1024px)');
   const channels = hasChannels(useMe());
   useSwipe(
@@ -92,7 +94,7 @@ export function AppLayout() {
         />
         {/* The wrapper anchors the delete and archive progress above the player and the bottom nav */}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <main id="tfm-main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
+          <main ref={main} id="tfm-main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none">
             <Suspense fallback={<RouteFallback />}>
               <Outlet />
             </Suspense>
